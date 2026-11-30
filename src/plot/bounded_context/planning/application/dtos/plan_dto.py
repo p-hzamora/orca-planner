@@ -1,7 +1,11 @@
 from dataclasses import dataclass
 from typing import Literal, Self
 
-from plot.bounded_context.planning.application.dtos.task_dto import DefinitionDto, TaskDto
+from plot.bounded_context.planning.application.dtos.task_dto import (
+    AttemptDto,
+    DefinitionDto,
+    TaskDto,
+)
 from plot.bounded_context.planning.domain.entities.plan import Plan
 
 
@@ -37,7 +41,10 @@ class PlanDto:
             outcome,
             {
                 k: TaskDto(
-                    definition=DefinitionDto.model_validate(t.definition), blockers=plan.blockers(k)
+                    definition=DefinitionDto.model_validate(t.definition),
+                    blockers=plan.blockers(k),
+                    status=t.status,
+                    attempts=tuple(AttemptDto.model_validate(a) for a in t.attempts),
                 )
                 for k, t in plan.tasks.items()
             },

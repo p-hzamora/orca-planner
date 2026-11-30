@@ -87,3 +87,68 @@ def test_executor_brief_contains_full_context(flow: Workflow) -> None:
     assert brief["task"]["outputs"] == ["parser.py"]
     assert brief["upstream_outputs"] == {}
     assert flow.call("task", "brief", "csv", "import", code=1)["code"] == "workflow_gate"
+
+
+def finish(
+    flow: Workflow, task: str, assignment: str, cases: dict[str, str] | None = None
+) -> dict[str, Any]:
+    payload = {
+        "outputs": {task + ".py": f"artifact/{task}.py"},
+        "criteria": {"passes smoke test": "log/ok"},
+        "cases": cases or {},
+    }
+    return flow.call(
+        "task", "complete", "csv", task, assignment, flow.file("evidence.json", payload), "--yes"
+    )
+
+
+def test_lifecycle_and_upstream_evidence(flow: Workflow) -> None:
+    flow.seal()
+    flow.call("task", "claim", "csv", "parser", "one", "--worker", "worker A", "--yes")
+    flow.call("task", "claim", "csv", "parser", "two", "--worker", "worker B", "--yes", code=1)
+    flow.call("task", "fail", "csv", "parser", "one", "parser crashed", "--yes")
+    assert flow.call("show", "csv")["ready"] == ["fixtures"]
+    flow.call("task", "retry", "csv", "parser", "one", "--yes")
+    flow.call("task", "claim", "csv", "parser", "retry", "--worker", "worker C", "--yes")
+    flow.call("task", "fail", "csv", "parser", "one", "stale report", "--yes", code=1)
+    finish(flow, "parser", "retry")
+    flow.call("task", "claim", "csv", "fixtures", "fx", "--worker", "worker B", "--yes")
+    assert finish(flow, "fixtures", "fx")["ready"] == ["import"]
+    brief = flow.call("task", "brief", "csv", "import")
+    assert brief["upstream_outputs"] == {
+        key: {key + ".py": f"artifact/{key}.py"} for key in ["fixtures", "parser"]
+    }
+
+
+def test_two_processes_race_for_one_assignment(flow: Workflow) -> None:
+    import subprocess
+    import sys
+    from concurrent.futures import ThreadPoolExecutor
+
+    flow.seal()
+
+    def claim(token: str) -> int:
+        return subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "plot",
+                "--store",
+                flow.db,
+                "task",
+                "claim",
+                "csv",
+                "parser",
+                token,
+                "--worker",
+                token,
+                "--yes",
+                "--json",
+            ],
+            capture_output=True,
+            check=False,
+        ).returncode
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(claim, ("left", "right"))) == [0, 1]
+    assert len(flow.call("show", "csv")["tasks"]["parser"]["attempts"]) == 1

@@ -15,9 +15,26 @@ class DefinitionResponse(Response):
     gui_checks: tuple[str, ...] = ()
 
 
+class EvidenceResponse(Response):
+    outputs: dict[str, str]
+    criteria: dict[str, str]
+    cases: dict[str, str]
+    gui: dict[str, str]
+
+
+class AttemptResponse(Response):
+    assignment: str
+    worker: str
+    generation: int
+    evidence: EvidenceResponse | None
+    failure: str | None
+
+
 class TaskResponse(Response):
     definition: DefinitionResponse
     blockers: tuple[str, ...]
+    status: str
+    attempts: tuple[AttemptResponse, ...]
 
 
 class CaseResponse(Response):

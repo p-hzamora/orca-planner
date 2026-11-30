@@ -1,7 +1,12 @@
 from dataclasses import dataclass, field
 from graphlib import CycleError, TopologicalSorter
 
-from plot.bounded_context.planning.domain.entities.task import Task, TaskDefinition
+from plot.bounded_context.planning.domain.entities.task import (
+    Attempt,
+    Evidence,
+    Task,
+    TaskDefinition,
+)
 from plot.exceptions.planning_errors import (
     DesignExists,
     EmptyDocument,
@@ -51,6 +56,8 @@ class Plan:
             return "specification"
         if self.pending_cases:
             return "test_design"
+        if self.sealed and all(t.status == "completed" for t in self.tasks.values()):
+            return "review"
         return "execution" if self.sealed else "decomposition"
 
     def specify(self, document: str) -> bool:
@@ -116,7 +123,11 @@ class Plan:
 
     @property
     def ready(self) -> tuple[str, ...]:
-        return tuple(key for key in self.tasks if self.sealed and not self.blockers(key))
+        return tuple(
+            key
+            for key in self.tasks
+            if self.sealed and self.tasks[key].status == "pending" and not self.blockers(key)
+        )
 
     def brief_inputs(self, key: str) -> dict[str, dict[str, str]]:
         if not self.sealed:
@@ -130,3 +141,72 @@ class Plan:
             dep: dict(self.tasks[dep].delivered or {})
             for dep in self.tasks[key].definition.requires
         }
+
+    def task(self, key: str) -> Task:
+        if key not in self.tasks:
+            raise WorkflowGate(f"Unknown task {key!r}.")
+        return self.tasks[key]
+
+    def claim(self, key: str, assignment: str, worker: str) -> bool:
+        require_text(assignment, "Assignment")
+        require_text(worker, "Worker")
+        task = self.task(key)
+        attempt = task.current
+        if attempt and attempt.assignment == assignment and attempt.worker == worker:
+            return False
+        if key not in self.ready:
+            raise WorkflowGate(f"Task {key!r} is not ready to claim.")
+        if any(previous.assignment == assignment for previous in task.attempts):
+            raise WorkflowGate("Use a new assignment ID for each attempt.")
+        task.attempts.append(
+            Attempt(assignment=assignment, worker=worker, generation=task.generation)
+        )
+        return True
+
+    def complete(self, key: str, assignment: str, evidence: Evidence) -> bool:
+        task = self.task(key)
+        attempt = task.assigned(assignment)
+        if attempt.evidence == evidence:
+            return False
+        if task.status != "claimed":
+            raise WorkflowGate(f"Task {key!r} is already settled.")
+        for label, supplied, required in (
+            ("output", evidence.outputs, task.definition.outputs),
+            ("criterion", evidence.criteria, task.definition.criteria),
+            ("GUI check", evidence.gui, task.definition.gui_checks),
+        ):
+            if set(supplied) != set(required):
+                raise WorkflowGate(f"Expected {label} evidence for {list(required)}.")
+        if set(evidence.cases).difference(str(i) for i in range(1, len(self.cases) + 1)):
+            raise WorkflowGate("Test evidence references an unknown requested case.")
+        for section in (evidence.outputs, evidence.criteria, evidence.cases, evidence.gui):
+            for value in section.values():
+                require_text(value, "Evidence")
+        attempt.evidence = evidence
+        return True
+
+    def fail(self, key: str, assignment: str, reason: str) -> bool:
+        require_text(reason, "Failure reason")
+        task = self.task(key)
+        attempt = task.assigned(assignment)
+        if attempt.failure == reason:
+            return False
+        if task.status != "claimed":
+            raise WorkflowGate("Only an active assignment can report a failure.")
+        attempt.failure = reason
+        return True
+
+    def retry(self, key: str, assignment: str) -> bool:
+        task = self.task(key)
+        if (
+            task.status == "pending"
+            and task.attempts
+            and task.attempts[-1].assignment == assignment
+            and task.attempts[-1].failure
+        ):
+            return False
+        task.assigned(assignment)
+        if task.status != "failed":
+            raise WorkflowGate("Only a failed attempt can be retried.")
+        task.generation += 1
+        return True

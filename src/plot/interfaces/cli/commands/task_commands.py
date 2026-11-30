@@ -1,13 +1,17 @@
 import asyncio
 from pathlib import Path
-from typing import cast
+from typing import Annotated, cast
 
 import typer
 from pydantic import ValidationError
 
-from plot.bounded_context.planning.application.dtos.task_dto import DefinitionDto
+from plot.bounded_context.planning.application.dtos.task_dto import DefinitionDto, EvidenceDto
 from plot.bounded_context.planning.application.handlers.commands.workflow_handler import (
+    ClaimTask,
+    CompleteTask,
+    FailTask,
     PutTask,
+    RetryTask,
     SealPlan,
     WorkflowCommand,
 )
@@ -58,3 +62,62 @@ def brief(ctx: typer.Context, plan_id: str, task_id: str, machine: JsonOption = 
     query = TaskBrief(plan_id=plan_id, task_id=task_id)
     dto = asyncio.run(cast(CliState, ctx.obj).build().brief.handle(query))
     emit(BriefResponse.model_validate(dto), lambda r: r.model_dump_json(indent=2))
+
+
+@task_app.command()
+def claim(
+    ctx: typer.Context,
+    plan_id: str,
+    task_id: str,
+    assignment: str,
+    worker: Annotated[str, typer.Option(help="Executor identity.")],
+    yes: YesOption = False,
+    machine: JsonOption = False,
+) -> None:
+    """Atomically claim a ready task with a unique, retry-safe assignment ID."""
+    apply(ctx, plan_id, ClaimTask(key=task_id, assignment=assignment, worker=worker))
+
+
+@task_app.command()
+def complete(
+    ctx: typer.Context,
+    plan_id: str,
+    task_id: str,
+    assignment: str,
+    file: Path,
+    yes: YesOption = False,
+    machine: JsonOption = False,
+) -> None:
+    """Settle an assignment with JSON output and verification evidence."""
+    try:
+        evidence = EvidenceDto.model_validate_json(document(file))
+    except ValidationError as error:
+        raise InvalidUsage(str(error)) from error
+    apply(ctx, plan_id, CompleteTask(key=task_id, assignment=assignment, evidence=evidence))
+
+
+@task_app.command()
+def fail(
+    ctx: typer.Context,
+    plan_id: str,
+    task_id: str,
+    assignment: str,
+    reason: str,
+    yes: YesOption = False,
+    machine: JsonOption = False,
+) -> None:
+    """Record an unsuccessful attempt and keep dependents blocked."""
+    apply(ctx, plan_id, FailTask(key=task_id, assignment=assignment, reason=reason))
+
+
+@task_app.command()
+def retry(
+    ctx: typer.Context,
+    plan_id: str,
+    task_id: str,
+    assignment: str,
+    yes: YesOption = False,
+    machine: JsonOption = False,
+) -> None:
+    """Release a failed assignment for a fresh attempt."""
+    apply(ctx, plan_id, RetryTask(key=task_id, assignment=assignment))

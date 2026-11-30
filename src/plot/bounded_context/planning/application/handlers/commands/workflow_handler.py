@@ -2,12 +2,12 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from plot.bounded_context.planning.application.dtos.plan_dto import PlanDto
-from plot.bounded_context.planning.application.dtos.task_dto import DefinitionDto
+from plot.bounded_context.planning.application.dtos.task_dto import DefinitionDto, EvidenceDto
 from plot.bounded_context.planning.application.ports.transactions.i_planning_unit_of_work import (
     IPlanningUnitOfWork,
 )
 from plot.bounded_context.planning.domain.entities.plan import Plan
-from plot.bounded_context.planning.domain.entities.task import TaskDefinition
+from plot.bounded_context.planning.domain.entities.task import Evidence, TaskDefinition
 from plot.exceptions.planning_errors import UnknownPlan
 from plot.utils import FrozenObject
 
@@ -41,3 +41,38 @@ class WorkflowHandler:
                 return PlanDto.from_plan(plan, "unchanged")
             await repository.save(plan)
             return PlanDto.from_plan(plan, "saved")
+
+
+class ClaimTask(FrozenObject):
+    key: str
+    assignment: str
+    worker: str
+
+    def apply(self, plan: Plan) -> bool:
+        return plan.claim(self.key, self.assignment, self.worker)
+
+
+class CompleteTask(FrozenObject):
+    key: str
+    assignment: str
+    evidence: EvidenceDto
+
+    def apply(self, plan: Plan) -> bool:
+        return plan.complete(self.key, self.assignment, Evidence(**self.evidence.model_dump()))
+
+
+class FailTask(FrozenObject):
+    key: str
+    assignment: str
+    reason: str
+
+    def apply(self, plan: Plan) -> bool:
+        return plan.fail(self.key, self.assignment, self.reason)
+
+
+class RetryTask(FrozenObject):
+    key: str
+    assignment: str
+
+    def apply(self, plan: Plan) -> bool:
+        return plan.retry(self.key, self.assignment)

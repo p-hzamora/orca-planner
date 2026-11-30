@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Literal
 
 from plot.exceptions.planning_errors import WorkflowGate
 
@@ -29,7 +30,51 @@ class TaskDefinition:
                 raise WorkflowGate(f"Task {self.id!r} repeats an entry in {name}.")
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Evidence:
+    outputs: dict[str, str]
+    criteria: dict[str, str]
+    cases: dict[str, str] = field(default_factory=dict)
+    gui: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(slots=True, kw_only=True)
+class Attempt:
+    assignment: str
+    worker: str
+    generation: int
+    evidence: Evidence | None = None
+    failure: str | None = None
+
+
 @dataclass(slots=True, kw_only=True)
 class Task:
     definition: TaskDefinition
-    delivered: dict[str, str] | None = None
+    generation: int = 1
+    attempts: list[Attempt] = field(default_factory=list)
+
+    @property
+    def current(self) -> Attempt | None:
+        if self.attempts and self.attempts[-1].generation == self.generation:
+            return self.attempts[-1]
+        return None
+
+    @property
+    def status(self) -> Literal["pending", "claimed", "failed", "completed"]:
+        attempt = self.current
+        if attempt is None:
+            return "pending"
+        if attempt.failure is not None:
+            return "failed"
+        return "completed" if attempt.evidence is not None else "claimed"
+
+    @property
+    def delivered(self) -> dict[str, str] | None:
+        attempt = self.current
+        return attempt.evidence.outputs if attempt and attempt.evidence else None
+
+    def assigned(self, token: str) -> Attempt:
+        attempt = self.current
+        if attempt is None or attempt.assignment != token:
+            raise WorkflowGate("Assignment is stale or belongs to a different worker.")
+        return attempt
