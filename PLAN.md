@@ -30,7 +30,7 @@ P3 and P4 can proceed in parallel once P2 defines the task and output contracts.
 ## Progress
 
 - P1 complete. The v0.2 CLI uses application handlers and a transactional SQLite adapter. Contract tests exercise in-process parsing, configuration, confirmation, errors, retries and v0.1 databases. Subprocess tests cover concurrent updates and fresh-session resume. Ruff and strict mypy pass. The wheel was installed in a fresh environment and its installed command created, specified, and resumed a plan.
-- P2 is next. P3–P7 are pending.
+- P2 complete. The CLI rejects missing prerequisites and cycles, preserves editable drafts, seals valid graphs, and reports ready tasks and blockers. P3–P7 are pending.
 
 ## Starting P2 from a fresh session
 

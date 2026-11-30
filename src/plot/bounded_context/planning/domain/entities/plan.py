@@ -1,12 +1,14 @@
 from dataclasses import dataclass, field
-from typing import Literal
+from graphlib import CycleError, TopologicalSorter
 
+from plot.bounded_context.planning.domain.entities.task import Task, TaskDefinition
 from plot.exceptions.planning_errors import (
     DesignExists,
     EmptyDocument,
     SpecificationExists,
     SpecificationRequired,
     UnknownCase,
+    WorkflowGate,
 )
 
 
@@ -28,6 +30,9 @@ class Plan:
     specification: str | None = None
     cases: list[RequestedCase] = field(default_factory=list)
 
+    tasks: dict[str, Task] = field(default_factory=dict)
+    sealed: bool = False
+
     @classmethod
     def create(cls, plan_id: str, request: str, cases: list[str]) -> Plan:
         require_text(plan_id, "Plan ID")
@@ -41,12 +46,12 @@ class Plan:
         return [i for i, case in enumerate(self.cases, 1) if case.design is None]
 
     @property
-    def next_step(self) -> Literal["specification", "test_design", "decomposition"]:
+    def next_step(self) -> str:
         if self.specification is None:
             return "specification"
         if self.pending_cases:
             return "test_design"
-        return "decomposition"
+        return "execution" if self.sealed else "decomposition"
 
     def specify(self, document: str) -> bool:
         require_text(document, "Specification")
@@ -70,3 +75,41 @@ class Plan:
             raise DesignExists(f"Case {case_number} already has a different design.")
         case.design = document
         return True
+
+    def put(self, definition: TaskDefinition) -> bool:
+        if self.specification is None or self.pending_cases:
+            raise WorkflowGate(
+                f"Complete specification and requested cases {self.pending_cases} first."
+            )
+        definition.validate()
+        previous = self.tasks.get(definition.id)
+        if previous and previous.definition == definition:
+            return False
+        if self.sealed:
+            raise WorkflowGate("The task graph is sealed.")
+        self.tasks[definition.id] = Task(definition=definition)
+        return True
+
+    def seal(self) -> bool:
+        if self.sealed:
+            return False
+        if not self.tasks:
+            raise WorkflowGate("Define at least one task before sealing.")
+        graph = {key: task.definition.requires for key, task in self.tasks.items()}
+        for key, deps in graph.items():
+            missing = set(deps).difference(graph)
+            if missing:
+                raise WorkflowGate(f"Task {key} has missing prerequisites: {sorted(missing)}.")
+        try:
+            tuple(TopologicalSorter(graph).static_order())
+        except CycleError as error:
+            raise WorkflowGate(f"Dependency cycle: {error.args[1]}.") from error
+        self.sealed = True
+        return True
+
+    def blockers(self, key: str) -> tuple[str, ...]:
+        return self.tasks[key].definition.requires
+
+    @property
+    def ready(self) -> tuple[str, ...]:
+        return tuple(key for key in self.tasks if self.sealed and not self.blockers(key))

@@ -13,6 +13,9 @@ from plot.bounded_context.planning.application.handlers.commands.create_plan_han
 from plot.bounded_context.planning.application.handlers.commands.specify_plan_handler import (
     SpecifyPlanHandler,
 )
+from plot.bounded_context.planning.application.handlers.commands.workflow_handler import (
+    WorkflowHandler,
+)
 from plot.bounded_context.planning.application.handlers.queries.show_plan_handler import (
     ShowPlanHandler,
 )
@@ -28,6 +31,7 @@ class Handlers:
     specify: SpecifyPlanHandler
     cover: CoverCaseHandler
     show: ShowPlanHandler
+    workflow: WorkflowHandler
 
 
 @dataclass(frozen=True)
@@ -52,4 +56,5 @@ class CliState:
             SpecifyPlanHandler(adapter),
             CoverCaseHandler(adapter),
             ShowPlanHandler(adapter),
+            WorkflowHandler(adapter),
         )

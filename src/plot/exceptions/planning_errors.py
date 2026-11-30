@@ -48,3 +48,8 @@ class StoreError(InfrastructureException):
 class InvalidPlan(InfrastructureException):
     __error_code__ = "invalid_plan"
     next_steps = ("Recover the plan database from a known good backup.",)
+
+
+class WorkflowGate(DomainException):
+    __error_code__ = "workflow_gate"
+    next_steps = ("Inspect the current requirements with 'plot plan show PLAN_ID --json'.",)

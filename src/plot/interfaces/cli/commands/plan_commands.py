@@ -42,6 +42,10 @@ def describe(plan: PlanResponse) -> str:
         lines.extend(["", "Requested tests"])
     for number, case in enumerate(plan.cases, 1):
         lines.extend([f"{number}. {case.request}", case.design or "(needs design)"])
+    if plan.tasks:
+        lines.append("Ready tasks: " + (", ".join(plan.ready) or "none"))
+        for key, task in plan.tasks.items():
+            lines.append(f"{key}: {task.definition.objective} (waiting on {list(task.blockers)})")
     return "\n".join(lines)
 
 

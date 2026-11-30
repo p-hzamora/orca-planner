@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from typing import Literal, Self
 
+from plot.bounded_context.planning.application.dtos.task_dto import DefinitionDto, TaskDto
 from plot.bounded_context.planning.domain.entities.plan import Plan
 
 
@@ -20,6 +21,10 @@ class PlanDto:
     next_step: str
     outcome: Literal["saved", "unchanged", "current"]
 
+    tasks: dict[str, TaskDto]
+    sealed: bool
+    ready: tuple[str, ...]
+
     @classmethod
     def from_plan(cls, plan: Plan, outcome: Literal["saved", "unchanged", "current"]) -> Self:
         return cls(
@@ -30,4 +35,12 @@ class PlanDto:
             tuple(plan.pending_cases),
             plan.next_step,
             outcome,
+            {
+                k: TaskDto(
+                    definition=DefinitionDto.model_validate(t.definition), blockers=plan.blockers(k)
+                )
+                for k, t in plan.tasks.items()
+            },
+            plan.sealed,
+            plan.ready,
         )

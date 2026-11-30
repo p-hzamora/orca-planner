@@ -1,0 +1,50 @@
+import asyncio
+from pathlib import Path
+from typing import cast
+
+import typer
+from pydantic import ValidationError
+
+from plot.bounded_context.planning.application.dtos.task_dto import DefinitionDto
+from plot.bounded_context.planning.application.handlers.commands.workflow_handler import (
+    PutTask,
+    SealPlan,
+    WorkflowCommand,
+)
+from plot.interfaces.cli.bootstrap import CliState
+from plot.interfaces.cli.commands.plan_commands import describe, document, plan_app
+from plot.interfaces.cli.errors import InvalidUsage
+from plot.interfaces.cli.options import JsonOption, YesOption
+from plot.interfaces.cli.output import emit
+from plot.interfaces.cli.responses.plan_response import PlanResponse
+
+task_app = typer.Typer(no_args_is_help=True)
+
+
+def apply(ctx: typer.Context, plan_id: str, command: WorkflowCommand) -> None:
+    result = asyncio.run(cast(CliState, ctx.obj).build().workflow.handle(plan_id, command))
+    emit(PlanResponse.model_validate(result), describe)
+
+
+@task_app.command()
+def put(
+    ctx: typer.Context,
+    plan_id: str,
+    file: Path,
+    yes: YesOption = False,
+    machine: JsonOption = False,
+) -> None:
+    """Create or replace an unsealed task using a JSON definition."""
+    try:
+        definition = DefinitionDto.model_validate_json(document(file))
+    except ValidationError as error:
+        raise InvalidUsage(str(error)) from error
+    apply(ctx, plan_id, PutTask(definition=definition))
+
+
+@plan_app.command()
+def seal(
+    ctx: typer.Context, plan_id: str, yes: YesOption = False, machine: JsonOption = False
+) -> None:
+    """Check all dependencies and freeze the task graph."""
+    apply(ctx, plan_id, SealPlan())
