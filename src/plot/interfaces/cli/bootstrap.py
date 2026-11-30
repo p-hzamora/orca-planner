@@ -19,6 +19,9 @@ from plot.bounded_context.planning.application.handlers.commands.workflow_handle
 from plot.bounded_context.planning.application.handlers.queries.show_plan_handler import (
     ShowPlanHandler,
 )
+from plot.bounded_context.planning.application.handlers.queries.task_brief_handler import (
+    TaskBriefHandler,
+)
 from plot.bounded_context.planning.infrastructure.outbound.persistence.sqlite_adapter import (
     SQLitePlanningAdapter,
 )
@@ -31,6 +34,7 @@ class Handlers:
     specify: SpecifyPlanHandler
     cover: CoverCaseHandler
     show: ShowPlanHandler
+    brief: TaskBriefHandler
     workflow: WorkflowHandler
 
 
@@ -56,5 +60,6 @@ class CliState:
             SpecifyPlanHandler(adapter),
             CoverCaseHandler(adapter),
             ShowPlanHandler(adapter),
+            TaskBriefHandler(adapter),
             WorkflowHandler(adapter),
         )

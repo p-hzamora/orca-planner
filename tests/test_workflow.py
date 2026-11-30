@@ -75,3 +75,15 @@ def test_requested_tests_gate_tasks(flow: Workflow) -> None:
         "1"
         in flow.call("task", "put", "new", str(flow.path / "a.json"), "--yes", code=1)["message"]
     )
+
+
+def test_executor_brief_contains_full_context(flow: Workflow) -> None:
+    flow.put("parser")
+    assert flow.call("task", "brief", "csv", "parser", code=1)["code"] == "workflow_gate"
+    flow.seal()
+    brief = flow.call("task", "brief", "csv", "parser")
+    assert brief["request"] == "Add CSV import"
+    assert brief["specification"] == "Parse records"
+    assert brief["task"]["outputs"] == ["parser.py"]
+    assert brief["upstream_outputs"] == {}
+    assert flow.call("task", "brief", "csv", "import", code=1)["code"] == "workflow_gate"

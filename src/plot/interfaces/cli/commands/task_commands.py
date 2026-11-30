@@ -11,11 +11,13 @@ from plot.bounded_context.planning.application.handlers.commands.workflow_handle
     SealPlan,
     WorkflowCommand,
 )
+from plot.bounded_context.planning.application.handlers.queries.task_brief_handler import TaskBrief
 from plot.interfaces.cli.bootstrap import CliState
 from plot.interfaces.cli.commands.plan_commands import describe, document, plan_app
 from plot.interfaces.cli.errors import InvalidUsage
 from plot.interfaces.cli.options import JsonOption, YesOption
 from plot.interfaces.cli.output import emit
+from plot.interfaces.cli.responses.brief_response import BriefResponse
 from plot.interfaces.cli.responses.plan_response import PlanResponse
 
 task_app = typer.Typer(no_args_is_help=True)
@@ -48,3 +50,11 @@ def seal(
 ) -> None:
     """Check all dependencies and freeze the task graph."""
     apply(ctx, plan_id, SealPlan())
+
+
+@task_app.command()
+def brief(ctx: typer.Context, plan_id: str, task_id: str, machine: JsonOption = False) -> None:
+    """Export a self-contained executor brief, including upstream results."""
+    query = TaskBrief(plan_id=plan_id, task_id=task_id)
+    dto = asyncio.run(cast(CliState, ctx.obj).build().brief.handle(query))
+    emit(BriefResponse.model_validate(dto), lambda r: r.model_dump_json(indent=2))

@@ -108,8 +108,25 @@ class Plan:
         return True
 
     def blockers(self, key: str) -> tuple[str, ...]:
-        return self.tasks[key].definition.requires
+        return tuple(
+            dep
+            for dep in self.tasks[key].definition.requires
+            if dep not in self.tasks or self.tasks[dep].delivered is None
+        )
 
     @property
     def ready(self) -> tuple[str, ...]:
         return tuple(key for key in self.tasks if self.sealed and not self.blockers(key))
+
+    def brief_inputs(self, key: str) -> dict[str, dict[str, str]]:
+        if not self.sealed:
+            raise WorkflowGate("Seal the task graph before exporting a brief.")
+        if key not in self.tasks:
+            raise WorkflowGate(f"Unknown task {key!r}.")
+        blocked = self.blockers(key)
+        if blocked:
+            raise WorkflowGate(f"Task {key!r} is waiting on {list(blocked)}.")
+        return {
+            dep: dict(self.tasks[dep].delivered or {})
+            for dep in self.tasks[key].definition.requires
+        }

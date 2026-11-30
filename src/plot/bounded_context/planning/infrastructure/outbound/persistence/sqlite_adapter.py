@@ -6,6 +6,7 @@ from pathlib import Path
 import aiosqlite
 from pydantic import TypeAdapter, ValidationError
 
+from plot.bounded_context.planning.application.dtos.brief_dto import BriefDto
 from plot.bounded_context.planning.application.dtos.plan_dto import PlanDto
 from plot.bounded_context.planning.domain.entities.plan import Plan
 from plot.exceptions.planning_errors import InvalidPlan, StoreError, UnknownPlan
@@ -64,9 +65,15 @@ class SQLitePlanningAdapter:
             await db.commit()
             # Closing the connection rolls back if the use case raises before commit.
 
-    async def show(self, plan_id: str) -> PlanDto:
+    async def _read(self, plan_id: str) -> Plan:
         async with self._connect("ro") as db:
             plan = await PlanRepositoryAdapter(db).find(plan_id)
             if plan is None:
                 raise UnknownPlan(f"Plan {plan_id!r} does not exist.")
-            return PlanDto.from_plan(plan, "current")
+            return plan
+
+    async def show(self, plan_id: str) -> PlanDto:
+        return PlanDto.from_plan(await self._read(plan_id), "current")
+
+    async def brief(self, plan_id: str, task_id: str) -> BriefDto:
+        return BriefDto.from_plan(await self._read(plan_id), task_id)

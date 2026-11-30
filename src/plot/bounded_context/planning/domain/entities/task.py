@@ -32,3 +32,4 @@ class TaskDefinition:
 @dataclass(slots=True, kw_only=True)
 class Task:
     definition: TaskDefinition
+    delivered: dict[str, str] | None = None
