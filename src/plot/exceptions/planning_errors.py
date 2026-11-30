@@ -1,0 +1,50 @@
+from plot.exceptions.base import ApplicationException, DomainException, InfrastructureException
+
+
+class EmptyDocument(DomainException):
+    __error_code__ = "empty_document"
+    next_steps = ("Supply a nonblank value or document and retry.",)
+
+    def __init__(self, label: str) -> None:
+        super().__init__(f"{label} must contain text.")
+
+
+class SpecificationExists(DomainException):
+    __error_code__ = "spec_exists"
+    next_steps = ("Use 'plot show PLAN_ID' to inspect the saved specification.",)
+
+
+class SpecificationRequired(DomainException):
+    __error_code__ = "spec_required"
+    next_steps = ("Run 'plot specify PLAN_ID SPEC_FILE --yes'.",)
+
+
+class UnknownCase(DomainException):
+    __error_code__ = "unknown_case"
+    next_steps = ("Run 'plot show PLAN_ID' to list the requested test cases.",)
+
+
+class DesignExists(DomainException):
+    __error_code__ = "design_exists"
+    next_steps = ("Use 'plot show PLAN_ID' to inspect the saved case design.",)
+
+
+class PlanExists(ApplicationException):
+    __error_code__ = "plan_exists"
+    next_steps = ("Inspect the existing plan with 'plot show PLAN_ID' or choose a new ID.",)
+
+
+class UnknownPlan(ApplicationException):
+    __error_code__ = "unknown_plan"
+    __http_error__ = 404
+    next_steps = ("Check the plan ID and --store path, or create a plan with 'plot create'.",)
+
+
+class StoreError(InfrastructureException):
+    __error_code__ = "store_error"
+    next_steps = ("Check the database path and permissions, then retry.",)
+
+
+class InvalidPlan(InfrastructureException):
+    __error_code__ = "invalid_plan"
+    next_steps = ("Recover the plan database from a known good backup.",)

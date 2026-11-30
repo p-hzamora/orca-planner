@@ -1,0 +1,68 @@
+[project]
+name = "plot"
+version = "0.2.0"
+description = "Plan and coordinate verifiable work across agent sessions"
+readme = "README.md"
+requires-python = ">=3.14,<4"
+dependencies = [
+    "aiosqlite>=0.21,<1",
+    "pydantic>=2.12,<3",
+    "python-dotenv>=1,<2",
+    "typer>=0.27,<1",
+]
+
+[project.scripts]
+plot = "plot.interfaces.cli.app:main"
+
+[dependency-groups]
+dev = [
+    "import-linter>=2.5,<3",
+    "mypy>=1.19",
+    "pytest>=9",
+    "ruff>=0.14",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.mypy]
+strict = true
+packages = ["plot"]
+mypy_path = "src"
+
+[tool.ruff]
+line-length = 100
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.importlinter]
+root_package = "plot"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Planning dependencies point inward"
+type = "layers"
+layers = [
+    "plot.interfaces",
+    "plot.bounded_context.planning.infrastructure",
+    "plot.bounded_context.planning.application",
+    "plot.bounded_context.planning.domain",
+    "plot.exceptions",
+]
+
+[[tool.importlinter.contracts]]
+name = "Planning is independent of CLI frameworks"
+type = "forbidden"
+source_modules = ["plot.bounded_context.planning", "plot.exceptions"]
+forbidden_modules = ["typer", "click"]
+
+[[tool.importlinter.contracts]]
+name = "CLI commands only use the composition root to obtain adapters"
+type = "forbidden"
+source_modules = ["plot.interfaces.cli.commands"]
+forbidden_modules = ["plot.bounded_context.planning.infrastructure", "plot.bounded_context.planning.domain"]
+allow_indirect_imports = true

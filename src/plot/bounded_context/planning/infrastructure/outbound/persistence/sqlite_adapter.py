@@ -1,0 +1,72 @@
+import sqlite3
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import aiosqlite
+from pydantic import TypeAdapter, ValidationError
+
+from plot.bounded_context.planning.application.dtos.plan_dto import PlanDto
+from plot.bounded_context.planning.domain.entities.plan import Plan
+from plot.exceptions.planning_errors import InvalidPlan, StoreError, UnknownPlan
+
+_DOCUMENT = TypeAdapter(Plan)
+
+
+class PlanRepositoryAdapter:
+    def __init__(self, db: aiosqlite.Connection) -> None:
+        self.db = db
+
+    async def find(self, plan_id: str) -> Plan | None:
+        async with self.db.execute("SELECT document FROM plans WHERE id = ?", (plan_id,)) as cursor:
+            row = await cursor.fetchone()
+        if row is None:
+            return None
+        try:
+            return _DOCUMENT.validate_json(row[0])
+        except ValidationError as error:
+            raise InvalidPlan(f"Cannot read the saved plan {plan_id!r}.") from error
+
+    async def save(self, plan: Plan) -> None:
+        await self.db.execute(
+            "INSERT INTO plans (id, document) VALUES (?, ?) "
+            "ON CONFLICT(id) DO UPDATE SET document = excluded.document",
+            (plan.id, _DOCUMENT.dump_json(plan).decode()),
+        )
+
+
+class SQLitePlanningAdapter:
+    """A transaction per write and an independent read connection per query."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    @asynccontextmanager
+    async def _connect(self, mode: str) -> AsyncIterator[aiosqlite.Connection]:
+        try:
+            if mode != "rwc" and not self.path.exists():
+                raise UnknownPlan(f"No plans at {self.path}.")
+            uri = f"{self.path.resolve().as_uri()}?mode={mode}"
+            async with aiosqlite.connect(uri, uri=True) as db:
+                yield db
+        except (sqlite3.Error, OSError) as error:
+            raise StoreError(f"Cannot use the plan database at {self.path}.") from error
+
+    @asynccontextmanager
+    async def write(self, *, create: bool = False) -> AsyncIterator[PlanRepositoryAdapter]:
+        async with self._connect("rwc" if create else "rw") as db:
+            await db.execute("BEGIN IMMEDIATE")
+            if create:
+                await db.execute(
+                    "CREATE TABLE IF NOT EXISTS plans (id TEXT PRIMARY KEY, document TEXT)"
+                )
+            yield PlanRepositoryAdapter(db)
+            await db.commit()
+            # Closing the connection rolls back if the use case raises before commit.
+
+    async def show(self, plan_id: str) -> PlanDto:
+        async with self._connect("ro") as db:
+            plan = await PlanRepositoryAdapter(db).find(plan_id)
+            if plan is None:
+                raise UnknownPlan(f"Plan {plan_id!r} does not exist.")
+            return PlanDto.from_plan(plan, "current")

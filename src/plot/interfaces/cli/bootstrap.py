@@ -1,0 +1,55 @@
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import dotenv_values
+
+from plot.bounded_context.planning.application.handlers.commands.cover_case_handler import (
+    CoverCaseHandler,
+)
+from plot.bounded_context.planning.application.handlers.commands.create_plan_handler import (
+    CreatePlanHandler,
+)
+from plot.bounded_context.planning.application.handlers.commands.specify_plan_handler import (
+    SpecifyPlanHandler,
+)
+from plot.bounded_context.planning.application.handlers.queries.show_plan_handler import (
+    ShowPlanHandler,
+)
+from plot.bounded_context.planning.infrastructure.outbound.persistence.sqlite_adapter import (
+    SQLitePlanningAdapter,
+)
+from plot.interfaces.cli.errors import InvalidSettings
+
+
+@dataclass(frozen=True)
+class Handlers:
+    create: CreatePlanHandler
+    specify: SpecifyPlanHandler
+    cover: CoverCaseHandler
+    show: ShowPlanHandler
+
+
+@dataclass(frozen=True)
+class CliState:
+    store: Path | None
+    env_file: Path | None
+
+    def build(self) -> Handlers:
+        settings = {}
+        if self.env_file is not None:
+            try:
+                with self.env_file.open(encoding="utf-8") as file:
+                    settings = dotenv_values(stream=file, interpolate=False)
+            except (OSError, UnicodeError) as error:
+                raise InvalidSettings(f"Cannot read settings at {self.env_file}.") from error
+        path = self.store or Path(
+            os.getenv("PLOT_STORE") or settings.get("PLOT_STORE") or ".plot.sqlite3"
+        )
+        adapter = SQLitePlanningAdapter(path)
+        return Handlers(
+            CreatePlanHandler(adapter),
+            SpecifyPlanHandler(adapter),
+            CoverCaseHandler(adapter),
+            ShowPlanHandler(adapter),
+        )

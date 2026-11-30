@@ -1,0 +1,45 @@
+# Implementing Plot
+
+A user should be able to leave after planning with a capable agent and come back to completed, verifiable work from less expensive executors. Each handoff must stand on its own. Plot owns the saved record and the rules for advancing it. The planner supplies the detail and the orchestrator decides where to send eligible work.
+
+## Walkthrough to build toward
+
+Use “add CSV import” as the acceptance scenario. The user asks for cases covering duplicate rows and an empty file. The planner captures that request, writes a specification with constraints and acceptance criteria, and describes both checks. It decomposes the work into a parser and independent fixture preparation, followed by an import command that needs both. The orchestrator dispatches the first two in parallel. A new orchestrator session can recover their assignments and deliver their outputs to the third executor. The user can trace the final result back to both requested cases. Repeat the walkthrough with no requested tests and verify the test-design step is skipped.
+
+## Execution order and handoffs
+
+| ID | Deliverable and implementation scope | Depends on | Acceptance evidence |
+| --- | --- | --- | --- |
+| P1 | Bootstrap the Python package and implement durable intake, specification, requested test cases, and resume. Preserve supplied documents and derive the next step from saved facts. | — | From separate CLI processes, create a plan, reject an out-of-order test design, save its specification, and show exactly which cases still need a design. A plan with zero cases goes straight to decomposition. |
+| P2 | Add task decomposition. Give each task a stable ID, objective, instructions, relevant paths or inputs, constraints, expected outputs, and observable completion criteria. Support declaring prerequisite task IDs and sealing the graph before dispatch. | P1 | Missing prerequisites, cycles, and incomplete handoffs prevent sealing. A sealed plan with two independent tasks and one join exposes both roots as ready and identifies both blockers on the join. |
+| P3 | Export a self-contained executor brief from the sealed plan. Include original intent, applicable specification and requested checks, task instructions, and the actual outputs of completed prerequisites. | P2 | An executor with only the exported brief can identify its inputs, permitted scope, deliverables, and verification steps. The join brief contains both upstream results. |
+| P4 | Implement task claims, completion with evidence, failure, and explicit retry. Record the assignment and attempt. Compute readiness inside the same transaction that claims a task. | P2 | In a race for one task exactly one claim succeeds. Restart preserves the claim. A failed prerequisite blocks the join. Retrying and completing it releases the join once. |
+| P5 | Connect the orchestrator to Orca. Map claims to worker dispatches and worktrees, persist Orca identifiers, and reconcile interrupted dispatches before retrying. Declare any GUI verification in the task brief and use Orca computer use when required. | P3, P4 | Run both root tasks in separate worktrees, restart the coordinator after dispatch, recover both assignments without duplicate workers, and dispatch the join only when both results are recorded. |
+| P6 | Implement review, revision, and closeout. Map acceptance criteria and user-requested cases to evidence, preserve prior attempts, and invalidate affected downstream work when a reviewed spec changes. | P3, P4 | Missing evidence keeps the plan open. A changed requirement reopens affected work. A final report links each requested check and deliverable to its evidence and records the review outcome. |
+| P7 | Exercise the complete workflow and write the orchestrator and executor usage guides against the installed commands. | P5, P6 | Run the CSV scenario from a clean checkout, including a failed worker and a fresh-session resume. Compare its final report with the initial request. Repeat without requested tests. |
+
+P3 and P4 can proceed in parallel once P2 defines the task and output contracts. P5 and P6 can proceed in parallel once P3 and P4 pass. For each milestone, start with the listed acceptance scenario, implement the smallest public commands that satisfy it, and record the passing checks here before moving on.
+
+## Implementation decisions
+
+- Apply the ddd-interface-cli and ddd-hexagonal-python contracts to each milestone. Commands translate input to commands or queries, call handlers built for that invocation, and render public response models from DTOs. Run the import-boundary checks and test JSON, exit codes, and retry behavior before marking a milestone complete.
+- Use a local SQLite file for the first release. One coordinator can share it across CLI invocations and identify a plan by ID. Orca workers will receive exported briefs and return results to the coordinator. They need no access to the coordinator's filesystem.
+- Capture the user's requested tests explicitly at intake. A case needs a design before decomposition and execution evidence at review. The planner is responsible for faithfully capturing the user's words and judging whether a design addresses them.
+- Keep orchestration separate from plan state. The first four milestones can be verified without launching agents. Runtime integration belongs in P5.
+
+## Progress
+
+- P1 complete. The v0.2 CLI uses application handlers and a transactional SQLite adapter. Contract tests exercise in-process parsing, configuration, confirmation, errors, retries and v0.1 databases. Subprocess tests cover concurrent updates and fresh-session resume. Ruff and strict mypy pass. The wheel was installed in a fresh environment and its installed command created, specified, and resumed a plan.
+- P2 is next. P3–P7 are pending.
+
+## Starting P2 from a fresh session
+
+Read the P1 examples in README.md and run `uv run pytest` before changing the workflow. Extend the planning aggregate under `src/plot/bounded_context/planning/domain/`. Place the use cases in `application/handlers/`, behind the existing repository and transaction ports. Add SQLite persistence under `infrastructure/outbound/persistence/`. Expose the use cases through the CLI bootstrap, command modules and versioned responses in `src/plot/interfaces/cli/`. Run `uv run lint-imports` alongside the tests. Extend the saved model with defaults so a P1 plan still loads.
+
+Begin with three failing command-level examples in `tests/test_cli.py`:
+
+1. Try to add a task to a plan with a missing requested test design. The command should name the blocking case and leave the plan unchanged.
+2. On a plan ready for decomposition, add parser, fixtures, and import tasks with complete instructions and criteria. Declare parser and fixtures as prerequisites of import. Seal the graph, reopen it in a fresh process, and list exactly parser and fixtures as ready.
+3. Try to seal plans with a missing dependency and a cycle. Report the offending task IDs, leave each plan editable, correct the edges, and seal successfully. Sealing freezes the handoff contents that P3 and P4 will consume.
+
+Deliver the saved task schema, JSON examples for a ready task and a blocked task, and passing installed-command tests. P2 ends at readiness discovery. Worker claims begin in P4.
