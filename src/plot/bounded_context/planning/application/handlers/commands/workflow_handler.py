@@ -1,11 +1,13 @@
 from dataclasses import dataclass
 from typing import Protocol
 
+from plot.bounded_context.planning.application.dtos.harness_dto import HarnessDto
 from plot.bounded_context.planning.application.dtos.plan_dto import PlanDto
 from plot.bounded_context.planning.application.dtos.task_dto import DefinitionDto, EvidenceDto
 from plot.bounded_context.planning.application.ports.transactions.i_planning_unit_of_work import (
     IPlanningUnitOfWork,
 )
+from plot.bounded_context.planning.domain.entities.gate import Gate
 from plot.bounded_context.planning.domain.entities.plan import Plan
 from plot.bounded_context.planning.domain.entities.task import Dispatch, Evidence, TaskDefinition
 from plot.exceptions.planning_errors import UnknownPlan
@@ -26,6 +28,26 @@ class PutTask(FrozenObject):
 class SealPlan(FrozenObject):
     def apply(self, plan: Plan) -> bool:
         return plan.seal()
+
+
+class CompileHarness(FrozenObject):
+    harness: HarnessDto
+
+    def apply(self, plan: Plan) -> bool:
+        definitions = [TaskDefinition(**d.model_dump()) for d in self.harness.tasks.values()]
+        gates: dict[str, Gate] = {}
+        for key, node in self.harness.nodes.items():
+            if node.kind == "decision" or node.kind == "approval":
+                gates[key] = Gate(kind=node.kind, requires=node.requires, branches=node.branches)
+        return plan.compile(definitions, gates)
+
+
+class ResolveDecision(FrozenObject):
+    key: str
+    branch: str
+
+    def apply(self, plan: Plan) -> bool:
+        return plan.resolve(self.key, self.branch)
 
 
 @dataclass

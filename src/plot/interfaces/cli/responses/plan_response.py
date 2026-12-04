@@ -54,6 +54,14 @@ class CaseResponse(Response):
     design: str | None
 
 
+class GateResponse(Response):
+    kind: Literal["decision", "approval"]
+    requires: tuple[str, ...]
+    branches: dict[str, tuple[str, ...]]
+    resolution: str | None
+    skipped: bool
+
+
 class PlanResponse(Response):
     id: str
     request: str
@@ -65,3 +73,4 @@ class PlanResponse(Response):
     tasks: dict[str, TaskResponse]
     sealed: bool
     ready: tuple[str, ...]
+    gates: dict[str, GateResponse] = {}

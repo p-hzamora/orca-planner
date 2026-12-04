@@ -16,6 +16,15 @@ class CaseDto:
 
 
 @dataclass(frozen=True)
+class GateDto:
+    kind: str
+    requires: tuple[str, ...]
+    branches: dict[str, tuple[str, ...]]
+    resolution: str | None
+    skipped: bool
+
+
+@dataclass(frozen=True)
 class PlanDto:
     id: str
     request: str
@@ -28,6 +37,7 @@ class PlanDto:
     tasks: dict[str, TaskDto]
     sealed: bool
     ready: tuple[str, ...]
+    gates: dict[str, GateDto]
 
     @classmethod
     def from_plan(cls, plan: Plan, outcome: Literal["saved", "unchanged", "current"]) -> Self:
@@ -43,11 +53,15 @@ class PlanDto:
                 k: TaskDto(
                     definition=DefinitionDto.model_validate(t.definition),
                     blockers=plan.blockers(k),
-                    status=t.status,
+                    status=plan.status(k),
                     attempts=tuple(AttemptDto.model_validate(a) for a in t.attempts),
                 )
                 for k, t in plan.tasks.items()
             },
             plan.sealed,
             plan.ready,
+            {
+                k: GateDto(g.kind, g.requires, g.branches, g.resolution, k in plan.skipped)
+                for k, g in plan.gates.items()
+            },
         )

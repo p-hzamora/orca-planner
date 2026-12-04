@@ -10,6 +10,7 @@ import typer
 
 from plot.exceptions.base import PlotError
 from plot.interfaces.cli.bootstrap import CliState
+from plot.interfaces.cli.commands.diagram_commands import decision_app, diagram_app
 from plot.interfaces.cli.commands.orca_commands import orca_app
 from plot.interfaces.cli.commands.plan_commands import plan_app
 from plot.interfaces.cli.commands.skills_commands import skills_app
@@ -32,6 +33,8 @@ app.add_typer(plan_app, name="plan", help="Capture, specify, and resume a plan."
 app.registered_commands.extend(plan_app.registered_commands)
 app.add_typer(orca_app, name="orca")
 app.add_typer(task_app, name="task")
+app.add_typer(diagram_app, name="diagram", help="Validate and compile a decision diagram.")
+app.add_typer(decision_app, name="decision", help="Resolve decisions and approvals.")
 app.add_typer(skills_app, name="skills", help="Read version-matched agent instructions.")
 
 

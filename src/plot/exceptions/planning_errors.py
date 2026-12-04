@@ -58,3 +58,8 @@ class WorkflowGate(DomainException):
 class OrcaUnavailable(InfrastructureException):
     __error_code__ = "orca_unavailable"
     next_steps = ("Inspect the Orca run and use 'plot orca reconcile' before retrying.",)
+
+
+class InvalidDiagram(ApplicationException):
+    __error_code__ = "invalid_diagram"
+    next_steps = ("Fix the listed nodes and run 'plot diagram validate FILE'.",)

@@ -19,12 +19,16 @@ from plot.bounded_context.planning.application.handlers.commands.specify_plan_ha
 from plot.bounded_context.planning.application.handlers.commands.workflow_handler import (
     WorkflowHandler,
 )
+from plot.bounded_context.planning.application.handlers.queries.parse_harness_handler import (
+    ParseHarnessHandler,
+)
 from plot.bounded_context.planning.application.handlers.queries.show_plan_handler import (
     ShowPlanHandler,
 )
 from plot.bounded_context.planning.application.handlers.queries.task_brief_handler import (
     TaskBriefHandler,
 )
+from plot.bounded_context.planning.infrastructure.inbound.harness_parser import HarnessParser
 from plot.bounded_context.planning.infrastructure.outbound.orca.workers_adapter import (
     OrcaWorkersAdapter,
 )
@@ -43,6 +47,7 @@ class Handlers:
     brief: TaskBriefHandler
     workflow: WorkflowHandler
     dispatch: OrcaDispatchHandler
+    harness: ParseHarnessHandler
 
 
 @dataclass(frozen=True)
@@ -71,4 +76,5 @@ class CliState:
             TaskBriefHandler(adapter),
             workflow,
             OrcaDispatchHandler(workflow, adapter, OrcaWorkersAdapter()),
+            ParseHarnessHandler(HarnessParser()),
         )

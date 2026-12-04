@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 from graphlib import CycleError, TopologicalSorter
 
+from plot.bounded_context.planning.domain.entities.gate import Gate
 from plot.bounded_context.planning.domain.entities.task import (
     Attempt,
     Dispatch,
@@ -38,6 +39,7 @@ class Plan:
 
     tasks: dict[str, Task] = field(default_factory=dict)
     sealed: bool = False
+    gates: dict[str, Gate] = field(default_factory=dict)
 
     @classmethod
     def create(cls, plan_id: str, request: str, cases: list[str]) -> Plan:
@@ -57,7 +59,7 @@ class Plan:
             return "specification"
         if self.pending_cases:
             return "test_design"
-        if self.sealed and all(t.status == "completed" for t in self.tasks.values()):
+        if self.sealed and all(self.status(k) in {"completed", "skipped"} for k in self.tasks):
             return "review"
         return "execution" if self.sealed else "decomposition"
 
@@ -104,6 +106,7 @@ class Plan:
         if not self.tasks:
             raise WorkflowGate("Define at least one task before sealing.")
         graph = {key: task.definition.requires for key, task in self.tasks.items()}
+        graph.update({key: gate.requires for key, gate in self.gates.items()})
         for key, deps in graph.items():
             missing = set(deps).difference(graph)
             if missing:
@@ -115,19 +118,53 @@ class Plan:
         self.sealed = True
         return True
 
-    def blockers(self, key: str) -> tuple[str, ...]:
+    @property
+    def skipped(self) -> frozenset[str]:
+        """Nodes whose every incoming edge sits on a branch that was not chosen."""
+        graph = {key: task.definition.requires for key, task in self.tasks.items()}
+        graph.update({key: gate.requires for key, gate in self.gates.items()})
+        skipped: set[str] = set()
+        try:
+            order = tuple(TopologicalSorter(graph).static_order())
+        except CycleError:
+            return frozenset()  # an unsealed draft; seal() reports the cycle
+        for key in order:
+            deps = graph.get(key, ())
+            if deps and all(
+                dep in skipped or (dep in self.gates and self.gates[dep].drops(key)) for dep in deps
+            ):
+                skipped.add(key)
+        return frozenset(skipped)
+
+    def status(self, key: str) -> str:
+        return "skipped" if key in self.skipped else self.tasks[key].status
+
+    def _unfinished(self, requires: tuple[str, ...]) -> tuple[str, ...]:
+        skipped = self.skipped
         return tuple(
             dep
-            for dep in self.tasks[key].definition.requires
-            if dep not in self.tasks or self.tasks[dep].delivered is None
+            for dep in requires
+            if dep not in skipped
+            and (
+                self.gates[dep].resolution is None
+                if dep in self.gates
+                else dep not in self.tasks or self.tasks[dep].delivered is None
+            )
         )
+
+    def blockers(self, key: str) -> tuple[str, ...]:
+        return self._unfinished(self.tasks[key].definition.requires)
 
     @property
     def ready(self) -> tuple[str, ...]:
+        skipped = self.skipped
         return tuple(
             key
             for key in self.tasks
-            if self.sealed and self.tasks[key].status == "pending" and not self.blockers(key)
+            if self.sealed
+            and key not in skipped
+            and self.tasks[key].status == "pending"
+            and not self.blockers(key)
         )
 
     def brief_inputs(self, key: str) -> dict[str, dict[str, str]]:
@@ -141,7 +178,38 @@ class Plan:
         return {
             dep: dict(self.tasks[dep].delivered or {})
             for dep in self.tasks[key].definition.requires
+            if dep in self.tasks and self.tasks[dep].delivered is not None
         }
+
+    def compile(self, definitions: list[TaskDefinition], gates: dict[str, Gate]) -> bool:
+        """Store a whole harness and seal it; the same harness again changes nothing."""
+        if self.sealed:
+            same = {d.id: d for d in definitions} == {
+                k: t.definition for k, t in self.tasks.items()
+            }
+            if (
+                same
+                and self.gates.keys() == gates.keys()
+                and all(self.gates[k].same_shape(g) for k, g in gates.items())
+            ):
+                return False
+            raise WorkflowGate("The task graph is sealed with a different harness.")
+        for definition in definitions:
+            self.put(definition)
+        self.gates = gates
+        return self.seal()
+
+    def resolve(self, key: str, branch: str) -> bool:
+        if not self.sealed:
+            raise WorkflowGate("Seal the task graph before resolving decisions.")
+        if key not in self.gates:
+            raise WorkflowGate(f"Unknown decision or approval {key!r}.")
+        if key in self.skipped:
+            raise WorkflowGate(f"Node {key!r} lies on a branch that was not chosen.")
+        waiting = self._unfinished(self.gates[key].requires)
+        if waiting:
+            raise WorkflowGate(f"Node {key!r} is waiting on {list(waiting)}.")
+        return self.gates[key].resolve(branch)
 
     def task(self, key: str) -> Task:
         if key not in self.tasks:

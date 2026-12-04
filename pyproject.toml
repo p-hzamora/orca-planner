@@ -8,6 +8,7 @@ dependencies = [
     "aiosqlite>=0.21,<1",
     "pydantic>=2.12,<3",
     "python-dotenv>=1,<2",
+    "pyyaml>=6.0.4",
     "typer>=0.27,<1",
 ]
 
@@ -20,6 +21,7 @@ dev = [
     "mypy>=1.19",
     "pytest>=9",
     "ruff>=0.14",
+    "types-pyyaml>=6.0.12.20261122",
 ]
 
 [build-system]
@@ -66,3 +68,12 @@ type = "forbidden"
 source_modules = ["plot.interfaces.cli.commands"]
 forbidden_modules = ["plot.bounded_context.planning.infrastructure", "plot.bounded_context.planning.domain"]
 allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Domain and application do not import the diagram parser"
+type = "forbidden"
+source_modules = [
+    "plot.bounded_context.planning.domain",
+    "plot.bounded_context.planning.application",
+]
+forbidden_modules = ["plot.bounded_context.planning.infrastructure.inbound", "yaml"]

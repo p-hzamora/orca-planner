@@ -1,0 +1,85 @@
+import asyncio
+from pathlib import Path
+from typing import Annotated, cast
+
+import typer
+
+from plot.bounded_context.planning.application.dtos.harness_dto import HarnessDto
+from plot.bounded_context.planning.application.handlers.commands.workflow_handler import (
+    CompileHarness,
+    ResolveDecision,
+)
+from plot.bounded_context.planning.application.handlers.queries.parse_harness_handler import (
+    ParseHarness,
+)
+from plot.interfaces.cli.bootstrap import CliState
+from plot.interfaces.cli.commands.plan_commands import describe, document
+from plot.interfaces.cli.options import JsonOption, YesOption
+from plot.interfaces.cli.output import emit
+from plot.interfaces.cli.responses.diagram_response import ValidationResponse
+from plot.interfaces.cli.responses.plan_response import PlanResponse
+
+diagram_app = typer.Typer(no_args_is_help=True)
+decision_app = typer.Typer(no_args_is_help=True)
+
+
+def _nodes(harness: HarnessDto, kind: str) -> tuple[str, ...]:
+    return tuple(key for key, node in harness.nodes.items() if node.kind == kind)
+
+
+def _parse(ctx: typer.Context, file: Path) -> HarnessDto:
+    return cast(CliState, ctx.obj).build().harness.handle(ParseHarness(document(file)))
+
+
+@diagram_app.command()
+def validate(
+    ctx: typer.Context,
+    file: Annotated[Path, typer.Argument(help="YAML harness with a Mermaid diagram.")],
+    machine: JsonOption = False,
+) -> None:
+    """Report every structural error in a harness without touching the store."""
+    harness = _parse(ctx, file)
+    emit(
+        ValidationResponse(
+            valid=True,
+            tasks=_nodes(harness, "task"),
+            decisions=_nodes(harness, "decision"),
+            approvals=_nodes(harness, "approval"),
+        ),
+        lambda r: (
+            f"Valid: {len(r.tasks)} tasks, {len(r.decisions)} decisions, "
+            f"{len(r.approvals)} approvals"
+        ),
+    )
+
+
+@diagram_app.command()
+def compile(
+    ctx: typer.Context,
+    plan_id: str,
+    file: Path,
+    yes: YesOption = False,
+    machine: JsonOption = False,
+) -> None:
+    """Create the plan's tasks, prerequisites and decisions from a harness, then seal it."""
+    harness = _parse(ctx, file)
+    handlers = cast(CliState, ctx.obj).build()
+    result = asyncio.run(handlers.workflow.handle(plan_id, CompileHarness(harness=harness)))
+    emit(PlanResponse.model_validate(result), describe)
+
+
+@decision_app.command()
+def resolve(
+    ctx: typer.Context,
+    plan_id: str,
+    node: str,
+    branch: str,
+    yes: YesOption = False,
+    machine: JsonOption = False,
+) -> None:
+    """Record a decision's branch, or 'approved' for an approval node."""
+    handlers = cast(CliState, ctx.obj).build()
+    result = asyncio.run(
+        handlers.workflow.handle(plan_id, ResolveDecision(key=node, branch=branch))
+    )
+    emit(PlanResponse.model_validate(result), describe)
