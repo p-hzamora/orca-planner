@@ -7,7 +7,7 @@ from plot.bounded_context.planning.application.ports.transactions.i_planning_uni
     IPlanningUnitOfWork,
 )
 from plot.bounded_context.planning.domain.entities.plan import Plan
-from plot.bounded_context.planning.domain.entities.task import Evidence, TaskDefinition
+from plot.bounded_context.planning.domain.entities.task import Dispatch, Evidence, TaskDefinition
 from plot.exceptions.planning_errors import UnknownPlan
 from plot.utils import FrozenObject
 
@@ -76,3 +76,35 @@ class RetryTask(FrozenObject):
 
     def apply(self, plan: Plan) -> bool:
         return plan.retry(self.key, self.assignment)
+
+
+class ReserveDispatch(FrozenObject):
+    key: str
+    assignment: str
+    marker: str
+    run: str
+    repo: str
+    agent: str
+    base: str | None
+
+    def apply(self, plan: Plan) -> bool:
+        return plan.reserve_dispatch(
+            self.key,
+            self.assignment,
+            Dispatch(
+                marker=self.marker, run=self.run, repo=self.repo, agent=self.agent, base=self.base
+            ),
+        )
+
+
+class AttachDispatch(FrozenObject):
+    key: str
+    assignment: str
+    remote_task: str
+    dispatch_id: str
+    workspace: str
+
+    def apply(self, plan: Plan) -> bool:
+        return plan.attach_dispatch(
+            self.key, self.assignment, self.remote_task, self.dispatch_id, self.workspace
+        )

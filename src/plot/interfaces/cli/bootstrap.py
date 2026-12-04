@@ -10,6 +10,9 @@ from plot.bounded_context.planning.application.handlers.commands.cover_case_hand
 from plot.bounded_context.planning.application.handlers.commands.create_plan_handler import (
     CreatePlanHandler,
 )
+from plot.bounded_context.planning.application.handlers.commands.orca_dispatch_handler import (
+    OrcaDispatchHandler,
+)
 from plot.bounded_context.planning.application.handlers.commands.specify_plan_handler import (
     SpecifyPlanHandler,
 )
@@ -21,6 +24,9 @@ from plot.bounded_context.planning.application.handlers.queries.show_plan_handle
 )
 from plot.bounded_context.planning.application.handlers.queries.task_brief_handler import (
     TaskBriefHandler,
+)
+from plot.bounded_context.planning.infrastructure.outbound.orca.workers_adapter import (
+    OrcaWorkersAdapter,
 )
 from plot.bounded_context.planning.infrastructure.outbound.persistence.sqlite_adapter import (
     SQLitePlanningAdapter,
@@ -36,6 +42,7 @@ class Handlers:
     show: ShowPlanHandler
     brief: TaskBriefHandler
     workflow: WorkflowHandler
+    dispatch: OrcaDispatchHandler
 
 
 @dataclass(frozen=True)
@@ -55,11 +62,13 @@ class CliState:
             os.getenv("PLOT_STORE") or settings.get("PLOT_STORE") or ".plot.sqlite3"
         )
         adapter = SQLitePlanningAdapter(path)
+        workflow = WorkflowHandler(adapter)
         return Handlers(
             CreatePlanHandler(adapter),
             SpecifyPlanHandler(adapter),
             CoverCaseHandler(adapter),
             ShowPlanHandler(adapter),
             TaskBriefHandler(adapter),
-            WorkflowHandler(adapter),
+            workflow,
+            OrcaDispatchHandler(workflow, adapter, OrcaWorkersAdapter()),
         )

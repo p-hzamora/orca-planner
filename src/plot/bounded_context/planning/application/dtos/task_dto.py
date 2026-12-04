@@ -20,12 +20,24 @@ class EvidenceDto(FrozenObject):
     gui: dict[str, str] = {}
 
 
+class DispatchDto(FrozenObject):
+    marker: str
+    run: str
+    repo: str
+    agent: str
+    base: str | None
+    remote_task: str | None
+    dispatch_id: str | None
+    workspace: str | None
+
+
 class AttemptDto(FrozenObject):
     assignment: str
     worker: str
     generation: int
     evidence: EvidenceDto | None
     failure: str | None
+    dispatch: DispatchDto | None
 
 
 class TaskDto(FrozenObject):

@@ -39,12 +39,25 @@ class Evidence:
 
 
 @dataclass(slots=True, kw_only=True)
+class Dispatch:
+    marker: str
+    run: str
+    repo: str
+    agent: str
+    base: str | None
+    remote_task: str | None = None
+    dispatch_id: str | None = None
+    workspace: str | None = None
+
+
+@dataclass(slots=True, kw_only=True)
 class Attempt:
     assignment: str
     worker: str
     generation: int
     evidence: Evidence | None = None
     failure: str | None = None
+    dispatch: Dispatch | None = None
 
 
 @dataclass(slots=True, kw_only=True)

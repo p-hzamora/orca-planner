@@ -3,6 +3,7 @@ from graphlib import CycleError, TopologicalSorter
 
 from plot.bounded_context.planning.domain.entities.task import (
     Attempt,
+    Dispatch,
     Evidence,
     Task,
     TaskDefinition,
@@ -209,4 +210,37 @@ class Plan:
         if task.status != "failed":
             raise WorkflowGate("Only a failed attempt can be retried.")
         task.generation += 1
+        return True
+
+    def reserve_dispatch(self, key: str, assignment: str, intent: Dispatch) -> bool:
+        fresh = self.claim(key, assignment, intent.agent)
+        attempt = self.task(key).assigned(assignment)
+        if fresh:
+            attempt.dispatch = intent
+            return True
+        old = attempt.dispatch
+        if not old or (old.run, old.repo, old.agent, old.base) != (
+            intent.run,
+            intent.repo,
+            intent.agent,
+            intent.base,
+        ):
+            raise WorkflowGate("Assignment already exists with different placement.")
+        return False
+
+    def attach_dispatch(
+        self, key: str, assignment: str, remote_task: str, dispatch_id: str, workspace: str
+    ) -> bool:
+        placement = self.task(key).assigned(assignment).dispatch
+        if placement is None:
+            raise WorkflowGate("Assignment has no Orca dispatch intent.")
+        ids = (remote_task, dispatch_id, workspace)
+        previous = placement.remote_task, placement.dispatch_id, placement.workspace
+        if ids == previous:
+            return False
+        if placement.dispatch_id:
+            raise WorkflowGate(
+                "Conflicting Orca receipt. Inspect the assignment before proceeding."
+            )
+        placement.remote_task, placement.dispatch_id, placement.workspace = ids
         return True

@@ -53,3 +53,8 @@ class InvalidPlan(InfrastructureException):
 class WorkflowGate(DomainException):
     __error_code__ = "workflow_gate"
     next_steps = ("Inspect the current requirements with 'plot plan show PLAN_ID --json'.",)
+
+
+class OrcaUnavailable(InfrastructureException):
+    __error_code__ = "orca_unavailable"
+    next_steps = ("Inspect the Orca run and use 'plot orca reconcile' before retrying.",)

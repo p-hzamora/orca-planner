@@ -22,12 +22,24 @@ class EvidenceResponse(Response):
     gui: dict[str, str]
 
 
+class DispatchResponse(Response):
+    marker: str
+    run: str
+    repo: str
+    agent: str
+    base: str | None
+    remote_task: str | None
+    dispatch_id: str | None
+    workspace: str | None
+
+
 class AttemptResponse(Response):
     assignment: str
     worker: str
     generation: int
     evidence: EvidenceResponse | None
     failure: str | None
+    dispatch: DispatchResponse | None
 
 
 class TaskResponse(Response):

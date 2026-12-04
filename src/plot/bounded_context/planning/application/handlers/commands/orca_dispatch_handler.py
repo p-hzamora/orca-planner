@@ -1,0 +1,70 @@
+from dataclasses import dataclass
+from uuid import uuid4
+
+from plot.bounded_context.planning.application.dtos.plan_dto import PlanDto
+from plot.bounded_context.planning.application.dtos.task_dto import DispatchDto
+from plot.bounded_context.planning.application.handlers.commands.workflow_handler import (
+    AttachDispatch,
+    ReserveDispatch,
+    WorkflowHandler,
+)
+from plot.bounded_context.planning.application.ports.i_orca_workers import IOrcaWorkers
+from plot.bounded_context.planning.application.ports.read_repositories import IPlanReadRepository
+from plot.exceptions.planning_errors import WorkflowGate
+from plot.utils import FrozenObject
+
+
+class Reconcile(FrozenObject):
+    plan_id: str
+    key: str
+    assignment: str
+
+
+class StartDispatch(Reconcile):
+    run: str
+    repo: str
+    agent: str
+    base: str | None
+
+
+@dataclass
+class OrcaDispatchHandler:
+    workflow: WorkflowHandler
+    reader: IPlanReadRepository
+    workers: IOrcaWorkers
+
+    @staticmethod
+    def placement(snapshot: PlanDto, command: Reconcile) -> DispatchDto:
+        task = snapshot.tasks.get(command.key)
+        if task and task.attempts:
+            attempt = task.attempts[-1]
+            if attempt.assignment == command.assignment and attempt.dispatch:
+                return attempt.dispatch
+        raise WorkflowGate("No matching Orca assignment in the saved plan.")
+
+    async def handle(self, command: StartDispatch | Reconcile) -> PlanDto:
+        if isinstance(command, StartDispatch):
+            intent = ReserveDispatch(
+                key=command.key,
+                assignment=command.assignment,
+                marker=f"plot-{uuid4().hex}",
+                run=command.run,
+                repo=command.repo,
+                agent=command.agent,
+                base=command.base,
+            )
+            snapshot = await self.workflow.handle(command.plan_id, intent)
+        else:
+            snapshot = await self.reader.show(command.plan_id)
+        placement = self.placement(snapshot, command)
+        if placement.dispatch_id:
+            return snapshot
+        if isinstance(command, StartDispatch) and snapshot.outcome == "saved":
+            brief = await self.reader.brief(command.plan_id, command.key)
+            receipt = await self.workers.start(placement, brief)
+        else:
+            receipt = await self.workers.locate(placement)
+        return await self.workflow.handle(
+            command.plan_id,
+            AttachDispatch(key=command.key, assignment=command.assignment, **receipt.model_dump()),
+        )

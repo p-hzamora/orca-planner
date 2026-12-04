@@ -10,6 +10,7 @@ import typer
 
 from plot.exceptions.base import PlotError
 from plot.interfaces.cli.bootstrap import CliState
+from plot.interfaces.cli.commands.orca_commands import orca_app
 from plot.interfaces.cli.commands.plan_commands import plan_app
 from plot.interfaces.cli.commands.skills_commands import skills_app
 from plot.interfaces.cli.commands.task_commands import task_app
@@ -29,6 +30,7 @@ app = typer.Typer(
 app.add_typer(plan_app, name="plan", help="Capture, specify, and resume a plan.")
 # Preserve the original P1 command paths; both spellings call the same handlers.
 app.registered_commands.extend(plan_app.registered_commands)
+app.add_typer(orca_app, name="orca")
 app.add_typer(task_app, name="task")
 app.add_typer(skills_app, name="skills", help="Read version-matched agent instructions.")
 
