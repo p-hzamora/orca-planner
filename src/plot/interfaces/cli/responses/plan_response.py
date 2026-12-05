@@ -60,6 +60,7 @@ class GateResponse(Response):
     branches: dict[str, tuple[str, ...]]
     resolution: str | None
     skipped: bool
+    label: str = ""
 
 
 class PlanResponse(Response):

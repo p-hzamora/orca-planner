@@ -22,6 +22,7 @@ class GateDto:
     branches: dict[str, tuple[str, ...]]
     resolution: str | None
     skipped: bool
+    label: str = ""
 
 
 @dataclass(frozen=True)
@@ -61,7 +62,7 @@ class PlanDto:
             plan.sealed,
             plan.ready,
             {
-                k: GateDto(g.kind, g.requires, g.branches, g.resolution, k in plan.skipped)
+                k: GateDto(g.kind, g.requires, g.branches, g.resolution, k in plan.skipped, g.label)
                 for k, g in plan.gates.items()
             },
         )

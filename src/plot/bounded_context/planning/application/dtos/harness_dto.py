@@ -7,6 +7,7 @@ from plot.utils import FrozenObject
 class NodeDto(FrozenObject):
     kind: Literal["task", "decision", "approval"]
     requires: tuple[str, ...]
+    label: str = ""
     # Decision only: branch label -> nodes that branch leads to.
     branches: dict[str, tuple[str, ...]] = {}
 

@@ -41,6 +41,7 @@ class _Report:
 class _Graph:
     kinds: dict[str, str] = field(default_factory=dict)
     lines: dict[str, int] = field(default_factory=dict)
+    labels: dict[str, str] = field(default_factory=dict)
     # (source, target, label, line), in order of appearance.
     edges: list[tuple[str, str, str | None, int]] = field(default_factory=list)
 
@@ -67,6 +68,8 @@ def _statement(line: str, graph: _Graph, number: int, report: _Report) -> None:
         key, shape = match.group(1), match.group(2)
         if shape:
             kind = _KINDS[shape[0]]
+            inner = shape[2:-2] if shape.startswith("((") else shape[1:-1]
+            graph.labels.setdefault(key, inner.strip())
             if graph.kinds.setdefault(key, kind) != kind:
                 report.add(key, "is drawn with two different shapes", number)
         elif key not in graph.kinds:
@@ -204,6 +207,7 @@ class HarnessParser:
                 key: NodeDto(
                     kind=kind,  # type: ignore[arg-type]
                     requires=tuple(requires[key]),
+                    label=graph.labels.get(key, ""),
                     branches={k: tuple(v) for k, v in branches.get(key, {}).items()},
                 )
                 for key, kind in graph.kinds.items()

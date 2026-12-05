@@ -12,6 +12,8 @@ class Gate:
     requires: tuple[str, ...] = ()
     branches: dict[str, tuple[str, ...]] = field(default_factory=dict)
     resolution: str | None = None
+    # Cosmetic Mermaid node label; empty for plans saved before labels existed.
+    label: str = ""
 
     @property
     def options(self) -> tuple[str, ...]:

@@ -38,7 +38,12 @@ class CompileHarness(FrozenObject):
         gates: dict[str, Gate] = {}
         for key, node in self.harness.nodes.items():
             if node.kind == "decision" or node.kind == "approval":
-                gates[key] = Gate(kind=node.kind, requires=node.requires, branches=node.branches)
+                gates[key] = Gate(
+                    kind=node.kind,
+                    requires=node.requires,
+                    branches=node.branches,
+                    label=node.label,
+                )
         return plan.compile(definitions, gates)
 
 
