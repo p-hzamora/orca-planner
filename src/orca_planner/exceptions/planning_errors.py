@@ -13,6 +13,16 @@ class EmptyDocument(DomainException):
         super().__init__(f"{label} must contain text.")
 
 
+class InvalidIdentifier(DomainException):
+    __error_code__ = "invalid_id"
+    next_steps = (
+        "Use 1-64 lowercase letters, digits, '.', '_' or '-', starting with a letter or digit.",
+    )
+
+    def __init__(self, label: str, value: str) -> None:
+        super().__init__(f"{label} {value!r} is not a valid identifier.")
+
+
 class SpecificationExists(DomainException):
     __error_code__ = "spec_exists"
     next_steps = ("Use 'orca-planner plan show PLAN_ID' to inspect the saved specification.",)

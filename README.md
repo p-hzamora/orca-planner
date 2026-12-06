@@ -26,12 +26,23 @@ After `specify`, `show` reports `test_design` and pending case `1`. After
 user asks for. Omit it when there are no requested cases and saving the
 specification takes the plan directly to decomposition.
 
-Plans survive process exits in `.orca-planner/plans.sqlite3` in the working directory.
-To resume from another directory, pass the same absolute database path with
-`orca-planner --store /path/to/.orca-planner/plans.sqlite3 plan show csv-import`. Place global options
-such as `--store` and `--env-file` before the command. Each command accepts
-`--json`. A settings file may define `ORCA_PLANNER_STORE`; an explicit `--store`
-takes precedence over the environment variable, which takes precedence over the file.
+Plans survive process exits. By default they are plain files under `.orca-planner/plans/`
+in the working directory, one `plan.json` per plan. Choose the storage backend and its
+location with `--backend` and `--store`, the `ORCA_PLANNER_BACKEND` and
+`ORCA_PLANNER_STORE` variables, the same keys in a settings file (`--env-file`), or the
+project config:
+
+```toml
+# .orca-planner/config.toml
+[storage]
+backend = "sqlite"                    # "file" (default) or "sqlite"
+path = ".orca-planner/plans.sqlite3"  # a directory for file, a database for sqlite
+```
+
+Each setting resolves independently, in that order of precedence. To resume from another
+directory, pass the same absolute store path, for example
+`orca-planner --store /path/to/.orca-planner plan show csv-import`. Place global options
+before the command. Each command accepts `--json`.
 
 Writes require `--yes`. Identical retries return `outcome: unchanged`,
 including when the plan has advanced since creation. Conflicting inputs leave the

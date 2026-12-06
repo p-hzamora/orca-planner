@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass, field
 from graphlib import CycleError, TopologicalSorter
 
@@ -12,11 +13,16 @@ from orca_planner.bounded_context.planning.domain.entities.task import (
 from orca_planner.exceptions.planning_errors import (
     DesignExists,
     EmptyDocument,
+    InvalidIdentifier,
     SpecificationExists,
     SpecificationRequired,
     UnknownCase,
     WorkflowGate,
 )
+
+# Plan IDs name directories and branches, so they stay portable path segments. Lowercase
+# only, so two IDs never collide on a case-insensitive filesystem.
+PLAN_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 
 
 def require_text(value: str, label: str) -> None:
@@ -44,6 +50,8 @@ class Plan:
     @classmethod
     def create(cls, plan_id: str, request: str, cases: list[str]) -> Plan:
         require_text(plan_id, "Plan ID")
+        if not PLAN_ID.fullmatch(plan_id):
+            raise InvalidIdentifier("Plan ID", plan_id)
         require_text(request, "Request")
         for case in cases:
             require_text(case, "Requested test")

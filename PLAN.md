@@ -65,6 +65,14 @@ Progress:
   v0.1 database test are gone. The default store is `.orca-planner/plans.sqlite3`, selected by
   `--store`, `ORCA_PLANNER_STORE` or a settings file. Ruff, strict mypy, the import contracts
   and all 49 tests pass, and the installed command creates a plan from a clean directory.
+- O2 complete. Storage is chosen per setting by `--backend`/`--store`, the environment, a
+  settings file, or `[storage]` in `.orca-planner/config.toml`; file is the default. The file
+  adapter keeps one `plan.json` per plan, serializes writers with `flock` on the store and
+  replaces documents atomically, so readers never see a partial plan. Plan IDs are now
+  portable path segments (`invalid_id`). The whole suite runs against both backends, and
+  `tests/test_storage.py` holds the adapter contract: round trip, unknown store and plan,
+  rollback of a failed use case, and four processes appending forty updates without a loss.
+  The existing two-process claim race also passes on the file backend.
 
 ## Starting P2 from a fresh session
 

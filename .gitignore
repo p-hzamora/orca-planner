@@ -5,3 +5,4 @@ dist/
 # orca-planner runtime state; step and workflow libraries stay versioned
 .orca-planner/*.sqlite3*
 .orca-planner/plans/
+.orca-planner/.lock

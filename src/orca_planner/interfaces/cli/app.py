@@ -49,7 +49,13 @@ def print_version(value: bool) -> None:
 @app.callback()
 def root(
     ctx: typer.Context,
-    store: Annotated[Path | None, typer.Option(help="Plan database.")] = None,
+    store: Annotated[
+        Path | None, typer.Option(help="Plan store: a directory (file) or database (sqlite).")
+    ] = None,
+    backend: Annotated[
+        str | None,
+        typer.Option(help="Storage backend: file (default) or sqlite."),
+    ] = None,
     env_file: Annotated[
         Path | None,
         typer.Option(envvar="ORCA_PLANNER_ENV_FILE", help="Settings file for this invocation."),
@@ -62,7 +68,7 @@ def root(
         ),
     ] = False,
 ) -> None:
-    ctx.obj = CliState(store=store, env_file=env_file)
+    ctx.obj = CliState(store=store, env_file=env_file, backend=backend)
 
 
 def _machine_output(argv: Sequence[str]) -> bool:
@@ -71,7 +77,7 @@ def _machine_output(argv: Sequence[str]) -> bool:
     for arg in arguments:
         if arg == "--":
             break
-        if arg in {"--store", "--env-file", "--request-test"}:
+        if arg in {"--store", "--env-file", "--backend", "--request-test"}:
             next(arguments, None)
         elif arg == "--json":
             return True
