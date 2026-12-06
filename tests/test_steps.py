@@ -102,10 +102,10 @@ def test_editing_keeps_pinned_versions_immutable(capsys: pytest.CaptureFixture[s
     assert call(capsys, "step", "edit", "lint", "--from", edited, "--yes")["outcome"] == "saved"
     assert not Path(".orca-planner/steps/lint/2.yaml").exists()
     assert call(capsys, "step", "edit", "lint", "--from", edited, "--yes")["outcome"] == "unchanged"
-    Path(".orca-planner/workflows").mkdir(parents=True)
-    Path(".orca-planner/workflows/review.yaml").write_text("nodes:\n  l: {uses: lint@1}\n")
+    Path(".orca-planner/workflows/review").mkdir(parents=True)
+    Path(".orca-planner/workflows/review/1.yaml").write_text("nodes:\n  l: {uses: lint@1}\n")
     pinned = call(capsys, "step", "show", "lint@1")
-    assert pinned["pinned_by"] == ["workflow:review"]
+    assert pinned["pinned_by"] == ["workflow:review@1"]
     pinned_text = Path(".orca-planner/steps/lint/1.yaml").read_text()
     assert pinned_text != first
     again = write("c.yaml", STEP.replace("Lint the code.", "Lint and format."))
