@@ -12,6 +12,7 @@ from orca_planner.bounded_context.planning.application.handlers.commands.create_
 from orca_planner.bounded_context.planning.application.ports.i_library import (
     CompiledWorkflowDto,
     GateSpecDto,
+    RunDto,
 )
 from orca_planner.bounded_context.planning.domain.entities.plan import Plan
 from orca_planner.bounded_context.planning.domain.repositories.i_plan_repository import (
@@ -71,6 +72,9 @@ class Catalog:
 
     def pin(self, ref: str, plan_id: str) -> None:
         self.pins.append((ref, plan_id))
+
+    def record_run(self, ref: str, run: RunDto) -> None:
+        raise AssertionError("plan creation records no run")
 
 
 def test_create_pins_the_workflow_and_retries_are_idempotent() -> None:
