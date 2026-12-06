@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Annotated, cast
 
 import typer
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from orca_planner.bounded_context.planning.application.dtos.task_dto import (
     DefinitionDto,
@@ -16,6 +16,7 @@ from orca_planner.bounded_context.planning.application.handlers.commands.workflo
     PutTask,
     RetryTask,
     SealPlan,
+    SplitTask,
     WorkflowCommand,
 )
 from orca_planner.bounded_context.planning.application.handlers.queries.task_brief_handler import (
@@ -51,6 +52,30 @@ def put(
     except ValidationError as error:
         raise InvalidUsage(str(error)) from error
     apply(ctx, plan_id, PutTask(definition=definition))
+
+
+@task_app.command()
+def split(
+    ctx: typer.Context,
+    plan_id: str,
+    task_id: str,
+    file: Path,
+    reason: Annotated[str, typer.Option(help="Why the task is split; kept with the plan.")],
+    yes: YesOption = False,
+    machine: JsonOption = False,
+) -> None:
+    """Split a pending task into child tasks from a JSON list of definitions.
+
+    Children start after the task's own prerequisites and may require each other. Together
+    they must produce every output and cover every done-when check of the task; siblings
+    that may run at the same time must write different paths. The task completes when all
+    of its children do.
+    """
+    try:
+        children = TypeAdapter(tuple[DefinitionDto, ...]).validate_json(document(file))
+    except ValidationError as error:
+        raise InvalidUsage(str(error)) from error
+    apply(ctx, plan_id, SplitTask(key=task_id, children=children, reason=reason))
 
 
 @plan_app.command()

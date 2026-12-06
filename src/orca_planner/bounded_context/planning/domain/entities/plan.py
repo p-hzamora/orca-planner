@@ -1,5 +1,5 @@
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from graphlib import CycleError, TopologicalSorter
 
 from orca_planner.bounded_context.planning.domain.entities.gate import Gate
@@ -15,6 +15,7 @@ from orca_planner.exceptions.planning_errors import (
     InvalidIdentifier,
     WorkflowGate,
 )
+from orca_planner.shared.paths import conflicts, within
 
 # Plan IDs name directories and branches, so they stay portable path segments. Lowercase
 # only, so two IDs never collide on a case-insensitive filesystem.
@@ -88,6 +89,13 @@ class Plan:
             tuple(TopologicalSorter(graph).static_order())
         except CycleError as error:
             raise WorkflowGate(f"Dependency cycle: {error.args[1]}.") from error
+        if missing_inputs := self._missing_inputs(list(self.tasks)):
+            raise WorkflowGate(
+                "Some inputs are produced by no earlier task: "
+                + "; ".join(f"{k} needs {v}" for k, v in missing_inputs.items())
+                + ".",
+                {"missing_inputs": missing_inputs},
+            )
         open_decisions = [
             k for k, g in self.gates.items() if g.kind == "decision" and g.resolution is None
         ]
@@ -143,7 +151,12 @@ class Plan:
         return frozenset(skipped)
 
     def status(self, key: str) -> str:
-        return "skipped" if key in self.skipped else self.tasks[key].status
+        if key in self.skipped:
+            return "skipped"
+        task = self.tasks[key]
+        if task.children:
+            return "completed" if self._delivered(key) is not None else "split"
+        return task.status
 
     def _unfinished(self, requires: tuple[str, ...]) -> tuple[str, ...]:
         skipped = self.skipped
@@ -155,12 +168,83 @@ class Plan:
         if key in self.gates:
             gate = self.gates[key]
             return gate.resolution is not None and not self._unfinished(gate.requires)
-        return key in self.tasks and self.tasks[key].delivered is not None
+        return key in self.tasks and self._delivered(key) is not None
+
+    def _delivered(self, key: str) -> dict[str, str] | None:
+        """A task's outputs; a split task delivers once every child has, their outputs merged."""
+        task = self.tasks[key]
+        if not task.children:
+            return task.delivered
+        merged: dict[str, str] = {}
+        for child in task.children:
+            outputs = self._delivered(child)
+            if outputs is None:
+                return None
+            merged.update(outputs)
+        return merged
+
+    def _order(self) -> list[str]:
+        """Every node in dependency order, ties broken by the order nodes were added."""
+        graph = {key: self._requires(key) for key in [*self.tasks, *self.gates]}
+        index = {key: i for i, key in enumerate(graph)}
+        waiting = {key: {d for d in deps if d in graph} for key, deps in graph.items()}
+        order: list[str] = []
+        while ready := sorted(
+            (k for k, deps in waiting.items() if not deps), key=index.__getitem__
+        ):
+            key = ready[0]
+            order.append(key)
+            del waiting[key]
+            for deps in waiting.values():
+                deps.discard(key)
+        return order + sorted(waiting, key=index.__getitem__)  # a cycle; seal() reports it
+
+    def _ancestors(self, key: str) -> set[str]:
+        seen: set[str] = set()
+        frontier = list(self._requires(key))
+        while frontier:
+            node = frontier.pop()
+            if node not in seen:
+                seen.add(node)
+                frontier.extend(self._requires(node))
+        return seen
+
+    def _write_conflicts(self, key: str) -> tuple[str, ...]:
+        """Earlier tasks that may run at the same time as this one and write the same paths.
+
+        Two such tasks run one after the other in dependency order, so the extra waits never
+        form a cycle.
+        """
+        writes = self.tasks[key].definition.writes
+        if not writes:
+            return ()
+        order = self._order()
+        position = order.index(key)
+        ancestors = self._ancestors(key)
+        skipped = self.skipped
+        found: list[str] = []
+        for other in order[:position]:
+            task = self.tasks.get(other)
+            if (
+                task is None
+                or task.children
+                or other in ancestors
+                or other in skipped
+                or key in self._ancestors(other)
+                or not conflicts(writes, task.definition.writes)
+            ):
+                continue
+            found.append(other)
+        return tuple(found)
 
     def blockers(self, key: str) -> tuple[str, ...]:
         if key in self.skipped:
             return ()
-        return self._unfinished(self.tasks[key].definition.requires)
+        task = self.tasks[key]
+        if task.children:
+            return tuple(c for c in task.children if not self._done(c))
+        waits = (*task.definition.requires, *self._write_conflicts(key))
+        return self._unfinished(waits)
 
     @property
     def ready(self) -> tuple[str, ...]:
@@ -170,8 +254,113 @@ class Plan:
             for key in self.tasks
             if self.sealed
             and key not in skipped
+            and not self.tasks[key].children
             and self.tasks[key].status == "pending"
             and not self.blockers(key)
+        )
+
+    def _missing_inputs(self, keys: list[str]) -> dict[str, list[str]]:
+        """Step inputs that no ancestor produces; `request` always comes from the plan."""
+        missing: dict[str, list[str]] = {}
+        for key in keys:
+            definition = self.tasks[key].definition
+            if definition.step is None:
+                continue
+            produced = {"request"}
+            for node in self._ancestors(key):
+                if node in self.tasks:
+                    produced.update(self.tasks[node].definition.outputs)
+            if absent := [name for name in definition.inputs if name not in produced]:
+                missing[key] = absent
+        return missing
+
+    def split(self, key: str, definitions: list[TaskDefinition], reason: str) -> bool:
+        """Divide a pending task into child tasks that may run in parallel.
+
+        Children start after the parent's prerequisites, may order themselves among each
+        other, and must together produce every output and cover every done-when check of the
+        parent. Siblings that could run at the same time must write different paths.
+        """
+        require_text(reason, "Split reason")
+        task = self.task(key)
+        if task.children:
+            same = [self.tasks[c].definition for c in task.children if c in self.tasks]
+            if task.split_reason == reason and same == [
+                self._child(task.definition, d) for d in definitions
+            ]:
+                return False
+            raise WorkflowGate(f"Task {key!r} is already split into {list(task.children)}.")
+        if key in self.skipped or task.status != "pending":
+            raise WorkflowGate(f"Only a pending task can be split; {key!r} is {self.status(key)}.")
+        if not definitions:
+            raise WorkflowGate("A split needs at least one child task.")
+        ids = [d.id for d in definitions]
+        if taken := sorted({i for i in ids if i in self.tasks or i in self.gates}):
+            raise WorkflowGate(f"Child IDs {taken} are already used in this plan.")
+        if len(set(ids)) != len(ids):
+            raise WorkflowGate("Child task IDs must be unique.")
+        parent = task.definition
+        problems: list[str] = []
+        for d in definitions:
+            d.validate()
+            if outside := [r for r in d.requires if r not in ids]:
+                problems.append(f"{d.id} requires {outside}, which are not siblings")
+            if parent.writes and (
+                escaped := [w for w in d.writes if not any(within(w, p) for p in parent.writes)]
+            ):
+                problems.append(f"{d.id} writes {escaped} outside {list(parent.writes)}")
+        for label, wanted, given in (
+            ("outputs", parent.outputs, {o for d in definitions for o in d.outputs}),
+            ("done-when checks", parent.criteria, {c for d in definitions for c in d.criteria}),
+        ):
+            if uncovered := [w for w in wanted if w not in given]:
+                problems.append(f"no child covers the parent's {label} {uncovered}")
+        try:
+            tuple(TopologicalSorter({d.id: d.requires for d in definitions}).static_order())
+        except CycleError as error:
+            problems.append(f"children form a cycle: {error.args[1]}")
+        if problems:
+            raise WorkflowGate("Cannot split " + key + ": " + "; ".join(problems) + ".")
+        children = [self._child(parent, d) for d in definitions]
+        for child in children:
+            self.tasks[child.id] = Task(definition=child)
+        task.children = tuple(ids)
+        task.split_reason = reason
+        clashes: list[str] = []
+        for i, a in enumerate(children):
+            for b in children[i + 1 :]:
+                shared = conflicts(a.writes, b.writes)
+                if (
+                    shared
+                    and a.id not in self._ancestors(b.id)
+                    and b.id not in self._ancestors(a.id)
+                ):
+                    clashes.append(f"{a.id} and {b.id} both write {sorted({x for x, _ in shared})}")
+        missing = self._missing_inputs(ids)
+        if clashes or missing:
+            for child_id in ids:
+                del self.tasks[child_id]
+            task.children, task.split_reason = (), None
+            details = clashes + [
+                f"{k} needs {v}, which no earlier task produces" for k, v in missing.items()
+            ]
+            raise WorkflowGate(
+                f"Cannot split {key}: " + "; ".join(details) + ".",
+                {"conflicts": clashes, "missing_inputs": missing},
+            )
+        return True
+
+    @staticmethod
+    def _child(parent: TaskDefinition, child: TaskDefinition) -> TaskDefinition:
+        return replace(
+            child,
+            requires=(*parent.requires, *child.requires),
+            step=child.step or parent.step,
+            params=child.params or dict(parent.params),
+            reads_forbidden=tuple(dict.fromkeys((*parent.reads_forbidden, *child.reads_forbidden))),
+            skills=child.skills or parent.skills,
+            agents=child.agents or parent.agents,
+            split_from=parent.id,
         )
 
     def brief_inputs(self, key: str) -> dict[str, dict[str, str]]:
@@ -183,9 +372,9 @@ class Plan:
         if blocked:
             raise WorkflowGate(f"Task {key!r} is waiting on {list(blocked)}.")
         return {
-            dep: dict(self.tasks[dep].delivered or {})
+            dep: dict(delivered)
             for dep in self.tasks[key].definition.requires
-            if dep in self.tasks and self.tasks[dep].delivered is not None
+            if dep in self.tasks and (delivered := self._delivered(dep)) is not None
         }
 
     def _requires(self, key: str) -> tuple[str, ...]:
@@ -213,7 +402,7 @@ class Plan:
         found: dict[str, str] = {}
         for name in definition.inputs:
             for node in order:
-                delivered = self.tasks[node].delivered if node in self.tasks else None
+                delivered = self._delivered(node) if node in self.tasks else None
                 if delivered and name in delivered:
                     found[name] = delivered[name]
                     break

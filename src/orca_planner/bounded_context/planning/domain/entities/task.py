@@ -23,6 +23,8 @@ class TaskDefinition:
     reads_forbidden: tuple[str, ...] = ()
     skills: tuple[str, ...] = ()
     agents: tuple[str, ...] = ()
+    # The node this task was split from, when an agent divided a step into several tasks.
+    split_from: str | None = None
 
     def validate(self) -> None:
         for name in ("id", "objective", "instructions"):
@@ -72,6 +74,9 @@ class Task:
     definition: TaskDefinition
     generation: int = 1
     attempts: list[Attempt] = field(default_factory=list)
+    # Set once the task is split: it then runs only through these child tasks.
+    children: tuple[str, ...] = ()
+    split_reason: str | None = None
 
     @property
     def current(self) -> Attempt | None:

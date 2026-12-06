@@ -32,6 +32,16 @@ class PutTask(FrozenObject):
         return plan.put(TaskDefinition(**self.definition.model_dump()))
 
 
+class SplitTask(FrozenObject):
+    key: str
+    children: tuple[DefinitionDto, ...]
+    reason: str
+
+    def apply(self, plan: Plan) -> bool:
+        definitions = [TaskDefinition(**d.model_dump()) for d in self.children]
+        return plan.split(self.key, definitions, self.reason)
+
+
 class SealPlan(FrozenObject):
     def apply(self, plan: Plan) -> bool:
         return plan.seal()

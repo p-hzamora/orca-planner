@@ -17,6 +17,7 @@ class DefinitionDto(FrozenObject):
     reads_forbidden: tuple[str, ...] = ()
     skills: tuple[str, ...] = ()
     agents: tuple[str, ...] = ()
+    split_from: str | None = None
 
 
 class EvidenceDto(FrozenObject):
@@ -50,3 +51,5 @@ class TaskDto(FrozenObject):
     blockers: tuple[str, ...]
     status: str
     attempts: tuple[AttemptDto, ...]
+    children: tuple[str, ...] = ()
+    split_reason: str | None = None

@@ -22,6 +22,15 @@ before retrying a failed command. Follow recovery steps when the user agrees.
    The evidence JSON needs `outputs` keyed by every declared output name and `criteria` keyed
    by every done-when check; anything missing is refused.
 
+Everything that can run in parallel is ready at once. A task waits only for its
+prerequisites and for earlier tasks whose `writes` overlap its own. To divide a pending task
+into parallel parts, write a JSON list of child definitions, each with its own `outputs`,
+`criteria` and `writes`, and run
+`orca-planner task split ID TASK CHILDREN_FILE --reason "WHY" --json --yes`. Children may
+`require` each other; together they must cover the task's outputs and done-when checks and
+stay inside its `writes`, and siblings that could run together must write different paths.
+The task completes, with their outputs merged, once every child completes.
+
 Without `--workflow`, a plan starts empty: add tasks with `orca-planner task put` or compile
 a harness with `orca-planner diagram compile`, then `orca-planner plan seal`.
 

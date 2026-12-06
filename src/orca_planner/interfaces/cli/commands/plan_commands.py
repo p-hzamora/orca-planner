@@ -41,13 +41,25 @@ def describe(plan: PlanResponse) -> str:
         lines += ["", "Parameters"] + [f"{k}: {v}" for k, v in plan.params.items()]
     if plan.tasks:
         lines += ["", "Ready tasks: " + (", ".join(plan.ready) or "none")]
-        for key, task in plan.tasks.items():
-            waiting = f", waiting on {list(task.blockers)}" if task.blockers else ""
-            lines.append(f"{key}: {task.definition.objective} ({task.status}{waiting})")
+        lines += _task_tree(plan, [k for k, t in plan.tasks.items() if not t.definition.split_from])
     for key, gate in plan.gates.items():
         state = "skipped" if gate.skipped else gate.resolution or "open"
         lines.append(f"{key} [{gate.kind}]: {state}")
     return "\n".join(lines)
+
+
+def _task_tree(plan: PlanResponse, keys: list[str], depth: int = 0) -> list[str]:
+    """Each task with its split children indented beneath it."""
+    lines: list[str] = []
+    for key in keys:
+        task = plan.tasks[key]
+        waiting = f", waiting on {list(task.blockers)}" if task.blockers else ""
+        indent = "  " * depth
+        lines.append(f"{indent}{key}: {task.definition.objective} ({task.status}{waiting})")
+        if task.children:
+            lines.append(f"{indent}  split: {task.split_reason}")
+            lines += _task_tree(plan, list(task.children), depth + 1)
+    return lines
 
 
 def pairs(values: list[str] | None, label: str) -> dict[str, str]:

@@ -50,6 +50,8 @@ class PlanDto:
                     blockers=plan.blockers(k),
                     status=plan.status(k),
                     attempts=tuple(AttemptDto.model_validate(a) for a in t.attempts),
+                    children=t.children,
+                    split_reason=t.split_reason,
                 )
                 for k, t in plan.tasks.items()
             },
