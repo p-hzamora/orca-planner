@@ -3,8 +3,8 @@ from typing import Protocol
 from orca_planner.bounded_context.library.domain.entities.step import Step
 
 
-class IStepStore(Protocol):
-    """Steps in layered libraries, searched in `layers()` order (highest precedence first)."""
+class IVersionedStore[T](Protocol):
+    """Library items in layers, searched in `layers()` order (highest precedence first)."""
 
     def layers(self) -> tuple[str, ...]: ...
 
@@ -12,13 +12,16 @@ class IStepStore(Protocol):
 
     def ids(self) -> set[str]: ...
 
-    def versions(self, step_id: str) -> list[tuple[str, int]]:
-        """Every (layer, version) holding this step, in layer order."""
+    def versions(self, item_id: str) -> list[tuple[str, int]]:
+        """Every (layer, version) holding this item, in layer order."""
         ...
 
-    def load(self, step_id: str, version: int, layer: str) -> Step: ...
+    def load(self, item_id: str, version: int, layer: str) -> T: ...
 
-    def save(self, step: Step, layer: str) -> None: ...
+    def save(self, item: T, layer: str) -> None: ...
+
+
+class IStepStore(IVersionedStore[Step], Protocol): ...
 
 
 class IStepCodec(Protocol):

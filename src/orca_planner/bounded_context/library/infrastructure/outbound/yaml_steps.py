@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import yaml
 
@@ -19,6 +19,7 @@ from orca_planner.bounded_context.library.domain.entities.step import (
     Requirements,
     Step,
 )
+from orca_planner.exceptions.base import PlannerError
 from orca_planner.exceptions.library_errors import InvalidStep
 
 FIELDS = {
@@ -150,6 +151,11 @@ def encode(step: Step) -> str:
     document["prompt"] = step.prompt if step.prompt.endswith("\n") else step.prompt + "\n"
     if step.done_when:
         document["done_when"] = list(step.done_when)
+    return dump_yaml(document)
+
+
+def dump_yaml(document: dict[str, Any]) -> str:
+    """Library YAML: keys in the given order, multi-line text as literal blocks."""
     return yaml.dump(document, Dumper=_Dumper, sort_keys=False, allow_unicode=True, width=100)
 
 
@@ -163,10 +169,30 @@ class Layer:
 _VERSION_FILE = re.compile(r"([1-9][0-9]*)\.yaml")
 
 
-class YamlStepStore:
-    def __init__(self, layers: list[Layer]) -> None:
+class _Item(Protocol):
+    @property
+    def id(self) -> str: ...
+
+    @property
+    def version(self) -> int: ...
+
+
+class _Codec[T](Protocol):
+    def decode(self, text: str) -> T: ...
+
+    def encode(self, item: T) -> str: ...
+
+
+class YamlVersionedStore[T: _Item]:
+    """`<library>/<folder>/<id>/<version>.yaml` in every layer."""
+
+    def __init__(
+        self, layers: list[Layer], folder: str, codec: _Codec[T], error: type[PlannerError]
+    ) -> None:
         self._layers = {layer.name: layer for layer in layers}
-        self._codec = YamlStepCodec()
+        self._folder = folder
+        self._codec = codec
+        self._error = error
 
     def layers(self) -> tuple[str, ...]:
         return tuple(self._layers)
@@ -174,50 +200,56 @@ class YamlStepStore:
     def writable(self, layer: str) -> bool:
         return self._layers[layer].writable
 
-    def _dir(self, layer: str, step_id: str) -> Path:
-        return self._layers[layer].root / "steps" / step_id
+    def _dir(self, layer: str, item_id: str) -> Path:
+        return self._layers[layer].root / self._folder / item_id
 
     def ids(self) -> set[str]:
         found: set[str] = set()
         for layer in self._layers.values():
-            steps = layer.root / "steps"
-            if steps.is_dir():
+            folder = layer.root / self._folder
+            if folder.is_dir():
                 found |= {
-                    p.name for p in steps.iterdir() if p.is_dir() and STEP_ID.fullmatch(p.name)
+                    p.name for p in folder.iterdir() if p.is_dir() and STEP_ID.fullmatch(p.name)
                 }
         return {i for i in found if self.versions(i)}
 
-    def versions(self, step_id: str) -> list[tuple[str, int]]:
-        if not STEP_ID.fullmatch(step_id):
+    def versions(self, item_id: str) -> list[tuple[str, int]]:
+        if not STEP_ID.fullmatch(item_id):
             return []
         found: list[tuple[str, int]] = []
         for name in self._layers:
-            folder = self._dir(name, step_id)
+            folder = self._dir(name, item_id)
             if folder.is_dir():
                 numbers = (_VERSION_FILE.fullmatch(p.name) for p in folder.iterdir())
                 found += sorted((name, int(m.group(1))) for m in numbers if m)
         return found
 
-    def load(self, step_id: str, version: int, layer: str) -> Step:
-        path = self._dir(layer, step_id) / f"{version}.yaml"
+    def load(self, item_id: str, version: int, layer: str) -> T:
+        path = self._dir(layer, item_id) / f"{version}.yaml"
         try:
-            step = self._codec.decode(path.read_text(encoding="utf-8"))
-        except InvalidStep as error:
-            raise InvalidStep(f"{path}: {error.message}", error.metadata) from error
-        if (step.id, step.version) != (step_id, version):
-            raise InvalidStep(f"{path} defines {step.id}@{step.version}; rename or fix it.")
-        return step
+            item = self._codec.decode(path.read_text(encoding="utf-8"))
+        except PlannerError as error:
+            raise self._error(f"{path}: {error.message}", error.metadata) from error
+        except (OSError, UnicodeError) as error:
+            raise self._error(f"Cannot read {path}.") from error
+        if (item.id, item.version) != (item_id, version):
+            raise self._error(f"{path} defines {item.id}@{item.version}; rename or fix it.")
+        return item
 
-    def save(self, step: Step, layer: str) -> None:
-        path = self._dir(layer, step.id) / f"{step.version}.yaml"
+    def save(self, item: T, layer: str) -> None:
+        path = self._dir(layer, item.id) / f"{item.version}.yaml"
         path.parent.mkdir(parents=True, exist_ok=True)
-        fd, temp = tempfile.mkstemp(dir=path.parent, prefix=".step-", suffix=".yaml")
+        fd, temp = tempfile.mkstemp(dir=path.parent, prefix=".item-", suffix=".yaml")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as file:
-                file.write(encode(step))
+                file.write(self._codec.encode(item))
             os.replace(temp, path)
         finally:
             Path(temp).unlink(missing_ok=True)
+
+
+def step_store(layers: list[Layer]) -> YamlVersionedStore[Step]:
+    return YamlVersionedStore(layers, "steps", YamlStepCodec(), InvalidStep)
 
 
 _USES = re.compile(r"""uses:\s*["']?([a-z][a-z0-9-]*)@([1-9][0-9]*)""")
@@ -244,7 +276,9 @@ class WorkflowStepUsage:
                     (m.group(1), int(m.group(2))) == (step_id, version)
                     for m in _USES.finditer(text)
                 ):
-                    found.append(f"workflow:{path.relative_to(folder).with_suffix('')}")
+                    relative = path.relative_to(folder).with_suffix("")
+                    name = "@".join(relative.parts) if len(relative.parts) == 2 else relative
+                    found.append(f"workflow:{name}")
         return tuple(found)
 
 

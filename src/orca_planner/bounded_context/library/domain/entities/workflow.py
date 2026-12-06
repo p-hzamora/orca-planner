@@ -1,0 +1,168 @@
+"""A workflow: a saved decision diagram whose nodes run pinned step versions."""
+
+import re
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field, replace
+from typing import Literal
+
+from orca_planner.bounded_context.library.domain.entities.step import (
+    ARTIFACT,
+    STEP_ID,
+    Step,
+    StepKind,
+    StepRef,
+)
+
+WorkflowStatus = Literal["draft", "tested", "deprecated"]
+STATUSES: tuple[WorkflowStatus, ...] = ("draft", "tested", "deprecated")
+ParamType = Literal["bool", "str"]
+_RULE = re.compile(
+    r"\s*(?P<then>[^\s]+)\s+if\s+params\.(?P<param>[a-z][a-z0-9_]*)"
+    r"(?:\s*==\s*(?P<quote>['\"]?)(?P<value>[^'\"]*)(?P=quote))?\s+else\s+(?P<otherwise>[^\s]+)\s*"
+)
+_CONSTANT = re.compile(r"\s*([^\s]+)\s*")
+
+
+@dataclass(frozen=True, slots=True)
+class Resolve:
+    """`BRANCH if params.NAME [== VALUE] else BRANCH`, or a single constant BRANCH."""
+
+    then: str
+    param: str | None = None
+    equals: str | None = None
+    otherwise: str | None = None
+
+    @classmethod
+    def parse(cls, text: str) -> Resolve | None:
+        if match := _RULE.fullmatch(text):
+            value = match.group("value")
+            return cls(match["then"], match["param"], value, match["otherwise"])
+        if match := _CONSTANT.fullmatch(text):
+            return cls(match.group(1))
+        return None
+
+    def branches(self) -> tuple[str, ...]:
+        return (self.then,) if self.otherwise is None else (self.then, self.otherwise)
+
+    def choose(self, params: Mapping[str, str]) -> str:
+        if self.param is None or self.otherwise is None:
+            return self.then
+        value = params[self.param]
+        hit = value == "true" if self.equals is None else value == self.equals
+        return self.then if hit else self.otherwise
+
+    def __str__(self) -> str:
+        if self.param is None:
+            return self.then
+        test = "" if self.equals is None else f" == {self.equals!r}"
+        return f"{self.then} if params.{self.param}{test} else {self.otherwise}"
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WorkflowParam:
+    type: ParamType = "str"
+    default: str | None = None
+    description: str = ""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WorkflowNode:
+    key: str
+    kind: StepKind
+    label: str
+    uses: StepRef
+    with_: Mapping[str, str] = field(default_factory=dict)
+    resolve: Resolve | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Edge:
+    source: str
+    target: str
+    label: str | None = None
+
+
+Problem = tuple[str | None, str]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Workflow:
+    id: str
+    version: int
+    status: WorkflowStatus
+    description: str
+    diagram: str
+    nodes: Mapping[str, WorkflowNode]
+    edges: tuple[Edge, ...]
+    params: Mapping[str, WorkflowParam] = field(default_factory=dict)
+
+    def branches(self, key: str) -> dict[str, tuple[str, ...]]:
+        found: dict[str, list[str]] = {}
+        for edge in self.edges:
+            if edge.source == key and edge.label is not None:
+                found.setdefault(edge.label, []).append(edge.target)
+        return {label: tuple(targets) for label, targets in found.items()}
+
+    def predecessors(self, key: str) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(e.source for e in self.edges if e.target == key))
+
+    def problems(self, lookup: Callable[[StepRef], Step | None]) -> list[Problem]:
+        """Every rule this workflow breaks, each with the node it concerns."""
+        found: list[Problem] = []
+        if not STEP_ID.fullmatch(self.id):
+            found.append((None, f"id {self.id!r} must match [a-z][a-z0-9-]*"))
+        if self.version < 1:
+            found.append((None, "version must be 1 or more"))
+        if self.status not in STATUSES:
+            found.append((None, f"status must be one of {list(STATUSES)}"))
+        if not self.description.strip():
+            found.append((None, "description is required"))
+        for name, param in self.params.items():
+            if not ARTIFACT.fullmatch(name):
+                found.append((None, f"param {name!r} must match [a-z][a-z0-9_]*"))
+            if param.type == "bool" and param.default not in (None, "true", "false"):
+                found.append((None, f"bool param {name!r} needs a true or false default"))
+        for key, node in self.nodes.items():
+            found += [(key, message) for message in self._node_problems(node, lookup)]
+        return found
+
+    def _node_problems(
+        self, node: WorkflowNode, lookup: Callable[[StepRef], Step | None]
+    ) -> list[str]:
+        found: list[str] = []
+        if node.uses.version is None:
+            found.append(f"pin a step version: uses {node.uses.id}@VERSION")
+            return found
+        step = lookup(node.uses)
+        if step is None:
+            return [f"uses unknown step {node.uses}"]
+        if step.kind != node.kind:
+            found.append(f"is drawn as a {node.kind} but {node.uses} is a {step.kind} step")
+        if unknown := sorted(set(node.with_) - set(step.params)):
+            found.append(f"sets parameters {unknown} that {node.uses} does not declare")
+        if node.resolve is None:
+            return found
+        if node.kind != "decision":
+            return [*found, "only decision nodes can have a resolve rule"]
+        branches = self.branches(node.key)
+        if missing := [b for b in node.resolve.branches() if b not in branches]:
+            found.append(f"resolve names branches {missing}; the diagram has {sorted(branches)}")
+        if node.resolve.param is not None:
+            param = self.params.get(node.resolve.param)
+            if param is None:
+                found.append(f"resolve reads undeclared parameter {node.resolve.param!r}")
+            elif param.type == "bool" and node.resolve.equals is not None:
+                found.append(f"resolve compares bool parameter {node.resolve.param!r} to a value")
+            elif param.type == "str" and node.resolve.equals is None:
+                found.append(f"resolve must compare str parameter {node.resolve.param!r} with ==")
+        return found
+
+    def same_content(self, other: Workflow) -> bool:
+        return self == replace(other, version=self.version, status=self.status)
+
+    def with_version(self, version: int, status: WorkflowStatus) -> Workflow:
+        return replace(self, version=version, status=status)
+
+    def unresolved_decisions(self) -> tuple[str, ...]:
+        """Decisions a person must settle at run time (allowed only with --hitl)."""
+        return tuple(k for k, n in self.nodes.items() if n.kind == "decision" and not n.resolve)

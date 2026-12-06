@@ -47,7 +47,7 @@ done_when:
 """
 
 
-def _text(source: Path | None, initial: str) -> str:
+def edit_text(source: Path | None, initial: str) -> str:
     if source is not None:
         return document(source)
     try:
@@ -100,7 +100,7 @@ def create(
     machine: JsonOption = False,
 ) -> None:
     """Add a new step to the project (or user) library as version 1."""
-    text = _text(source, SKELETON.format(step_id=step_id))
+    text = edit_text(source, SKELETON.format(step_id=step_id))
     entry = build_library().create(CreateStep(text, "user" if user else "project", step_id))
     emit(StepEntryResponse.model_validate(entry), describe)
 
@@ -115,7 +115,7 @@ def edit(
 ) -> None:
     """Change a step. A version that something pins is never changed: you get a new one."""
     library = build_library()
-    text = document(source) if source is not None else _text(None, library.document(step_id))
+    text = document(source) if source is not None else edit_text(None, library.document(step_id))
     entry = library.edit(EditStep(step_id, text, "user" if user else "project"))
     emit(StepEntryResponse.model_validate(entry), describe)
 

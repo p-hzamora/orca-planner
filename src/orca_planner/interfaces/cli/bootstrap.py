@@ -7,12 +7,20 @@ from pathlib import Path
 from dotenv import dotenv_values
 
 from orca_planner.bounded_context.library.application.handlers.step_handlers import StepLibrary
+from orca_planner.bounded_context.library.application.handlers.workflow_handlers import (
+    WorkflowLibrary,
+)
 from orca_planner.bounded_context.library.infrastructure.outbound.yaml_steps import (
     CommandCapabilityProbe,
     Layer,
     WorkflowStepUsage,
     YamlStepCodec,
-    YamlStepStore,
+    step_store,
+)
+from orca_planner.bounded_context.library.infrastructure.outbound.yaml_workflows import (
+    NoPlanPins,
+    YamlWorkflowCodec,
+    workflow_store,
 )
 from orca_planner.bounded_context.planning.application.handlers.commands.cover_case_handler import (
     CoverCaseHandler,
@@ -103,13 +111,23 @@ def library_layers() -> list[Layer]:
     ]
 
 
+def build_workflows() -> WorkflowLibrary:
+    layers = library_layers()
+    return WorkflowLibrary(
+        store=workflow_store(layers),
+        codec=YamlWorkflowCodec(),
+        steps=build_library(),
+        usage=NoPlanPins(),
+    )
+
+
 def build_library() -> StepLibrary:
     probe = _project_table("capabilities").get("probe")
     if probe is not None and not isinstance(probe, str):
         raise InvalidSettings(f"[capabilities] probe in {CONFIG} must be a command string.")
     layers = library_layers()
     return StepLibrary(
-        store=YamlStepStore(layers),
+        store=step_store(layers),
         codec=YamlStepCodec(),
         usage=WorkflowStepUsage([layer.root for layer in layers]),
         probe=CommandCapabilityProbe(probe),
