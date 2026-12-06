@@ -67,6 +67,9 @@ from orca_planner.bounded_context.planning.infrastructure.outbound.memory.memory
 from orca_planner.bounded_context.planning.infrastructure.outbound.orca.workers_adapter import (
     OrcaWorkersAdapter,
 )
+from orca_planner.bounded_context.planning.infrastructure.outbound.persistence.evidence_archive import (
+    EvidenceArchive,
+)
 from orca_planner.bounded_context.planning.infrastructure.outbound.persistence.file_adapter import (
     FilePlanningAdapter,
 )
@@ -221,7 +224,8 @@ class CliState:
         adapter = make_storage(backend, path)
         catalog = LibraryCatalog(build_workflows())
         memory = build_memory()
-        workflow = WorkflowHandler(adapter, catalog, memory)
+        archive = EvidenceArchive(path if backend == "file" else path.parent)
+        workflow = WorkflowHandler(adapter, catalog, memory, archive)
         briefs = TaskBriefHandler(adapter, LibraryBriefRenderer(), memory)
         return Handlers(
             CreatePlanHandler(adapter, catalog),

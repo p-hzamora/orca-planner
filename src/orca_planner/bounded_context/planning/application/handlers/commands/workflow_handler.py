@@ -11,6 +11,9 @@ from orca_planner.bounded_context.planning.application.dtos.task_dto import (
 from orca_planner.bounded_context.planning.application.handlers.commands.keep_conclusion import (
     MemoryKeeper,
 )
+from orca_planner.bounded_context.planning.application.ports.i_evidence_archive import (
+    IEvidenceArchive,
+)
 from orca_planner.bounded_context.planning.application.ports.i_library import (
     IWorkflowCatalog,
     RunDto,
@@ -87,8 +90,15 @@ class WorkflowHandler:
     uow: IPlanningUnitOfWork
     catalog: IWorkflowCatalog | None = None
     memory: MemoryKeeper | None = None
+    archive: IEvidenceArchive | None = None
 
     async def handle(self, plan_id: str, command: WorkflowCommand) -> PlanDto:
+        if self.archive is not None and isinstance(command, CompleteTask):
+            outputs = self.archive.keep(
+                plan_id, command.key, command.assignment, dict(command.evidence.outputs)
+            )
+            evidence = command.evidence.model_copy(update={"outputs": outputs})
+            command = command.model_copy(update={"evidence": evidence})
         async with self.uow.write() as repository:
             plan = await repository.find(plan_id)
             if plan is None:
