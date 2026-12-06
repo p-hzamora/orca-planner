@@ -164,6 +164,36 @@ nodes:
 Shapes give the node kind: `[task]`, `{decision}` and `((approval))`. New and edited
 workflows are drafts; a tested or pinned version is never changed in place.
 
+## Programs: plans linked by outputs
+
+A program runs several plans from one coordinator loop. Its file is a Mermaid diagram of
+plans; an edge names the output one plan hands to the next, so a consumer starts as soon as
+the producing task completes, not when the whole producer plan does.
+
+```yaml
+id: svc
+hitl: false
+diagram: |
+  flowchart TD
+    api[API]
+    backend[Backend]
+    api -->|contract| backend
+plans:
+  api: {request: requests/api.md, workflow: producer@1}
+  backend: {request: requests/backend.md, workflow: consumer@1}
+```
+
+```sh
+uv run orca-planner program compile svc.yaml --yes
+uv run orca-planner instructions --program svc
+uv run orca-planner program show svc
+```
+
+Overlapping `writes` across plans run in program order, a failed producer blocks only what
+depends on it, and the consumer's brief reads the producer's archived output. See
+[docs/cheatsheet.md](docs/cheatsheet.md#program-plans-linked-by-outputs) and the design in
+[docs/design/programs/](docs/design/programs/).
+
 ## Implementation plan
 
 [PLAN.md](PLAN.md) tracks the milestones. The agreed design for reusable steps,

@@ -166,6 +166,20 @@ Plan IDs: lowercase `[a-z0-9][a-z0-9._-]{0,63}`.
 | Command | Arguments | What it does |
 | --- | --- | --- |
 | `instructions` | `PLAN_ID` | The coordinator playbook: dispatch, wait, retry, decide, approve or done steps, each with exact commands, plus what is blocked and why. The output is byte-identical for the same state. |
+| `instructions` | `--program PROGRAM_ID` | The same playbook for every plan of a program at once. Each step and blocked entry names its `plan`; blockers are `plan:task`. Give exactly one of `PLAN_ID` or `--program` (else `invalid_usage`, exit 2). |
+
+### `program`: plans linked by outputs
+
+| Command | Arguments | Flags | What it does |
+| --- | --- | --- | --- |
+| `program compile` | `FILE` | `--yes` | Checks the whole program file, creates every plan with the file's `hitl`, records the links. Nothing is created when any check fails (`invalid_program`, every problem in `metadata.errors`). Same file again: `unchanged`; a different file with the same ID: `program_exists`. |
+| `program show` | `PROGRAM_ID` | | Order, links, `ready` and `blocked` as `plan:task`, and each plan's tasks with qualified blockers. |
+
+A consumer task waits only for the task that produces the output it imports, not for the
+whole producer plan. Tasks of different plans whose `writes` overlap run in program order.
+A failed producer blocks its consumers and write-ordered successors; unrelated plans keep
+running. `claim` enforces all of this; `plan show`, `instructions PLAN` and `task brief` are
+plan-local, so drive a program with `instructions --program` and `program show`.
 
 ### `task`: run work
 
@@ -285,6 +299,32 @@ Shapes: `[task]`, `{decision}`, `((approval))`. Decision edges need `-->|label|`
 `resolve` forms are `B if params.X else C` (bool), `B if params.X == 'v' else C` (str), and
 a constant `B`.
 
+### Program (`program compile`)
+
+```yaml
+version: 1              # optional; must be 1
+id: svc
+hitl: false             # required, for every plan of the program
+diagram: |
+  flowchart TD
+    api[API]
+    backend[Backend]
+    frontend[Frontend]
+    api -->|contract| backend
+    api -->|contract, schema| frontend
+plans:
+  api:
+    request: requests/api.md     # relative to the program file
+    workflow: producer@1         # NAME or NAME@VERSION; library workflows only
+    params: {}                   # optional, string values
+```
+
+Each node is a plan (`[label]` shape; the node ID is the plan ID). An edge `a -->|out| b`
+means plan `b` takes output `out` of plan `a`; list several outputs with commas. Every edge
+names at least one output. Compile refuses a cycle between plans, an output the producer
+does not declare, one declared by several tasks or by a task that may not run, an output no
+consumer task takes, and, with `hitl: false`, any open decision.
+
 ### Harness (`diagram compile`)
 
 ```yaml
@@ -372,6 +412,7 @@ remember = "noesis remember --file {path}"
   plans/ID/plan.json             file backend
   plans/ID/events.jsonl
   plans/ID/evidence/...          archived outputs (both backends)
+  programs/ID/program.json       programs (file backend; sqlite keeps them in plans.sqlite3)
   plans.sqlite3                  sqlite backend
   pins/WF@V/PLAN                 which plans pin which workflow version
   runs/WF@V/PLAN.json            finished runs, for statistics and promotion
@@ -391,8 +432,11 @@ remember = "noesis remember --file {path}"
 
 | Error code | Usual cause and fix |
 | --- | --- |
-| `workflow_gate` | The plan's rules refused the change: not ready, a missing output, an open decision without `--hitl`, a write conflict in a split. Read `message` and `metadata`. |
+| `workflow_gate` | The plan's rules refused the change: not ready, a missing output, an open decision without `--hitl`, a write conflict in a split, or a task of a program waiting on another plan (`metadata.waiting_for`). Read `message` and `metadata`. |
 | `plan_exists` | The same ID was created with different inputs. |
+| `invalid_program` | The program file has problems; `metadata.errors` lists each with `plan`, `node`, `output`, `line` and `message`. Nothing was created. |
+| `program_exists` | The program ID was compiled from a different file. |
+| `unknown_program` | Check the program ID and the store. |
 | `unknown_plan`, `unknown_step`, `unknown_workflow` | Check the ID, the store (`--store`, `--backend`) and the library layer. |
 | `invalid_parameter` | A `--param` name or value the workflow does not declare. |
 | `invalid_workflow`, `invalid_step`, `invalid_diagram` | `metadata.errors` lists each node, line and problem. |

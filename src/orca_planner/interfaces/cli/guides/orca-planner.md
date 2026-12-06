@@ -73,3 +73,14 @@ Use `--store PATH` before the command to share a store across directories.
 Writes require `--yes` and matching retries report `unchanged`. A conflicting
 request leaves existing work intact. For `unknown_plan`, inspect the ID and store. For `invalid_usage`, consult command help. An unreadable input
 file needs a readable UTF-8 replacement.
+
+Several plans that hand outputs to each other form a program. Declare them in one YAML file:
+`id`, `hitl`, a Mermaid `diagram` whose nodes are plan IDs and whose edges `a -->|out| b`
+name the output plan `b` takes from plan `a`, and `plans` mapping each node to its `request`
+file and library `workflow`. Compile it with
+`orca-planner program compile FILE --json --yes`; any problem is refused with
+`invalid_program` and nothing is created. Drive the program with
+`orca-planner instructions --program ID --json`, which lists the ready steps of every plan,
+each naming its `plan`; a consumer task becomes ready as soon as the task producing its input
+completes, and its brief's `inputs` point at that task's archived output. `plan show`,
+`instructions PLAN` and `task brief` are plan-local; trust the program views and `claim`.

@@ -420,3 +420,72 @@ orca-planner task complete issue-42 tests tests-1 evidence-tests.json --yes
 
 Repeating a dispatch never starts a second worker. After a coordinator restart,
 `instructions` shows a `wait` step whose `orca reconcile` command reattaches the worker.
+
+## Variant: several plans linked into a program
+
+When the work spans several plans, say an API, a backend and a frontend, declare them in one
+program file. Here `producer@1` (tasks `contract` then `rest`) and `consumer@1` (tasks `use`,
+which takes input `contract`, then `finish`) are project workflows, and `standalone@1` builds
+an unrelated `site`:
+
+```yaml
+id: svc
+hitl: false
+diagram: |
+  flowchart TD
+    api[api]
+    backend[backend]
+    frontend[frontend]
+    site[site]
+    api -->|contract| backend
+    api -->|contract| frontend
+plans:
+  api:      {request: requests/api.md,      workflow: producer@1}
+  backend:  {request: requests/backend.md,  workflow: consumer@1}
+  frontend: {request: requests/frontend.md, workflow: consumer@1}
+  site:     {request: requests/site.md,     workflow: standalone@1}
+```
+
+```console
+$ orca-planner program compile svc.yaml --yes
+Program svc (saved)
+4 plans, no human in the loop; done: no
+
+Order: api, backend, frontend, site
+api -> backend: contract
+api -> frontend: contract
+
+Ready tasks: api:contract, site:page
+```
+
+One loop drives all four plans. `instructions --program svc` lists the dispatch steps of
+`api` and `site`, each naming its plan, and shows `backend:use` and `frontend:use` waiting
+for `api:contract`. Claiming a consumer early is refused:
+
+```console
+$ orca-planner task claim backend use use-1 --worker w --yes
+error [workflow_gate]: Task 'use' is waiting on ['api:contract'] in program 'svc'.
+```
+
+As soon as `api` completes `contract`, both consumers are ready while `api:rest` still runs,
+and the consumer's brief reads the archived output of that exact attempt:
+
+```console
+$ orca-planner program show svc
+...
+Ready tasks: api:rest, backend:use, frontend:use, site:page
+
+$ orca-planner task brief backend use --json   # result.inputs and result.imports
+{"contract": ".../.orca-planner/plans/api/evidence/contract/contract-1/contract/contract.md"}
+{"contract": "api:contract"}
+```
+
+Every edge must name an output; an unlabeled one is refused before anything is created:
+
+```console
+$ orca-planner program compile bad.yaml --yes
+error [invalid_program]: 1 program error(s): api: edges name the outputs they hand over (line 7)
+```
+
+`plan show`, `instructions PLAN` and `task brief` stay plan-local and can list a task that
+`claim` refuses, so drive a program with `instructions --program` and `program show`.
