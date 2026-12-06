@@ -360,8 +360,8 @@ Decisions taken while building, recorded so later milestones follow them.
   precede nor follow each other. A split is validated as a whole and leaves the plan
   untouched if it fails: children must stay within the parent's `writes`, together cover
   its outputs and done-when checks, require only siblings, and siblings that could run
-  together must not overlap. There is no `events.jsonl` yet; the split reason is stored on
-  the parent task and shown by `plan show`, which lists children beneath their parent.
+  together must not overlap. The split reason is stored on the parent task, shown by
+  `plan show` (children beneath their parent) and logged as a `split` event.
 - **Reuse (O7).** A run passes verify when a task running a step with ID `verify` (any
   version) completed, which already requires evidence for each of its done-when checks. Run
   records and pins live in the project directory, so statistics are per project. Promotion
@@ -369,12 +369,19 @@ Decisions taken while building, recorded so later milestones follow them.
   tested copy over an identical local draft keeps the local file. A bundle is YAML with
   `format: 1` and the step and workflow documents as text blocks; its workflows are
   validated against the incoming steps before anything is written.
+- **Event log.** Events are not emitted by the aggregate: each write diffs the plan before
+  and after the command (`domain/services/transitions.py`), so no use case can forget one.
+  Kinds: created, task_added, sealed, split, skipped, claimed, dispatched, completed,
+  failed, retried, decided, approved and warning; a resolved gate records `by` person, rule
+  or evidence. The file backend appends to `plans/<id>/events.jsonl` after the plan is
+  replaced (a crash in between loses a line, never state); SQLite writes an `events` table
+  in the same transaction. `plan events ID` prints the log.
 - **Memory (O8).** The port lives in planning, where recall and remember happen; adapters
   are in planning infrastructure. Recall runs for steps with ID `plan` and remember after a
   task with step ID `conclude` completes, after the plan is saved. The conclusion's `plan`
   and `workflow` always come from the plan; front matter may set `outcome` (default
-  `delivered`). Without an event log, memory failures are returned as `warnings` in the
-  command result rather than stored. The command adapter splits its template with shell
+  `delivered`). Memory failures are returned as `warnings` in the command result and logged
+  as `warning` events. The command adapter splits its template with shell
   rules but never runs a shell, and gives up after 60 seconds.
 - **Storage (O2).** Plan IDs are lowercase portable path segments. A `[storage] path` in the
   project config applies only to the backend the project config names (file by default).

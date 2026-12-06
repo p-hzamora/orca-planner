@@ -58,6 +58,11 @@ The file adapter keeps `.orca-planner/memory/index.jsonl` and recalls by keyword
 run without a shell; `{query}`, `{limit}` and `{path}` are replaced inside single
 arguments. A failing adapter only adds a warning to the command's result.
 
+Every change to a plan is appended to its transition log: creation, sealing, claims,
+dispatches, completions, failures, retries, splits with their reason, decisions and
+approvals (with who settled them) and memory warnings. Read it with
+`orca-planner plan events ID`.
+
 Without `--workflow` a plan starts empty for manual decomposition with `task put` or
 `diagram compile`.
 

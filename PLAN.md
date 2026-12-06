@@ -115,6 +115,9 @@ Progress:
   `conclusion` output, checks the four sections and outcome, and remembers the normalised
   Markdown with the plan and workflow in its front matter. Failures, including a malformed
   conclusion, become `warnings` in the result and never block the plan.
+- Event log complete. Each write diffs the plan before and after the command and appends
+  the transitions to `plans/<id>/events.jsonl` (file) or an `events` table (SQLite) in the
+  same write; memory warnings are logged too. `plan events ID` prints them.
 
 ## Starting P2 from a fresh session
 
