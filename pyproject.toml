@@ -70,7 +70,12 @@ forbidden_modules = ["typer", "click"]
 name = "CLI commands only use the composition root to obtain adapters"
 type = "forbidden"
 source_modules = ["orca_planner.interfaces.cli.commands"]
-forbidden_modules = ["orca_planner.bounded_context.planning.infrastructure", "orca_planner.bounded_context.planning.domain"]
+forbidden_modules = [
+    "orca_planner.bounded_context.planning.infrastructure",
+    "orca_planner.bounded_context.planning.domain",
+    "orca_planner.bounded_context.library.infrastructure",
+    "orca_planner.bounded_context.library.domain",
+]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
@@ -81,3 +86,23 @@ source_modules = [
     "orca_planner.bounded_context.planning.application",
 ]
 forbidden_modules = ["orca_planner.bounded_context.planning.infrastructure.inbound", "yaml"]
+
+[[tool.importlinter.contracts]]
+name = "Library dependencies point inward"
+type = "layers"
+layers = [
+    "orca_planner.interfaces",
+    "orca_planner.bounded_context.library.infrastructure",
+    "orca_planner.bounded_context.library.application",
+    "orca_planner.bounded_context.library.domain",
+    "orca_planner.exceptions",
+]
+
+[[tool.importlinter.contracts]]
+name = "Library core is independent of frameworks, YAML and planning"
+type = "forbidden"
+source_modules = [
+    "orca_planner.bounded_context.library.domain",
+    "orca_planner.bounded_context.library.application",
+]
+forbidden_modules = ["typer", "click", "yaml", "orca_planner.bounded_context.planning"]

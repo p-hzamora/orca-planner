@@ -1,10 +1,19 @@
 import os
 import tomllib
 from dataclasses import dataclass
+from importlib.resources import files
 from pathlib import Path
 
 from dotenv import dotenv_values
 
+from orca_planner.bounded_context.library.application.handlers.step_handlers import StepLibrary
+from orca_planner.bounded_context.library.infrastructure.outbound.yaml_steps import (
+    CommandCapabilityProbe,
+    Layer,
+    WorkflowStepUsage,
+    YamlStepCodec,
+    YamlStepStore,
+)
 from orca_planner.bounded_context.planning.application.handlers.commands.cover_case_handler import (
     CoverCaseHandler,
 )
@@ -65,18 +74,46 @@ BACKENDS = ("file", "sqlite")
 DEFAULT_STORES = {"file": ".orca-planner", "sqlite": ".orca-planner/plans.sqlite3"}
 
 
-def _project_storage() -> dict[str, object]:
-    """The [storage] table of the project config, or nothing when there is no config."""
+def _project_table(name: str) -> dict[str, object]:
+    """One table of the project config, or nothing when there is no config."""
     if not CONFIG.is_file():
         return {}
     try:
         config = tomllib.loads(CONFIG.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, tomllib.TOMLDecodeError) as error:
         raise InvalidSettings(f"Cannot read {CONFIG}: {error}") from error
-    storage = config.get("storage", {})
-    if not isinstance(storage, dict):
-        raise InvalidSettings(f"[storage] in {CONFIG} must be a table.")
-    return storage
+    table = config.get(name, {})
+    if not isinstance(table, dict):
+        raise InvalidSettings(f"[{name}] in {CONFIG} must be a table.")
+    return table
+
+
+def _project_storage() -> dict[str, object]:
+    return _project_table("storage")
+
+
+def library_layers() -> list[Layer]:
+    """Project first, then the user library, then the steps shipped with the package."""
+    user = Path(os.getenv("ORCA_PLANNER_HOME") or Path.home() / ".orca-planner")
+    builtin = Path(str(files("orca_planner").joinpath("library")))
+    return [
+        Layer("project", CONFIG.parent, writable=True),
+        Layer("user", user, writable=True),
+        Layer("builtin", builtin, writable=False),
+    ]
+
+
+def build_library() -> StepLibrary:
+    probe = _project_table("capabilities").get("probe")
+    if probe is not None and not isinstance(probe, str):
+        raise InvalidSettings(f"[capabilities] probe in {CONFIG} must be a command string.")
+    layers = library_layers()
+    return StepLibrary(
+        store=YamlStepStore(layers),
+        codec=YamlStepCodec(),
+        usage=WorkflowStepUsage([layer.root for layer in layers]),
+        probe=CommandCapabilityProbe(probe),
+    )
 
 
 def make_storage(backend: str, store: Path) -> FilePlanningAdapter | SQLitePlanningAdapter:

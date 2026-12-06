@@ -1,0 +1,179 @@
+from pathlib import Path
+from typing import Annotated
+
+import click
+import typer
+
+from orca_planner.bounded_context.library.application.handlers.step_handlers import (
+    CreateStep,
+    EditStep,
+    RenderBrief,
+)
+from orca_planner.interfaces.cli.bootstrap import build_library
+from orca_planner.interfaces.cli.commands.plan_commands import document
+from orca_planner.interfaces.cli.errors import InvalidUsage
+from orca_planner.interfaces.cli.options import JsonOption, YesOption
+from orca_planner.interfaces.cli.output import emit
+from orca_planner.interfaces.cli.responses.step_response import (
+    BriefTextResponse,
+    StepEntryResponse,
+    StepListResponse,
+)
+
+step_app = typer.Typer(no_args_is_help=True)
+
+FromOption = Annotated[
+    Path | None,
+    typer.Option("--from", help="Read the step from this YAML file instead of $EDITOR."),
+]
+UserOption = Annotated[
+    bool, typer.Option("--user", help="Write to the user library instead of the project.")
+]
+
+SKELETON = """id: {step_id}
+kind: task
+description: One line saying what this step achieves.
+inputs: []
+outputs: []
+writes: []
+reads_forbidden: []
+requires:
+  skills: []
+  agents: []
+prompt: |
+  Fixed instructions. Name the exact skills, agents and commands to use.
+done_when:
+  - an observable check
+"""
+
+
+def _text(source: Path | None, initial: str) -> str:
+    if source is not None:
+        return document(source)
+    try:
+        edited = click.edit(initial, extension=".yaml", require_save=True)
+    except click.ClickException as error:
+        raise InvalidUsage(f"The editor failed: {error.format_message()}") from error
+    if edited is None:
+        raise InvalidUsage("The editor closed without saving; nothing was changed.")
+    return edited
+
+
+def describe(entry: StepEntryResponse) -> str:
+    step = entry.step
+    lines = [
+        f"{step.id}@{step.version} [{step.kind}] ({entry.outcome}, {entry.layer or 'file'})",
+        step.description,
+    ]
+    if entry.versions:
+        lines.append(f"Versions: {', '.join(map(str, entry.versions))}")
+    if entry.pinned_by:
+        lines.append(f"Pinned by: {', '.join(entry.pinned_by)}")
+    if step.inputs or step.outputs:
+        lines.append(f"Inputs: {list(step.inputs)} -> outputs: {list(step.outputs)}")
+    caps = entry.capabilities
+    if not caps.checked:
+        lines.append(f"Warning: {caps.note}")
+    elif caps.missing_skills or caps.missing_agents:
+        lines.append(
+            f"Missing: skills {list(caps.missing_skills)}, agents {list(caps.missing_agents)}"
+        )
+    return "\n".join(lines)
+
+
+def _pairs(values: list[str] | None, label: str) -> dict[str, str]:
+    pairs: dict[str, str] = {}
+    for value in values or []:
+        key, sep, rest = value.partition("=")
+        if not sep or not key:
+            raise InvalidUsage(f"{label} {value!r} must look like NAME=VALUE.")
+        pairs[key] = rest
+    return pairs
+
+
+@step_app.command()
+def create(
+    step_id: str,
+    source: FromOption = None,
+    user: UserOption = False,
+    yes: YesOption = False,
+    machine: JsonOption = False,
+) -> None:
+    """Add a new step to the project (or user) library as version 1."""
+    text = _text(source, SKELETON.format(step_id=step_id))
+    entry = build_library().create(CreateStep(text, "user" if user else "project", step_id))
+    emit(StepEntryResponse.model_validate(entry), describe)
+
+
+@step_app.command()
+def edit(
+    step_id: str,
+    source: FromOption = None,
+    user: UserOption = False,
+    yes: YesOption = False,
+    machine: JsonOption = False,
+) -> None:
+    """Change a step. A version that something pins is never changed: you get a new one."""
+    library = build_library()
+    text = document(source) if source is not None else _text(None, library.document(step_id))
+    entry = library.edit(EditStep(step_id, text, "user" if user else "project"))
+    emit(StepEntryResponse.model_validate(entry), describe)
+
+
+@step_app.command()
+def show(
+    ref: Annotated[str, typer.Argument(help="STEP_ID or STEP_ID@VERSION.")],
+    machine: JsonOption = False,
+) -> None:
+    """Show a step, where it comes from, what pins it and whether its tools are installed."""
+    entry = build_library().show(ref)
+    emit(
+        StepEntryResponse.model_validate(entry),
+        lambda r: describe(r) + "\n\nPrompt\n" + r.step.prompt,
+    )
+
+
+@step_app.command("list")
+def list_steps(machine: JsonOption = False) -> None:
+    """List the latest version of every step across the project, user and built-in libraries."""
+    entries = build_library().list()
+    emit(
+        StepListResponse(steps=tuple(StepEntryResponse.model_validate(e) for e in entries)),
+        lambda r: (
+            "\n".join(
+                f"{e.step.id}@{e.step.version}\t{e.layer}\t{e.step.kind}\t{e.step.description}"
+                for e in r.steps
+            )
+            or "No steps."
+        ),
+    )
+
+
+@step_app.command()
+def validate(file: Path, machine: JsonOption = False) -> None:
+    """Check a step file and its required skills and agents without saving it."""
+    entry = build_library().validate(document(file))
+    emit(StepEntryResponse.model_validate(entry), describe)
+
+
+@step_app.command()
+def brief(
+    ref: Annotated[str, typer.Argument(help="STEP_ID or STEP_ID@VERSION.")],
+    request: Annotated[Path | None, typer.Option(help="The request document.")] = None,
+    input_: Annotated[
+        list[str] | None, typer.Option("--input", help="NAME=FILE for each declared input.")
+    ] = None,
+    param: Annotated[list[str] | None, typer.Option(help="NAME=VALUE overrides.")] = None,
+    prior: Annotated[Path | None, typer.Option(help="Prior conclusions to include.")] = None,
+    machine: JsonOption = False,
+) -> None:
+    """Preview the executor brief for a step: its prompt inside the fixed layout."""
+    inputs = {k: document(Path(v)) for k, v in _pairs(input_, "--input").items()}
+    command = RenderBrief(
+        ref,
+        request=document(request) if request else "",
+        inputs=inputs,
+        prior_conclusions=document(prior) if prior else "",
+        params=_pairs(param, "--param"),
+    )
+    emit(BriefTextResponse.model_validate(build_library().brief(command)), lambda r: r.content)

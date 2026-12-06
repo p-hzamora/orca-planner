@@ -15,6 +15,7 @@ from orca_planner.interfaces.cli.commands.instructions_commands import instructi
 from orca_planner.interfaces.cli.commands.orca_commands import orca_app
 from orca_planner.interfaces.cli.commands.plan_commands import plan_app
 from orca_planner.interfaces.cli.commands.skills_commands import skills_app
+from orca_planner.interfaces.cli.commands.step_commands import step_app
 from orca_planner.interfaces.cli.commands.task_commands import task_app
 from orca_planner.interfaces.cli.errors import InvalidUsage, UnexpectedFailure
 from orca_planner.interfaces.cli.exit_codes import ExitCode, exit_code_for
@@ -35,6 +36,7 @@ app.add_typer(orca_app, name="orca")
 app.add_typer(task_app, name="task")
 app.add_typer(diagram_app, name="diagram", help="Validate and compile a decision diagram.")
 app.add_typer(decision_app, name="decision", help="Resolve decisions and approvals.")
+app.add_typer(step_app, name="step", help="Create, edit and inspect reusable steps.")
 app.add_typer(skills_app, name="skills", help="Read version-matched agent instructions.")
 
 

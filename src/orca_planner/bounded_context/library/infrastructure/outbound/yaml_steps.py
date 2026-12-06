@@ -1,0 +1,277 @@
+"""Steps as YAML files: ``<library>/steps/<id>/<version>.yaml``, one file per version."""
+
+import json
+import os
+import re
+import shlex
+import subprocess
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from orca_planner.bounded_context.library.domain.entities.step import (
+    KINDS,
+    STEP_ID,
+    Param,
+    Requirements,
+    Step,
+)
+from orca_planner.exceptions.library_errors import InvalidStep
+
+FIELDS = {
+    "id",
+    "version",
+    "kind",
+    "description",
+    "prompt",
+    "inputs",
+    "outputs",
+    "writes",
+    "reads_forbidden",
+    "requires",
+    "params",
+    "done_when",
+}
+_LISTS = ("inputs", "outputs", "writes", "reads_forbidden", "done_when")
+
+
+def _strings(value: object, name: str, problems: list[str]) -> tuple[str, ...]:
+    if value is None:
+        return ()
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        problems.append(f"{name} must be a list of strings")
+        return ()
+    return tuple(value)
+
+
+class YamlStepCodec:
+    def encode(self, step: Step) -> str:
+        return encode(step)
+
+    def decode(self, text: str) -> Step:
+        try:
+            data = yaml.safe_load(text)
+        except yaml.YAMLError as error:
+            raise InvalidStep(f"The step is not valid YAML: {error}") from error
+        if not isinstance(data, dict):
+            raise InvalidStep("A step document must be a YAML map.")
+        problems: list[str] = []
+        if unknown := sorted(str(k) for k in set(data) - FIELDS):
+            problems.append(f"unknown fields {unknown}")
+        for key in ("id", "kind", "description", "prompt"):
+            if not isinstance(data.get(key), str):
+                problems.append(f"{key} must be text")
+        version = data.get("version", 1)
+        if not isinstance(version, int) or isinstance(version, bool):
+            problems.append("version must be a whole number")
+            version = 1
+        if data.get("kind") not in KINDS:
+            problems.append(f"kind must be one of {list(KINDS)}")
+        lists = {name: _strings(data.get(name), name, problems) for name in _LISTS}
+        requires = data.get("requires") or {}
+        if not isinstance(requires, dict) or set(requires) - {"skills", "agents"}:
+            problems.append("requires must be a map with skills and agents lists")
+            requires = {}
+        params: dict[str, Param] = {}
+        raw_params = data.get("params") or {}
+        if not isinstance(raw_params, dict):
+            problems.append("params must be a map")
+            raw_params = {}
+        for key, spec in raw_params.items():
+            spec = spec if isinstance(spec, dict) else {"default": spec}
+            default = spec.get("default")
+            if set(spec) - {"default", "description"} or not (
+                default is None or isinstance(default, str | int | float | bool)
+            ):
+                problems.append(f"param {key!r} needs a scalar default and a description")
+                continue
+            if isinstance(default, bool):
+                default = str(default).lower()  # YAML true/false, as a param value would be
+            params[str(key)] = Param(
+                default=None if default is None else str(default),
+                description=str(spec.get("description") or ""),
+            )
+        if problems:
+            raise InvalidStep("The step is invalid: " + "; ".join(problems), {"problems": problems})
+        step = Step(
+            id=data["id"],
+            version=version,
+            kind=data["kind"],
+            description=data["description"],
+            prompt=data["prompt"],
+            requires=Requirements(
+                skills=_strings(requires.get("skills"), "requires.skills", problems),
+                agents=_strings(requires.get("agents"), "requires.agents", problems),
+            ),
+            params=params,
+            **lists,
+        )
+        if problems:
+            raise InvalidStep("The step is invalid: " + "; ".join(problems), {"problems": problems})
+        step.validate()
+        return step
+
+
+class _Dumper(yaml.SafeDumper):
+    pass
+
+
+def _text(dumper: yaml.SafeDumper, value: str) -> yaml.ScalarNode:
+    style = "|" if "\n" in value else None
+    return dumper.represent_scalar("tag:yaml.org,2002:str", value, style=style)
+
+
+_Dumper.add_representer(str, _text)
+
+
+def encode(step: Step) -> str:
+    document: dict[str, Any] = {
+        "id": step.id,
+        "version": step.version,
+        "kind": step.kind,
+        "description": step.description,
+    }
+    for name in ("inputs", "outputs", "writes", "reads_forbidden"):
+        if values := getattr(step, name):
+            document[name] = list(values)
+    if step.requires.skills or step.requires.agents:
+        document["requires"] = {
+            k: list(v)
+            for k, v in (("skills", step.requires.skills), ("agents", step.requires.agents))
+            if v
+        }
+    if step.params:
+        document["params"] = {
+            k: {"default": p.default, "description": p.description} for k, p in step.params.items()
+        }
+    document["prompt"] = step.prompt if step.prompt.endswith("\n") else step.prompt + "\n"
+    if step.done_when:
+        document["done_when"] = list(step.done_when)
+    return yaml.dump(document, Dumper=_Dumper, sort_keys=False, allow_unicode=True, width=100)
+
+
+@dataclass(frozen=True)
+class Layer:
+    name: str
+    root: Path
+    writable: bool
+
+
+_VERSION_FILE = re.compile(r"([1-9][0-9]*)\.yaml")
+
+
+class YamlStepStore:
+    def __init__(self, layers: list[Layer]) -> None:
+        self._layers = {layer.name: layer for layer in layers}
+        self._codec = YamlStepCodec()
+
+    def layers(self) -> tuple[str, ...]:
+        return tuple(self._layers)
+
+    def writable(self, layer: str) -> bool:
+        return self._layers[layer].writable
+
+    def _dir(self, layer: str, step_id: str) -> Path:
+        return self._layers[layer].root / "steps" / step_id
+
+    def ids(self) -> set[str]:
+        found: set[str] = set()
+        for layer in self._layers.values():
+            steps = layer.root / "steps"
+            if steps.is_dir():
+                found |= {
+                    p.name for p in steps.iterdir() if p.is_dir() and STEP_ID.fullmatch(p.name)
+                }
+        return {i for i in found if self.versions(i)}
+
+    def versions(self, step_id: str) -> list[tuple[str, int]]:
+        if not STEP_ID.fullmatch(step_id):
+            return []
+        found: list[tuple[str, int]] = []
+        for name in self._layers:
+            folder = self._dir(name, step_id)
+            if folder.is_dir():
+                numbers = (_VERSION_FILE.fullmatch(p.name) for p in folder.iterdir())
+                found += sorted((name, int(m.group(1))) for m in numbers if m)
+        return found
+
+    def load(self, step_id: str, version: int, layer: str) -> Step:
+        path = self._dir(layer, step_id) / f"{version}.yaml"
+        try:
+            step = self._codec.decode(path.read_text(encoding="utf-8"))
+        except InvalidStep as error:
+            raise InvalidStep(f"{path}: {error.message}", error.metadata) from error
+        if (step.id, step.version) != (step_id, version):
+            raise InvalidStep(f"{path} defines {step.id}@{step.version}; rename or fix it.")
+        return step
+
+    def save(self, step: Step, layer: str) -> None:
+        path = self._dir(layer, step.id) / f"{step.version}.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, temp = tempfile.mkstemp(dir=path.parent, prefix=".step-", suffix=".yaml")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as file:
+                file.write(encode(step))
+            os.replace(temp, path)
+        finally:
+            Path(temp).unlink(missing_ok=True)
+
+
+_USES = re.compile(r"""uses:\s*["']?([a-z][a-z0-9-]*)@([1-9][0-9]*)""")
+
+
+class WorkflowStepUsage:
+    """Finds pins by scanning workflow files for `uses: ID@VERSION`."""
+
+    def __init__(self, roots: list[Path]) -> None:
+        self.roots = roots
+
+    def pinned_by(self, step_id: str, version: int) -> tuple[str, ...]:
+        found: list[str] = []
+        for root in self.roots:
+            folder = root / "workflows"
+            if not folder.is_dir():
+                continue
+            for path in sorted(folder.rglob("*.yaml")):
+                try:
+                    text = path.read_text(encoding="utf-8")
+                except OSError, UnicodeError:
+                    continue
+                if any(
+                    (m.group(1), int(m.group(2))) == (step_id, version)
+                    for m in _USES.finditer(text)
+                ):
+                    found.append(f"workflow:{path.relative_to(folder).with_suffix('')}")
+        return tuple(found)
+
+
+class CommandCapabilityProbe:
+    """Runs the configured probe; it prints {"skills": [...], "agents": [...]} as JSON."""
+
+    def __init__(self, command: str | None, timeout: float = 15.0) -> None:
+        self.command = command
+        self.timeout = timeout
+
+    def installed(self) -> tuple[frozenset[str], frozenset[str]] | str:
+        if not self.command:
+            return "no [capabilities] probe is configured, so requirements were not checked"
+        try:
+            process = subprocess.run(
+                shlex.split(self.command),
+                capture_output=True,
+                text=True,
+                timeout=self.timeout,
+                check=False,
+            )
+            if process.returncode != 0:
+                return f"the capability probe exited with {process.returncode}"
+            data = json.loads(process.stdout)
+            skills, agents = data.get("skills", []), data.get("agents", [])
+            if not all(isinstance(v, list) for v in (skills, agents)):
+                return "the capability probe must print skills and agents lists"
+            return frozenset(map(str, skills)), frozenset(map(str, agents))
+        except (OSError, ValueError, subprocess.TimeoutExpired, AttributeError) as error:
+            return f"the capability probe failed: {error}"

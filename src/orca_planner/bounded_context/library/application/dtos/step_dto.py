@@ -1,0 +1,49 @@
+from typing import Literal
+
+from orca_planner.utils import FrozenObject
+
+
+class ParamDto(FrozenObject):
+    default: str | None = None
+    description: str = ""
+
+
+class RequirementsDto(FrozenObject):
+    skills: tuple[str, ...] = ()
+    agents: tuple[str, ...] = ()
+
+
+class StepDto(FrozenObject):
+    id: str
+    version: int
+    kind: Literal["task", "decision", "approval"]
+    description: str
+    prompt: str
+    inputs: tuple[str, ...] = ()
+    outputs: tuple[str, ...] = ()
+    writes: tuple[str, ...] = ()
+    reads_forbidden: tuple[str, ...] = ()
+    requires: RequirementsDto = RequirementsDto()
+    params: dict[str, ParamDto] = {}
+    done_when: tuple[str, ...] = ()
+
+
+class CapabilityReportDto(FrozenObject):
+    checked: bool
+    missing_skills: tuple[str, ...] = ()
+    missing_agents: tuple[str, ...] = ()
+    note: str = ""
+
+
+class StepEntryDto(FrozenObject):
+    step: StepDto
+    layer: str
+    versions: tuple[int, ...]
+    pinned_by: tuple[str, ...]
+    capabilities: CapabilityReportDto
+    outcome: Literal["created", "saved", "versioned", "unchanged", "current", "valid"]
+
+
+class BriefTextDto(FrozenObject):
+    ref: str
+    content: str

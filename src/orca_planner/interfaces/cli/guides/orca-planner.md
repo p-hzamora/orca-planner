@@ -12,6 +12,15 @@ before retrying a failed command. Follow recovery steps when the user agrees.
    `orca-planner plan cover ID NUMBER DESIGN_FILE --json --yes`.
 5. Resume with `orca-planner plan show ID --json`. The current release ends at decomposition.
 
+Steps are reusable units of work in a layered library (project, user, built-in).
+Run `orca-planner step list --json` to see them and `orca-planner step show ID --json`
+for one, including what pins it and whether its required skills and agents are installed.
+Add a step with `orca-planner step create ID --from FILE --json --yes` and change one with
+`orca-planner step edit ID --from FILE --json --yes`; a pinned version is never changed, so
+the edit reports `versioned` with the new number. Check a file with `step validate FILE`.
+Preview what an executor receives with `orca-planner step brief ID --request FILE
+--input NAME=FILE --json`. Prompts are fixed text; never put placeholders in them.
+
 Use `--store PATH` before the command to share a database across directories.
 Writes require `--yes` and matching retries report `unchanged`. A conflicting
 request, spec, or design leaves existing work intact. For `spec_required`,

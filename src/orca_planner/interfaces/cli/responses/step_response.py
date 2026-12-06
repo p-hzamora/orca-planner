@@ -1,0 +1,53 @@
+from typing import Literal
+
+from orca_planner.interfaces.cli.responses import Response
+
+
+class ParamResponse(Response):
+    default: str | None
+    description: str
+
+
+class RequirementsResponse(Response):
+    skills: tuple[str, ...]
+    agents: tuple[str, ...]
+
+
+class StepResponse(Response):
+    id: str
+    version: int
+    kind: Literal["task", "decision", "approval"]
+    description: str
+    prompt: str
+    inputs: tuple[str, ...]
+    outputs: tuple[str, ...]
+    writes: tuple[str, ...]
+    reads_forbidden: tuple[str, ...]
+    requires: RequirementsResponse
+    params: dict[str, ParamResponse]
+    done_when: tuple[str, ...]
+
+
+class CapabilityReportResponse(Response):
+    checked: bool
+    missing_skills: tuple[str, ...]
+    missing_agents: tuple[str, ...]
+    note: str
+
+
+class StepEntryResponse(Response):
+    step: StepResponse
+    layer: str
+    versions: tuple[int, ...]
+    pinned_by: tuple[str, ...]
+    capabilities: CapabilityReportResponse
+    outcome: Literal["created", "saved", "versioned", "unchanged", "current", "valid"]
+
+
+class StepListResponse(Response):
+    steps: tuple[StepEntryResponse, ...]
+
+
+class BriefTextResponse(Response):
+    ref: str
+    content: str

@@ -1,0 +1,127 @@
+"""A step: a reusable unit of work with a fixed prompt, declared artifacts and a gate."""
+
+import re
+from dataclasses import dataclass, field, replace
+from typing import Literal
+
+from orca_planner.exceptions.library_errors import InvalidStep
+
+STEP_ID = re.compile(r"[a-z][a-z0-9-]{0,63}")
+ARTIFACT = re.compile(r"[a-z][a-z0-9_]{0,63}")
+REF = re.compile(r"([a-z][a-z0-9-]{0,63})(?:@([1-9][0-9]*))?")
+StepKind = Literal["task", "decision", "approval"]
+KINDS: tuple[StepKind, ...] = ("task", "decision", "approval")
+
+
+@dataclass(frozen=True, slots=True)
+class StepRef:
+    """`id@version`; a missing version means the latest one."""
+
+    id: str
+    version: int | None = None
+
+    @classmethod
+    def parse(cls, text: str) -> StepRef:
+        match = REF.fullmatch(text.strip())
+        if match is None:
+            raise InvalidStep(f"{text!r} is not a step reference; use ID or ID@VERSION.")
+        return cls(match.group(1), int(match.group(2)) if match.group(2) else None)
+
+    def __str__(self) -> str:
+        return self.id if self.version is None else f"{self.id}@{self.version}"
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Param:
+    default: str | None = None
+    description: str = ""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Requirements:
+    skills: tuple[str, ...] = ()
+    agents: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Step:
+    id: str
+    version: int
+    kind: StepKind
+    description: str
+    prompt: str
+    inputs: tuple[str, ...] = ()
+    outputs: tuple[str, ...] = ()
+    writes: tuple[str, ...] = ()
+    reads_forbidden: tuple[str, ...] = ()
+    requires: Requirements = field(default_factory=Requirements)
+    params: dict[str, Param] = field(default_factory=dict)
+    done_when: tuple[str, ...] = ()
+
+    @property
+    def ref(self) -> StepRef:
+        return StepRef(self.id, self.version)
+
+    def problems(self) -> list[str]:
+        """Every rule this step breaks, so one validation reports them all."""
+        found: list[str] = []
+        if not STEP_ID.fullmatch(self.id):
+            found.append(f"id {self.id!r} must match [a-z][a-z0-9-]* (at most 64 characters)")
+        if self.version < 1:
+            found.append("version must be 1 or more")
+        if self.kind not in KINDS:
+            found.append(f"kind must be one of {list(KINDS)}")
+        if not self.description.strip():
+            found.append("description is required")
+        if not self.prompt.strip():
+            found.append("prompt is required")
+        if "{{" in self.prompt or "{%" in self.prompt:
+            found.append(
+                "prompt must be fixed text: plan data is added by the brief, not by placeholders"
+            )
+        if self.kind == "task" and not self.done_when:
+            found.append("a task step needs at least one done_when check")
+        for name in ("inputs", "outputs"):
+            values: tuple[str, ...] = getattr(self, name)
+            for value in values:
+                if not ARTIFACT.fullmatch(value):
+                    found.append(f"{name} entry {value!r} must match [a-z][a-z0-9_]*")
+            if len(values) != len(set(values)):
+                found.append(f"{name} repeats an entry")
+        if overlap := sorted(set(self.inputs) & set(self.outputs)):
+            found.append(f"{overlap} are both inputs and outputs")
+        for name in ("writes", "reads_forbidden", "done_when"):
+            values = getattr(self, name)
+            if any(not v.strip() for v in values):
+                found.append(f"{name} has a blank entry")
+            if len(values) != len(set(values)):
+                found.append(f"{name} repeats an entry")
+        for name in ("skills", "agents"):
+            values = getattr(self.requires, name)
+            if any(not v.strip() for v in values) or len(values) != len(set(values)):
+                found.append(f"requires.{name} has a blank or repeated entry")
+        for key in self.params:
+            if not ARTIFACT.fullmatch(key):
+                found.append(f"param {key!r} must match [a-z][a-z0-9_]*")
+        return found
+
+    def validate(self) -> None:
+        if problems := self.problems():
+            raise InvalidStep(
+                f"Step {self.id!r} is invalid: " + "; ".join(problems),
+                {"problems": problems},
+            )
+
+    def same_content(self, other: Step) -> bool:
+        """Equal apart from the version number."""
+        return self == replace(other, version=self.version)
+
+    def with_version(self, version: int) -> Step:
+        return replace(self, version=version)
+
+
+def next_version(latest: int | None, latest_is_editable: bool) -> int:
+    """Versions are immutable once something pins them: edit in place only when nothing does."""
+    if latest is None:
+        return 1
+    return latest if latest_is_editable else latest + 1
