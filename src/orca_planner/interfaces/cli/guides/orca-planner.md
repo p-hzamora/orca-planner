@@ -44,6 +44,9 @@ request. When a `conclude` task completes, the file named by its `conclusion` ou
 checked for the sections Decisions, Gotchas, Do differently and Evidence and stored. A
 memory failure never blocks the plan; it is reported in `result.warnings`.
 
+`orca-planner plan events ID --json` returns the plan's transition log, oldest first; use
+it to explain what happened after a restart.
+
 Without `--workflow`, a plan starts empty: add tasks with `orca-planner task put` or compile
 a harness with `orca-planner diagram compile`, then `orca-planner plan seal`.
 

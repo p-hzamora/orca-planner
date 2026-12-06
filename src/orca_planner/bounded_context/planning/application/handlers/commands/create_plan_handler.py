@@ -8,6 +8,7 @@ from orca_planner.bounded_context.planning.application.ports.transactions.i_plan
 from orca_planner.bounded_context.planning.domain.entities.gate import Gate
 from orca_planner.bounded_context.planning.domain.entities.plan import Plan, WorkflowPin
 from orca_planner.bounded_context.planning.domain.entities.task import TaskDefinition
+from orca_planner.bounded_context.planning.domain.services.transitions import transitions
 from orca_planner.exceptions.planning_errors import PlanExists
 
 
@@ -52,4 +53,5 @@ class CreatePlanHandler:
                 # let the workflow change under a running plan.
                 self.catalog.pin(compiled.ref, plan.id)
             await repository.save(plan)
+            await repository.log(plan.id, transitions(None, plan))
             return PlanDto.from_plan(plan, "saved")

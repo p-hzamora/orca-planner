@@ -1,3 +1,4 @@
+from copy import deepcopy
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -17,6 +18,7 @@ from orca_planner.bounded_context.planning.application.ports.i_library import (
 from orca_planner.bounded_context.planning.application.ports.transactions.i_planning_unit_of_work import (
     IPlanningUnitOfWork,
 )
+from orca_planner.bounded_context.planning.domain.entities.event import PlanEvent
 from orca_planner.bounded_context.planning.domain.entities.gate import Gate
 from orca_planner.bounded_context.planning.domain.entities.plan import Plan
 from orca_planner.bounded_context.planning.domain.entities.task import (
@@ -24,6 +26,7 @@ from orca_planner.bounded_context.planning.domain.entities.task import (
     Evidence,
     TaskDefinition,
 )
+from orca_planner.bounded_context.planning.domain.services.transitions import transitions
 from orca_planner.exceptions.planning_errors import UnknownPlan
 from orca_planner.utils import FrozenObject
 
@@ -90,9 +93,11 @@ class WorkflowHandler:
             plan = await repository.find(plan_id)
             if plan is None:
                 raise UnknownPlan(f"Plan {plan_id!r} does not exist.")
+            before = deepcopy(plan)
             if not command.apply(plan):
                 return PlanDto.from_plan(plan, "unchanged")
             await repository.save(plan)
+            await repository.log(plan.id, transitions(before, plan, getattr(command, "key", None)))
         # After the commit, so a run is never recorded for a change that was not saved.
         if self.catalog is not None and plan.workflow is not None and plan.finished:
             run = RunDto(
@@ -109,6 +114,10 @@ class WorkflowHandler:
             and plan.tasks[command.key].definition.step_id == "conclude"
         ):
             warnings = self.memory.keep(plan, command.key)
+            if warnings:
+                async with self.uow.write() as repository:
+                    events = [PlanEvent(kind="warning", detail={"message": w}) for w in warnings]
+                    await repository.log(plan.id, events)
         return PlanDto.from_plan(plan, "saved", tuple(warnings))
 
 

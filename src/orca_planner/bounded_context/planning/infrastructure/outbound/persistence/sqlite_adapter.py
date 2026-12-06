@@ -1,17 +1,25 @@
+import json
 import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 import aiosqlite
 from pydantic import TypeAdapter, ValidationError
 
 from orca_planner.bounded_context.planning.application.dtos.brief_dto import BriefDto
+from orca_planner.bounded_context.planning.application.dtos.event_dto import EventDto
 from orca_planner.bounded_context.planning.application.dtos.plan_dto import PlanDto
+from orca_planner.bounded_context.planning.domain.entities.event import PlanEvent
 from orca_planner.bounded_context.planning.domain.entities.plan import Plan
 from orca_planner.exceptions.planning_errors import InvalidPlan, StoreError, UnknownPlan
 
 _DOCUMENT = TypeAdapter(Plan)
+
+
+def now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 class PlanRepositoryAdapter:
@@ -33,6 +41,13 @@ class PlanRepositoryAdapter:
             "INSERT INTO plans (id, document) VALUES (?, ?) "
             "ON CONFLICT(id) DO UPDATE SET document = excluded.document",
             (plan.id, _DOCUMENT.dump_json(plan).decode()),
+        )
+
+    async def log(self, plan_id: str, events: list[PlanEvent]) -> None:
+        stamp = now()
+        await self.db.executemany(
+            "INSERT INTO events (plan_id, at, kind, node, detail) VALUES (?, ?, ?, ?, ?)",
+            [(plan_id, stamp, e.kind, e.node, json.dumps(e.detail)) for e in events],
         )
 
 
@@ -63,6 +78,11 @@ class SQLitePlanningAdapter:
                 await db.execute(
                     "CREATE TABLE IF NOT EXISTS plans (id TEXT PRIMARY KEY, document TEXT)"
                 )
+            await db.execute(
+                "CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "plan_id TEXT NOT NULL, at TEXT NOT NULL, kind TEXT NOT NULL, node TEXT, "
+                "detail TEXT NOT NULL)"
+            )
             yield PlanRepositoryAdapter(db)
             await db.commit()
             # Closing the connection rolls back if the use case raises before commit.
@@ -79,3 +99,19 @@ class SQLitePlanningAdapter:
 
     async def brief(self, plan_id: str, task_id: str) -> BriefDto:
         return BriefDto.from_plan(await self._read(plan_id), task_id)
+
+    async def events(self, plan_id: str) -> tuple[EventDto, ...]:
+        await self._read(plan_id)
+        async with self._connect("ro") as db:
+            try:
+                cursor = await db.execute(
+                    "SELECT at, kind, node, detail FROM events WHERE plan_id = ? ORDER BY seq",
+                    (plan_id,),
+                )
+            except sqlite3.OperationalError:
+                return ()  # no event was ever written
+            rows = await cursor.fetchall()
+        return tuple(
+            EventDto(at=at, kind=kind, node=node, detail=json.loads(detail))
+            for at, kind, node, detail in rows
+        )

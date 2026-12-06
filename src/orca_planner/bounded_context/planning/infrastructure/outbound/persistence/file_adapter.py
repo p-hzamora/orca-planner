@@ -2,17 +2,21 @@
 
 import asyncio
 import fcntl
+import json
 import os
 import tempfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import IO
 
 from pydantic import TypeAdapter, ValidationError
 
 from orca_planner.bounded_context.planning.application.dtos.brief_dto import BriefDto
+from orca_planner.bounded_context.planning.application.dtos.event_dto import EventDto
 from orca_planner.bounded_context.planning.application.dtos.plan_dto import PlanDto
+from orca_planner.bounded_context.planning.domain.entities.event import PlanEvent
 from orca_planner.bounded_context.planning.domain.entities.plan import PLAN_ID, Plan
 from orca_planner.exceptions.planning_errors import InvalidPlan, StoreError, UnknownPlan
 
@@ -25,6 +29,7 @@ class FilePlanRepository:
     def __init__(self, plans: Path) -> None:
         self.plans = plans
         self.pending: dict[str, Plan] = {}
+        self.events: dict[str, list[PlanEvent]] = {}
 
     def document(self, plan_id: str) -> Path | None:
         # IDs that could not have been saved cannot be found, and never escape the root.
@@ -44,7 +49,24 @@ class FilePlanRepository:
     async def save(self, plan: Plan) -> None:
         self.pending[plan.id] = plan
 
+    async def log(self, plan_id: str, events: list[PlanEvent]) -> None:
+        self.events.setdefault(plan_id, []).extend(events)
+
     def commit(self) -> None:
+        self._commit_plans()
+        # After the plans are in place: a crash in between loses log lines, never state.
+        stamp = now()
+        for plan_id, events in self.events.items():
+            path = self.document(plan_id)
+            if path is None or not events or not path.exists():
+                continue
+            lines = "".join(json.dumps(entry(stamp, e)) + "\n" for e in events)
+            with (path.parent / "events.jsonl").open("a", encoding="utf-8") as file:
+                file.write(lines)
+                file.flush()
+                os.fsync(file.fileno())
+
+    def _commit_plans(self) -> None:
         targets = {plan_id: self.document(plan_id) for plan_id in self.pending}
         if None in targets.values():
             bad = sorted(k for k, v in targets.items() if v is None)
@@ -67,6 +89,14 @@ class FilePlanRepository:
         finally:
             for temp, _ in staged:
                 Path(temp).unlink(missing_ok=True)
+
+
+def now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def entry(at: str, event: PlanEvent) -> dict[str, object]:
+    return {"at": at, "kind": event.kind, "node": event.node, "detail": event.detail}
 
 
 def _lock(path: Path) -> IO[str]:
@@ -140,3 +170,17 @@ class FilePlanningAdapter:
 
     async def brief(self, plan_id: str, task_id: str) -> BriefDto:
         return BriefDto.from_plan(await self._read(plan_id), task_id)
+
+    async def events(self, plan_id: str) -> tuple[EventDto, ...]:
+        await self._read(plan_id)
+        path = self.plans / plan_id / "events.jsonl"
+        if not path.exists():
+            return ()
+        try:
+            return tuple(
+                EventDto.model_validate_json(line)
+                for line in path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            )
+        except (OSError, ValidationError) as error:
+            raise InvalidPlan(f"Cannot read the event log of {plan_id!r}.") from error

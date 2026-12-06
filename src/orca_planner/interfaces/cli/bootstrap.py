@@ -42,6 +42,9 @@ from orca_planner.bounded_context.planning.application.handlers.queries.instruct
 from orca_planner.bounded_context.planning.application.handlers.queries.parse_harness_handler import (
     ParseHarnessHandler,
 )
+from orca_planner.bounded_context.planning.application.handlers.queries.plan_events_handler import (
+    PlanEventsHandler,
+)
 from orca_planner.bounded_context.planning.application.handlers.queries.show_plan_handler import (
     ShowPlanHandler,
 )
@@ -82,6 +85,7 @@ class Handlers:
     dispatch: OrcaDispatchHandler
     harness: ParseHarnessHandler
     instructions: PlanInstructionsHandler
+    events: PlanEventsHandler
 
 
 CONFIG = Path(".orca-planner/config.toml")
@@ -227,4 +231,5 @@ class CliState:
             OrcaDispatchHandler(workflow, adapter, OrcaWorkersAdapter(), briefs),
             ParseHarnessHandler(HarnessParser()),
             PlanInstructionsHandler(adapter),
+            PlanEventsHandler(adapter),
         )

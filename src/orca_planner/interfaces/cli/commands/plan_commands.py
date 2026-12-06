@@ -7,6 +7,9 @@ import typer
 from orca_planner.bounded_context.planning.application.handlers.commands.create_plan_handler import (
     CreatePlan,
 )
+from orca_planner.bounded_context.planning.application.handlers.queries.plan_events_handler import (
+    PlanEvents,
+)
 from orca_planner.bounded_context.planning.application.handlers.queries.show_plan_handler import (
     ShowPlan,
 )
@@ -14,6 +17,7 @@ from orca_planner.interfaces.cli.bootstrap import CliState
 from orca_planner.interfaces.cli.errors import InvalidUsage, UnreadableDocument
 from orca_planner.interfaces.cli.options import JsonOption, YesOption
 from orca_planner.interfaces.cli.output import emit
+from orca_planner.interfaces.cli.responses.event_response import EventLogResponse
 from orca_planner.interfaces.cli.responses.plan_response import PlanResponse
 
 plan_app = typer.Typer(no_args_is_help=True)
@@ -106,3 +110,19 @@ def show(ctx: typer.Context, plan_id: str, machine: JsonOption = False) -> None:
     """Show the saved request, designs, and next required step."""
     dto = asyncio.run(cast(CliState, ctx.obj).build().show.handle(ShowPlan(plan_id)))
     emit(PlanResponse.model_validate(dto), describe)
+
+
+def _events_text(log: EventLogResponse) -> str:
+    lines = [f"Events of plan {log.plan_id}"]
+    for event in log.events:
+        detail = ", ".join(f"{k}={v}" for k, v in event.detail.items())
+        node = f" {event.node}" if event.node else ""
+        lines.append(f"{event.at} {event.kind}{node}" + (f" ({detail})" if detail else ""))
+    return "\n".join(lines)
+
+
+@plan_app.command()
+def events(ctx: typer.Context, plan_id: str, machine: JsonOption = False) -> None:
+    """Show the plan's append-only transition log, oldest first."""
+    dto = asyncio.run(cast(CliState, ctx.obj).build().events.handle(PlanEvents(plan_id)))
+    emit(EventLogResponse.model_validate(dto), _events_text)
