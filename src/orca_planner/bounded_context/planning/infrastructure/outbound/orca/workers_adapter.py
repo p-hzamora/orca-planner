@@ -27,6 +27,10 @@ class OrcaWorkersAdapter:
                 executable(),
                 "orchestration",
                 *args,
+                # Pin every call to this machine's Orca, whatever ORCA_ENVIRONMENT selects, so
+                # the Run, its Tasks and its workers are always looked up in the same place.
+                "--environment",
+                "local",
                 "--json",
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
