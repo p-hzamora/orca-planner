@@ -40,7 +40,14 @@ The design in [docs/design/orca-planner.md](docs/design/orca-planner.md) was agr
 diagrams), maximal parallelism, a required human-in-the-loop flag, pluggable storage and
 memory, and stored conclusions.
 
-- **P5 is paused.** Orca execution stays behind `IOrcaWorkers` and resumes after O8.
+- **P5 complete (2026-12-06).** Live Orca run `run_4858a31716f9`: orca-planner dispatched
+  the `parser` and `fixtures` roots as two Claude workers in separate new worktrees at once.
+  A repeated dispatch from a fresh process returned `unchanged` and started no second worker,
+  and `orca reconcile` found the saved dispatch. Dispatching the `import` join was refused
+  until both results were recorded. Completing the roots archived their outputs under
+  `plans/csv/evidence/`, the join brief pointed at those copies, and the join worker reported
+  `dup.csv: 2` and `empty.csv: 0`. The plan reached review with every transition, dispatch
+  and workspace in its event log. Worker calls now pass `--environment local`.
 - **P6 and P7 are superseded.** Review, revision and closeout become library steps (verify,
   docs, conclude). The end-to-end walkthrough is part of O5–O7.
 
