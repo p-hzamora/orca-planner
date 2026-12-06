@@ -12,6 +12,7 @@ from orca_planner.bounded_context.library.domain.entities.step import (
     StepKind,
     StepRef,
 )
+from orca_planner.shared.paths import conflicts
 
 WorkflowStatus = Literal["draft", "tested", "deprecated"]
 STATUSES: tuple[WorkflowStatus, ...] = ("draft", "tested", "deprecated")
@@ -106,6 +107,56 @@ class Workflow:
     def predecessors(self, key: str) -> tuple[str, ...]:
         return tuple(dict.fromkeys(e.source for e in self.edges if e.target == key))
 
+    def ancestors(self, key: str) -> set[str]:
+        seen: set[str] = set()
+        frontier = list(self.predecessors(key))
+        while frontier:
+            node = frontier.pop()
+            if node not in seen:
+                seen.add(node)
+                frontier.extend(self.predecessors(node))
+        return seen
+
+    def _steps(self, lookup: Callable[[StepRef], Step | None]) -> dict[str, Step]:
+        found: dict[str, Step] = {}
+        for key, node in self.nodes.items():
+            step = lookup(node.uses) if node.uses.version is not None else None
+            if step is not None:
+                found[key] = step
+        return found
+
+    def missing_inputs(self, lookup: Callable[[StepRef], Step | None]) -> dict[str, list[str]]:
+        """Step inputs that no earlier node produces; `request` always comes from the plan."""
+        steps = self._steps(lookup)
+        missing: dict[str, list[str]] = {}
+        for key, step in steps.items():
+            produced = {"request"}
+            for node in self.ancestors(key) & steps.keys():
+                produced.update(steps[node].outputs)
+            if absent := [name for name in step.inputs if name not in produced]:
+                missing[key] = absent
+        return missing
+
+    def unnecessary_edges(self, lookup: Callable[[StepRef], Step | None]) -> list[str]:
+        """Edges between two tasks that share no data and no write paths.
+
+        Such tasks could run in parallel; an edge is only needed for an ordering their inputs,
+        outputs and writes cannot express.
+        """
+        steps = self._steps(lookup)
+        found: list[str] = []
+        for edge in self.edges:
+            source, target = steps.get(edge.source), steps.get(edge.target)
+            if source is None or target is None or {source.kind, target.kind} != {"task"}:
+                continue
+            if set(source.outputs) & set(target.inputs) or conflicts(source.writes, target.writes):
+                continue
+            found.append(
+                f"{edge.source} --> {edge.target} serializes two tasks that share no data and "
+                "no write paths; drop the edge to run them in parallel"
+            )
+        return found
+
     def problems(self, lookup: Callable[[StepRef], Step | None]) -> list[Problem]:
         """Every rule this workflow breaks, each with the node it concerns."""
         found: list[Problem] = []
@@ -124,6 +175,8 @@ class Workflow:
                 found.append((None, f"bool param {name!r} needs a true or false default"))
         for key, node in self.nodes.items():
             found += [(key, message) for message in self._node_problems(node, lookup)]
+        for key, names in self.missing_inputs(lookup).items():
+            found.append((key, f"needs inputs {names} that no earlier node produces"))
         return found
 
     def _node_problems(

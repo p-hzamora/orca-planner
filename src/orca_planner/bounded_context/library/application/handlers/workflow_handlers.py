@@ -101,6 +101,7 @@ class WorkflowLibrary:
             agents.update(dict.fromkeys(report.missing_agents))
             if report.note:
                 warnings[report.note] = None
+        warnings.update(dict.fromkeys(workflow.unnecessary_edges(self._lookup)))
         dto = WorkflowDto(
             id=workflow.id,
             version=workflow.version,
