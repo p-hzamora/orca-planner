@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from plot.interfaces.cli.app import run
+from orca_planner.interfaces.cli.app import run
 
 
 class Workflow:
@@ -49,8 +49,8 @@ class Workflow:
 @pytest.fixture
 def flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Workflow:
     w = Workflow(tmp_path, capsys)
-    w.call("create", "csv", w.file("request", "Add CSV import"), "--yes")
-    w.call("specify", "csv", w.file("spec", "Parse records"), "--yes")
+    w.call("plan", "create", "csv", w.file("request", "Add CSV import"), "--yes")
+    w.call("plan", "specify", "csv", w.file("spec", "Parse records"), "--yes")
     return w
 
 
@@ -62,14 +62,16 @@ def test_seal_validate_and_resume(flow: Workflow) -> None:
     assert "parser" in flow.call("plan", "seal", "csv", "--yes", code=1)["message"]
     result = flow.seal()
     assert result["ready"] == ["parser", "fixtures"]
-    result = flow.call("show", "csv")
+    result = flow.call("plan", "show", "csv")
     assert result["tasks"]["import"]["blockers"] == ["parser", "fixtures"]
     assert flow.put("other", code=1)["code"] == "workflow_gate"
 
 
 def test_requested_tests_gate_tasks(flow: Workflow) -> None:
-    flow.call("create", "new", flow.file("request", "Request"), "--request-test", "empty", "--yes")
-    flow.call("specify", "new", flow.file("spec", "spec"), "--yes")
+    flow.call(
+        "plan", "create", "new", flow.file("request", "Request"), "--request-test", "empty", "--yes"
+    )
+    flow.call("plan", "specify", "new", flow.file("spec", "spec"), "--yes")
     flow.put("a")
     assert (
         "1"
@@ -107,7 +109,7 @@ def test_lifecycle_and_upstream_evidence(flow: Workflow) -> None:
     flow.call("task", "claim", "csv", "parser", "one", "--worker", "worker A", "--yes")
     flow.call("task", "claim", "csv", "parser", "two", "--worker", "worker B", "--yes", code=1)
     flow.call("task", "fail", "csv", "parser", "one", "parser crashed", "--yes")
-    assert flow.call("show", "csv")["ready"] == ["fixtures"]
+    assert flow.call("plan", "show", "csv")["ready"] == ["fixtures"]
     flow.call("task", "retry", "csv", "parser", "one", "--yes")
     flow.call("task", "claim", "csv", "parser", "retry", "--worker", "worker C", "--yes")
     flow.call("task", "fail", "csv", "parser", "one", "stale report", "--yes", code=1)
@@ -132,7 +134,7 @@ def test_two_processes_race_for_one_assignment(flow: Workflow) -> None:
             [
                 sys.executable,
                 "-m",
-                "plot",
+                "orca_planner",
                 "--store",
                 flow.db,
                 "task",
@@ -151,4 +153,4 @@ def test_two_processes_race_for_one_assignment(flow: Workflow) -> None:
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(claim, ("left", "right"))) == [0, 1]
-    assert len(flow.call("show", "csv")["tasks"]["parser"]["attempts"]) == 1
+    assert len(flow.call("plan", "show", "csv")["tasks"]["parser"]["attempts"]) == 1

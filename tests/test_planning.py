@@ -4,13 +4,15 @@ from contextlib import asynccontextmanager
 
 import pytest
 
-from plot.bounded_context.planning.application.handlers.commands.create_plan_handler import (
+from orca_planner.bounded_context.planning.application.handlers.commands.create_plan_handler import (
     CreatePlan,
     CreatePlanHandler,
 )
-from plot.bounded_context.planning.domain.entities.plan import Plan
-from plot.bounded_context.planning.domain.repositories.i_plan_repository import IPlanRepository
-from plot.exceptions.planning_errors import PlanExists
+from orca_planner.bounded_context.planning.domain.entities.plan import Plan
+from orca_planner.bounded_context.planning.domain.repositories.i_plan_repository import (
+    IPlanRepository,
+)
+from orca_planner.exceptions.planning_errors import PlanExists
 
 
 class MemoryPlans:

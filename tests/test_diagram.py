@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from plot.interfaces.cli.app import run
+from orca_planner.interfaces.cli.app import run
 
 DETAILS = {
     "objective": "Do it",
@@ -59,8 +59,8 @@ class Flow:
 @pytest.fixture
 def flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Flow:
     f = Flow(tmp_path, capsys)
-    f.call("create", "csv", f.file("request", "Add CSV import"), "--yes")
-    f.call("specify", "csv", f.file("spec", "Parse records"), "--yes")
+    f.call("plan", "create", "csv", f.file("request", "Add CSV import"), "--yes")
+    f.call("plan", "specify", "csv", f.file("spec", "Parse records"), "--yes")
     return f
 
 
@@ -77,7 +77,7 @@ def test_ac001_compile_csv_harness(flow: Flow) -> None:
     result = flow.compile(text)
     assert result["outcome"] == "saved" and result["sealed"] is True
     assert result["ready"] == ["parser", "fixtures"]
-    shown = flow.call("show", "csv")
+    shown = flow.call("plan", "show", "csv")
     assert shown["tasks"]["import"]["blockers"] == ["parser", "fixtures"]
     assert shown["tasks"]["import"]["definition"]["requires"] == ["parser", "fixtures"]
 
@@ -120,12 +120,12 @@ def test_ac005_decision_skips_other_branch_and_join_waits(flow: Flow) -> None:
     )
     flow.compile(text)
     flow.finish("build")
-    assert flow.call("show", "csv")["ready"] == []
+    assert flow.call("plan", "show", "csv")["ready"] == []
     assert flow.call("decision", "resolve", "csv", "size", "bogus", "--yes", code=1)["code"] == (
         "workflow_gate"
     )
     flow.call("decision", "resolve", "csv", "size", "small", "--yes")
-    shown = flow.call("show", "csv")
+    shown = flow.call("plan", "show", "csv")
     assert shown["tasks"]["stream"]["status"] == "skipped"
     assert shown["ready"] == ["quick"]
     assert shown["tasks"]["done"]["blockers"] == ["quick"]
@@ -136,21 +136,21 @@ def test_ac005_decision_skips_other_branch_and_join_waits(flow: Flow) -> None:
         "workflow_gate"
     )
     flow.finish("quick")
-    assert flow.call("show", "csv")["ready"] == ["done"]
+    assert flow.call("plan", "show", "csv")["ready"] == ["done"]
     flow.finish("done")
-    assert flow.call("show", "csv")["next_step"] == "review"
+    assert flow.call("plan", "show", "csv")["next_step"] == "review"
 
 
 def test_ac006_approval_blocks_successor(flow: Flow) -> None:
     text = harness("flowchart TD\n a[A] --> ok((Approve)) --> b[B]", ["a", "b"])
     flow.compile(text)
     flow.finish("a")
-    shown = flow.call("show", "csv")
+    shown = flow.call("plan", "show", "csv")
     assert shown["ready"] == [] and shown["tasks"]["b"]["blockers"] == ["ok"]
     assert flow.call("decision", "resolve", "csv", "ok", "nope", "--yes", code=1)
     assert flow.call("decision", "resolve", "csv", "a", "approved", "--yes", code=1)
     flow.call("decision", "resolve", "csv", "ok", "approved", "--yes")
-    assert flow.call("show", "csv")["ready"] == ["b"]
+    assert flow.call("plan", "show", "csv")["ready"] == ["b"]
 
 
 def test_ac008_resolve_waits_for_predecessors(flow: Flow) -> None:
@@ -158,7 +158,7 @@ def test_ac008_resolve_waits_for_predecessors(flow: Flow) -> None:
     flow.compile(text)
     error = flow.call("decision", "resolve", "csv", "ok", "approved", "--yes", code=1)
     assert error["code"] == "workflow_gate" and "a" in error["message"]
-    assert flow.call("show", "csv")["gates"]["ok"]["resolution"] is None
+    assert flow.call("plan", "show", "csv")["gates"]["ok"]["resolution"] is None
     flow.finish("a")
     assert flow.call("decision", "resolve", "csv", "ok", "approved", "--yes")["ready"] == ["b"]
 
@@ -211,6 +211,6 @@ def test_plan_saved_before_decisions_loads(
     with sqlite3.connect(db) as conn:
         conn.execute("CREATE TABLE plans (id TEXT PRIMARY KEY, document TEXT)")
         conn.execute("INSERT INTO plans VALUES (?,?)", ("csv", json.dumps(document)))
-    assert run(["--store", str(db), "--json", "show", "csv"]) == 0
+    assert run(["--store", str(db), "--json", "plan", "show", "csv"]) == 0
     shown = json.loads(capsys.readouterr().out)["result"]
     assert shown["ready"] == ["a"] and shown["gates"] == {}

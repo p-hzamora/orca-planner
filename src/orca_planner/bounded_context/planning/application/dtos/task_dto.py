@@ -1,0 +1,47 @@
+from orca_planner.utils import FrozenObject
+
+
+class DefinitionDto(FrozenObject):
+    id: str
+    objective: str
+    instructions: str
+    inputs: tuple[str, ...]
+    constraints: tuple[str, ...]
+    outputs: tuple[str, ...]
+    criteria: tuple[str, ...]
+    requires: tuple[str, ...] = ()
+    gui_checks: tuple[str, ...] = ()
+
+
+class EvidenceDto(FrozenObject):
+    outputs: dict[str, str]
+    criteria: dict[str, str]
+    cases: dict[str, str] = {}
+    gui: dict[str, str] = {}
+
+
+class DispatchDto(FrozenObject):
+    marker: str
+    run: str
+    repo: str
+    agent: str
+    base: str | None
+    remote_task: str | None
+    dispatch_id: str | None
+    workspace: str | None
+
+
+class AttemptDto(FrozenObject):
+    assignment: str
+    worker: str
+    generation: int
+    evidence: EvidenceDto | None
+    failure: str | None
+    dispatch: DispatchDto | None
+
+
+class TaskDto(FrozenObject):
+    definition: DefinitionDto
+    blockers: tuple[str, ...]
+    status: str
+    attempts: tuple[AttemptDto, ...]

@@ -1,6 +1,6 @@
 [project]
-name = "plot"
-version = "0.2.0"
+name = "orca-planner"
+version = "0.3.0"
 description = "Plan and coordinate verifiable work across agent sessions"
 readme = "README.md"
 requires-python = ">=3.14,<4"
@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.scripts]
-plot = "plot.interfaces.cli.app:main"
+orca-planner = "orca_planner.interfaces.cli.app:main"
 
 [dependency-groups]
 dev = [
@@ -30,7 +30,7 @@ build-backend = "hatchling.build"
 
 [tool.mypy]
 strict = true
-packages = ["plot"]
+packages = ["orca_planner"]
 mypy_path = "src"
 
 [tool.ruff]
@@ -38,42 +38,46 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
+[tool.ruff.lint.pycodestyle]
+# The formatter wraps at 100; package import paths alone can exceed it.
+max-line-length = 120
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
 [tool.importlinter]
-root_package = "plot"
+root_package = "orca_planner"
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "Planning dependencies point inward"
 type = "layers"
 layers = [
-    "plot.interfaces",
-    "plot.bounded_context.planning.infrastructure",
-    "plot.bounded_context.planning.application",
-    "plot.bounded_context.planning.domain",
-    "plot.exceptions",
+    "orca_planner.interfaces",
+    "orca_planner.bounded_context.planning.infrastructure",
+    "orca_planner.bounded_context.planning.application",
+    "orca_planner.bounded_context.planning.domain",
+    "orca_planner.exceptions",
 ]
 
 [[tool.importlinter.contracts]]
 name = "Planning is independent of CLI frameworks"
 type = "forbidden"
-source_modules = ["plot.bounded_context.planning", "plot.exceptions"]
+source_modules = ["orca_planner.bounded_context.planning", "orca_planner.exceptions"]
 forbidden_modules = ["typer", "click"]
 
 [[tool.importlinter.contracts]]
 name = "CLI commands only use the composition root to obtain adapters"
 type = "forbidden"
-source_modules = ["plot.interfaces.cli.commands"]
-forbidden_modules = ["plot.bounded_context.planning.infrastructure", "plot.bounded_context.planning.domain"]
+source_modules = ["orca_planner.interfaces.cli.commands"]
+forbidden_modules = ["orca_planner.bounded_context.planning.infrastructure", "orca_planner.bounded_context.planning.domain"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "Domain and application do not import the diagram parser"
 type = "forbidden"
 source_modules = [
-    "plot.bounded_context.planning.domain",
-    "plot.bounded_context.planning.application",
+    "orca_planner.bounded_context.planning.domain",
+    "orca_planner.bounded_context.planning.application",
 ]
-forbidden_modules = ["plot.bounded_context.planning.infrastructure.inbound", "yaml"]
+forbidden_modules = ["orca_planner.bounded_context.planning.infrastructure.inbound", "yaml"]

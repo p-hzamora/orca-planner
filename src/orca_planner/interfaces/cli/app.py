@@ -1,0 +1,124 @@
+import os
+import sys
+import traceback
+from collections.abc import Sequence
+from importlib.metadata import version
+from pathlib import Path
+from typing import Annotated
+
+import typer
+
+from orca_planner.exceptions.base import PlannerError
+from orca_planner.interfaces.cli.bootstrap import CliState
+from orca_planner.interfaces.cli.commands.diagram_commands import decision_app, diagram_app
+from orca_planner.interfaces.cli.commands.instructions_commands import instructions
+from orca_planner.interfaces.cli.commands.orca_commands import orca_app
+from orca_planner.interfaces.cli.commands.plan_commands import plan_app
+from orca_planner.interfaces.cli.commands.skills_commands import skills_app
+from orca_planner.interfaces.cli.commands.task_commands import task_app
+from orca_planner.interfaces.cli.errors import InvalidUsage, UnexpectedFailure
+from orca_planner.interfaces.cli.exit_codes import ExitCode, exit_code_for
+from orca_planner.interfaces.cli.options import JsonOption
+from orca_planner.interfaces.cli.output import emit, emit_error, output_scope
+from orca_planner.interfaces.cli.responses.guide_response import VersionResponse
+
+app = typer.Typer(
+    help="Build and resume an agent execution plan.",
+    epilog="Use --json for automation. Exit codes: 0 success, 1 failure, 2 usage, 130 interrupted.",
+    no_args_is_help=True,
+    pretty_exceptions_enable=False,
+    context_settings={"help_option_names": ["-h", "--help"]},
+)
+app.add_typer(plan_app, name="plan", help="Capture, specify, and resume a plan.")
+app.command()(instructions)
+app.add_typer(orca_app, name="orca")
+app.add_typer(task_app, name="task")
+app.add_typer(diagram_app, name="diagram", help="Validate and compile a decision diagram.")
+app.add_typer(decision_app, name="decision", help="Resolve decisions and approvals.")
+app.add_typer(skills_app, name="skills", help="Read version-matched agent instructions.")
+
+
+def print_version(value: bool) -> None:
+    if value:
+        emit(
+            VersionResponse(version=version("orca-planner")), lambda r: f"orca-planner {r.version}"
+        )
+        raise typer.Exit()
+
+
+@app.callback()
+def root(
+    ctx: typer.Context,
+    store: Annotated[Path | None, typer.Option(help="Plan database.")] = None,
+    env_file: Annotated[
+        Path | None,
+        typer.Option(envvar="ORCA_PLANNER_ENV_FILE", help="Settings file for this invocation."),
+    ] = None,
+    machine: JsonOption = False,
+    show_version: Annotated[
+        bool,
+        typer.Option(
+            "--version", callback=print_version, is_eager=True, help="Show the installed version."
+        ),
+    ] = False,
+) -> None:
+    ctx.obj = CliState(store=store, env_file=env_file)
+
+
+def _machine_output(argv: Sequence[str]) -> bool:
+    # Parse just the output preference, including for errors raised before a callback runs.
+    arguments = iter(argv)
+    for arg in arguments:
+        if arg == "--":
+            break
+        if arg in {"--store", "--env-file", "--request-test"}:
+            next(arguments, None)
+        elif arg == "--json":
+            return True
+    return False
+
+
+def _unexpected() -> None:
+    log = (
+        Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local/state")
+        / "orca-planner/errors.log"
+    )
+    try:
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open("a", encoding="utf-8") as file:
+            traceback.print_exc(file=file)
+        message = f"Unexpected failure. See {log}."
+    except OSError:
+        traceback.print_exc(file=sys.stderr)
+        message = "Unexpected failure. See stderr for details."
+    emit_error(UnexpectedFailure(message))
+
+
+def run(argv: Sequence[str]) -> int:
+    with output_scope(_machine_output(argv)):
+        try:
+            result = app(args=list(argv), prog_name="orca-planner", standalone_mode=False)
+            return result if isinstance(result, int) else ExitCode.OK
+        except PlannerError as error:
+            emit_error(error)
+            return exit_code_for(error)
+        except typer.TyperException as error:
+            emit_error(InvalidUsage(error.format_message()))
+            return ExitCode.USAGE
+        except KeyboardInterrupt:
+            return ExitCode.INTERRUPTED
+        except typer.Abort as error:
+            return (
+                ExitCode.INTERRUPTED
+                if isinstance(error.__cause__, KeyboardInterrupt)
+                else ExitCode.FAILURE
+            )
+        except BrokenPipeError:
+            return ExitCode.FAILURE
+        except Exception:
+            _unexpected()
+            return ExitCode.FAILURE
+
+
+def main() -> None:
+    sys.exit(run(sys.argv[1:]))

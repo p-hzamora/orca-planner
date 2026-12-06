@@ -58,6 +58,14 @@ memory, and stored conclusions.
 O2 can be built alongside O3 and O4, which can be built in parallel with each other. O6, O7
 and O8 can proceed in parallel once O5 passes.
 
+Progress:
+
+- O1 complete. The package is `orca_planner` and the command `orca-planner` (version 0.3.0).
+  Plan commands live only under `orca-planner plan`; the legacy top-level aliases and the
+  v0.1 database test are gone. The default store is `.orca-planner/plans.sqlite3`, selected by
+  `--store`, `ORCA_PLANNER_STORE` or a settings file. Ruff, strict mypy, the import contracts
+  and all 49 tests pass, and the installed command creates a plan from a clean directory.
+
 ## Starting P2 from a fresh session
 
 Read the P1 examples in README.md and run `uv run pytest` before changing the workflow. Extend the planning aggregate under `src/plot/bounded_context/planning/domain/`. Place the use cases in `application/handlers/`, behind the existing repository and transaction ports. Add SQLite persistence under `infrastructure/outbound/persistence/`. Expose the use cases through the CLI bootstrap, command modules and versioned responses in `src/plot/interfaces/cli/`. Run `uv run lint-imports` alongside the tests. Extend the saved model with defaults so a P1 plan still loads.

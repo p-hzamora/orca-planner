@@ -93,8 +93,8 @@ def orca(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Orca:
 @pytest.fixture
 def flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Workflow:
     w = Workflow(tmp_path, capsys)
-    w.call("create", "csv", w.file("request", "Add CSV import"), "--yes")
-    w.call("specify", "csv", w.file("spec", "Parse records"), "--yes")
+    w.call("plan", "create", "csv", w.file("request", "Add CSV import"), "--yes")
+    w.call("plan", "specify", "csv", w.file("spec", "Parse records"), "--yes")
     w.seal()
     return w
 
@@ -108,7 +108,7 @@ def dispatch(flow: Workflow, task: str, assignment: str, *extra: str, code: int 
 
 
 def attempt(flow: Workflow, task: str) -> dict[str, Any]:
-    attempts: list[dict[str, Any]] = flow.call("show", "csv")["tasks"][task]["attempts"]
+    attempts: list[dict[str, Any]] = flow.call("plan", "show", "csv")["tasks"][task]["attempts"]
     return attempts[-1]
 
 
