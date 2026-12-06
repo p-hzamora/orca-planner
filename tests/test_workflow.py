@@ -49,8 +49,7 @@ class Workflow:
 @pytest.fixture
 def flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Workflow:
     w = Workflow(tmp_path, capsys)
-    w.call("plan", "create", "csv", w.file("request", "Add CSV import"), "--yes")
-    w.call("plan", "specify", "csv", w.file("spec", "Parse records"), "--yes")
+    w.call("plan", "create", "csv", w.file("request", "Add CSV import"), "--hitl", "--yes")
     return w
 
 
@@ -67,37 +66,22 @@ def test_seal_validate_and_resume(flow: Workflow) -> None:
     assert flow.put("other", code=1)["code"] == "workflow_gate"
 
 
-def test_requested_tests_gate_tasks(flow: Workflow) -> None:
-    flow.call(
-        "plan", "create", "new", flow.file("request", "Request"), "--request-test", "empty", "--yes"
-    )
-    flow.call("plan", "specify", "new", flow.file("spec", "spec"), "--yes")
-    flow.put("a")
-    assert (
-        "1"
-        in flow.call("task", "put", "new", str(flow.path / "a.json"), "--yes", code=1)["message"]
-    )
-
-
 def test_executor_brief_contains_full_context(flow: Workflow) -> None:
     flow.put("parser")
     assert flow.call("task", "brief", "csv", "parser", code=1)["code"] == "workflow_gate"
     flow.seal()
     brief = flow.call("task", "brief", "csv", "parser")
     assert brief["request"] == "Add CSV import"
-    assert brief["specification"] == "Parse records"
+    assert brief["content"].startswith("# parser: Implement parser")
     assert brief["task"]["outputs"] == ["parser.py"]
     assert brief["upstream_outputs"] == {}
     assert flow.call("task", "brief", "csv", "import", code=1)["code"] == "workflow_gate"
 
 
-def finish(
-    flow: Workflow, task: str, assignment: str, cases: dict[str, str] | None = None
-) -> dict[str, Any]:
+def finish(flow: Workflow, task: str, assignment: str) -> dict[str, Any]:
     payload = {
         "outputs": {task + ".py": f"artifact/{task}.py"},
         "criteria": {"passes smoke test": "log/ok"},
-        "cases": cases or {},
     }
     return flow.call(
         "task", "complete", "csv", task, assignment, flow.file("evidence.json", payload), "--yes"

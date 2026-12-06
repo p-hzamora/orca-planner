@@ -1,3 +1,5 @@
+"""Plans built from workflows (O5): pinning, the required HITL policy and declared outputs."""
+
 import json
 import subprocess
 import sys
@@ -6,83 +8,187 @@ from typing import Any
 
 import pytest
 
+from orca_planner.interfaces.cli.app import run
 
-def planner(root: Path, *args: str, code: int = 0) -> dict[str, Any]:
-    if args[0] in {"create", "specify", "cover"}:
-        args = (*args, "--yes")
+REVIEW = """id: review
+description: Implement, verify, approve and deliver.
+params:
+  merge_request: {type: bool, default: true}
+diagram: |
+  flowchart TD
+    impl[Implement] --> verify[Verify]
+    verify --> ok((Approve))
+    ok --> deliver{Delivery}
+    deliver -->|mr| mr[Open MR]
+    deliver -->|direct| merge[Merge]
+nodes:
+  impl: {uses: implement@1}
+  verify: {uses: verify@1}
+  ok: {uses: approve@1}
+  deliver: {uses: delivery-choice@1, resolve: mr if params.merge_request else direct}
+  mr: {uses: merge-request@1}
+  merge: {uses: merge@1}
+"""
+
+
+@pytest.fixture(autouse=True)
+def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ORCA_PLANNER_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("ORCA_PLANNER_STORE", raising=False)
+    Path("request.md").write_text("Add CSV import in src/importer.py. Empty files import 0 rows.")
+
+
+def call(capsys: pytest.CaptureFixture[str], *args: str, code: int = 0) -> Any:
+    status = run([*args, "--json"])
+    out = json.loads(capsys.readouterr().out)
+    assert status == code, out
+    return out["result" if code == 0 else "error"]
+
+
+def create(capsys: pytest.CaptureFixture[str], *options: str, code: int = 0) -> Any:
+    return call(capsys, "plan", "create", "csv", "request.md", *options, "--yes", code=code)
+
+
+def evidence(plan: dict[str, Any], key: str, **values: str) -> str:
+    definition = plan["tasks"][key]["definition"]
+    payload = {
+        "outputs": {
+            name: values.get(name, f"artifacts/{key}/{name}") for name in definition["outputs"]
+        },
+        "criteria": {check: f"logs/{key}.txt" for check in definition["criteria"]},
+    }
+    path = Path(f"{key}.evidence.json")
+    path.write_text(json.dumps(payload))
+    return str(path)
+
+
+def finish(capsys: pytest.CaptureFixture[str], key: str, **values: str) -> Any:
+    plan = call(capsys, "task", "claim", "csv", key, f"{key}-1", "--worker", "w", "--yes")
+    return call(
+        capsys, "task", "complete", "csv", key, f"{key}-1", evidence(plan, key, **values), "--yes"
+    )
+
+
+def test_the_human_in_the_loop_choice_is_required() -> None:
     process = subprocess.run(
-        [sys.executable, "-m", "orca_planner", "--json", "plan", *args],
-        cwd=root,
-        text=True,
-        capture_output=True,
-        check=False,
+        [sys.executable, "-m", "orca_planner", "--json", "plan", "create", "csv", "request.md",
+         "--workflow", "feature-tdd", "--yes"],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    assert process.returncode == 2
+    assert json.loads(process.stdout)["error"]["code"] == "invalid_usage"
+    assert "--hitl" in json.loads(process.stdout)["error"]["message"]
+    assert not Path(".orca-planner/plans").exists()
+
+
+def test_feature_tdd_runs_to_review_without_a_human(capsys: pytest.CaptureFixture[str]) -> None:
+    plan = create(capsys, "--workflow", "feature-tdd", "--no-hitl")
+    assert (plan["workflow"], plan["hitl"], plan["sealed"]) == ("feature-tdd@1", False, True)
+    assert plan["params"] == {"merge_request": "true"}
+    assert plan["ready"] == ["intake"]
+    assert plan["gates"]["deliver"]["resolution"] == "mr"
+    assert plan["tasks"]["merge"]["status"] == "skipped"
+    finish(capsys, "intake", acceptance_criteria="Empty files import 0 rows.")
+    for key in ("specify", "design", "plan", "contract"):
+        finish(capsys, key)
+    assert call(capsys, "plan", "show", "csv")["ready"] == ["tests", "impl"]
+    finish(capsys, "tests")
+    finish(capsys, "impl")
+    finish(capsys, "integrate")
+    brief = call(capsys, "task", "brief", "csv", "verify")
+    assert brief["inputs"] == {
+        "integration_branch": "artifacts/integrate/integration_branch",
+        "acceptance_criteria": "Empty files import 0 rows.",
+    }
+    content = brief["content"]
+    assert content.startswith("# verify (verify@1): Run every check on the integrated result.")
+    assert "### acceptance_criteria\n\nEmpty files import 0 rows." in content
+    assert "- runner: uv run pytest" in content
+    assert "- agent: python-suite:ddd-auditor" in content
+    after = finish(capsys, "verify")
+    assert after["gates"]["approve"]["resolution"] == "approved"
+    assert sorted(after["ready"]) == ["conclude", "docs"]
+    finish(capsys, "docs")
+    assert call(capsys, "plan", "show", "csv")["ready"] == ["conclude"]
+    finish(capsys, "conclude")
+    done = finish(capsys, "mr")
+    assert done["next_step"] == "review"
+    assert call(capsys, "instructions", "csv")["steps"][0]["kind"] == "done"
+
+
+def test_completion_needs_every_declared_output(capsys: pytest.CaptureFixture[str]) -> None:
+    create(capsys, "--workflow", "feature-tdd", "--no-hitl")
+    plan = call(capsys, "task", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
+    payload = json.loads(Path(evidence(plan, "intake")).read_text())
+    del payload["outputs"]["requested_cases"]
+    Path("partial.json").write_text(json.dumps(payload))
+    error = call(capsys, "task", "complete", "csv", "intake", "a1", "partial.json", "--yes", code=1)
+    assert error["code"] == "workflow_gate"
+    assert "requested_cases" in error["message"]
+
+
+def test_a_person_approves_and_settles_open_decisions(capsys: pytest.CaptureFixture[str]) -> None:
+    text = REVIEW.replace(", resolve: mr if params.merge_request else direct", "")
+    Path("w.yaml").write_text(text)
+    call(capsys, "workflow", "create", "review", "--from", "w.yaml", "--yes")
+    refused = create(capsys, "--workflow", "review", "--no-hitl", code=1)
+    assert (refused["code"], refused["metadata"]) == ("workflow_gate", {"decisions": ["deliver"]})
+    assert not Path(".orca-planner/pins").exists()
+    plan = create(capsys, "--workflow", "review", "--hitl")
+    assert plan["hitl"] is True
+    finish(capsys, "impl")
+    after = finish(capsys, "verify")
+    assert after["gates"]["ok"]["resolution"] is None
+    steps = {s["node"]: s for s in call(capsys, "instructions", "csv")["steps"]}
+    assert steps["ok"]["kind"] == "approve"
+    call(capsys, "decision", "resolve", "csv", "ok", "approved", "--yes")
+    steps = {s["node"]: s for s in call(capsys, "instructions", "csv")["steps"]}
+    assert steps["deliver"]["options"] == {"mr": ["mr"], "direct": ["merge"]}
+    resolved = call(capsys, "decision", "resolve", "csv", "deliver", "direct", "--yes")
+    assert resolved["ready"] == ["merge"]
+
+
+def test_approvals_cannot_be_forced_without_a_human(capsys: pytest.CaptureFixture[str]) -> None:
+    Path("w.yaml").write_text(REVIEW)
+    call(capsys, "workflow", "create", "review", "--from", "w.yaml", "--yes")
+    create(capsys, "--workflow", "review", "--no-hitl")
+    finish(capsys, "impl")
+    error = call(capsys, "decision", "resolve", "csv", "ok", "approved", "--yes", code=1)
+    assert "passes on evidence" in error["message"]
+
+
+def test_parameters_choose_the_branch(capsys: pytest.CaptureFixture[str]) -> None:
+    plan = create(
+        capsys, "--workflow", "feature-tdd", "--no-hitl", "--param", "merge_request=false"
     )
-    assert process.returncode == code, (process.stdout, process.stderr)
-    reply = json.loads(process.stdout)
-    assert reply["ok"] is (code == 0)
-    return reply["result" if code == 0 else "error"]
+    assert plan["gates"]["deliver"]["resolution"] == "direct"
+    assert plan["tasks"]["mr"]["status"] == "skipped"
+    unknown = call(
+        capsys, "plan", "create", "x", "request.md", "--workflow", "feature-tdd", "--no-hitl",
+        "--param", "speed=fast", "--yes", code=1,
+    )  # fmt: skip
+    assert unknown["code"] == "invalid_parameter"
+    bad = call(
+        capsys, "plan", "create", "y", "request.md", "--workflow", "feature-tdd", "--no-hitl",
+        "--param", "merge_request=maybe", "--yes", code=1,
+    )  # fmt: skip
+    assert bad["code"] == "invalid_parameter"
 
 
-@pytest.fixture
-def docs(tmp_path: Path) -> Path:
-    for name in ("request", "spec", "design"):
-        (tmp_path / name).write_text(f"# {name}\n\nDocument body.\n")
-    return tmp_path
+def test_plans_pin_their_workflow_version(capsys: pytest.CaptureFixture[str]) -> None:
+    Path("w.yaml").write_text(REVIEW)
+    call(capsys, "workflow", "create", "review", "--from", "w.yaml", "--yes")
+    create(capsys, "--workflow", "review", "--no-hitl")
+    assert create(capsys, "--workflow", "review", "--no-hitl")["outcome"] == "unchanged"
+    assert create(capsys, "--workflow", "review", "--hitl", code=1)["code"] == "plan_exists"
+    assert call(capsys, "workflow", "show", "review")["pinned_by"] == ["plan:csv"]
+    Path("w.yaml").write_text(REVIEW.replace("Implement, verify", "Build, verify"))
+    edited = call(capsys, "workflow", "edit", "review", "--from", "w.yaml", "--yes")
+    assert (edited["outcome"], edited["workflow"]["version"]) == ("versioned", 2)
+    assert call(capsys, "plan", "show", "csv")["workflow"] == "review@1"
 
 
-def test_resume_with_requested_cases(docs: Path) -> None:
-    created = planner(
-        docs,
-        "create",
-        "csv",
-        "request",
-        "--request-test",
-        "duplicates",
-        "--request-test",
-        "empty file",
-    )
-    assert created["next_step"] == "specification"
-    assert planner(docs, "cover", "csv", "1", "design", code=1)["code"] == "spec_required"
-    specified = planner(docs, "specify", "csv", "spec")
-    assert specified["next_step"] == "test_design"
-    assert planner(docs, "cover", "csv", "3", "design", code=1)["code"] == "unknown_case"
-    planner(docs, "cover", "csv", "1", "design")
-    resumed = planner(docs, "show", "csv")
-    assert resumed["pending_cases"] == [2]
-    assert resumed["request"] == (docs / "request").read_text()
-    assert resumed["specification"] == (docs / "spec").read_text()
-    assert resumed["cases"][0]["design"] == (docs / "design").read_text()
-    assert resumed["cases"][1]["request"] == "empty file"
-    assert planner(docs, "cover", "csv", "2", "design")["next_step"] == "decomposition"
-
-
-def test_skip_optional_step_and_protect_saved_work(docs: Path) -> None:
-    planner(docs, "create", "csv", "request")
-    assert planner(docs, "create", "csv", "spec", code=1)["code"] == "plan_exists"
-    (docs / "blank").write_text(" \n")
-    assert planner(docs, "specify", "csv", "blank", code=1)["code"] == "empty_document"
-    first = planner(docs, "specify", "csv", "spec")
-    assert first["next_step"] == "decomposition"
-    assert planner(docs, "specify", "csv", "spec") == {**first, "outcome": "unchanged"}
-    assert planner(docs, "specify", "csv", "design", code=1)["code"] == "spec_exists"
-    assert planner(docs, "show", "csv") == {**first, "outcome": "current"}
-
-
-def test_missing_plan_is_read_only(docs: Path) -> None:
-    assert planner(docs, "show", "missing", code=1)["code"] == "unknown_plan"
-    assert not (docs / ".orca-planner").exists()
-
-
-def test_two_writers_preserve_both_designs(docs: Path) -> None:
-    from concurrent.futures import ThreadPoolExecutor
-
-    planner(
-        docs, "create", "csv", "request", "--request-test", "empty", "--request-test", "duplicate"
-    )
-    planner(docs, "specify", "csv", "spec")
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        results = [pool.submit(planner, docs, "cover", "csv", str(n), "design") for n in (1, 2)]
-        for result in results:
-            result.result()
-    assert planner(docs, "show", "csv")["next_step"] == "decomposition"
-    assert planner(docs, "cover", "csv", "1", "spec", code=1)["code"] == "design_exists"
+def test_manual_plans_still_decompose_by_hand(capsys: pytest.CaptureFixture[str]) -> None:
+    plan = create(capsys, "--hitl")
+    assert (plan["workflow"], plan["sealed"], plan["next_step"]) == (None, False, "decomposition")

@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from orca_planner.bounded_context.planning.domain.entities.plan import Plan, RequestedCase
+from orca_planner.bounded_context.planning.domain.entities.plan import Plan
+from orca_planner.bounded_context.planning.domain.entities.task import TaskDefinition
 from orca_planner.exceptions.planning_errors import InvalidIdentifier, StoreError, UnknownPlan
 from orca_planner.interfaces.cli.app import run
 from orca_planner.interfaces.cli.bootstrap import make_storage
@@ -20,14 +21,14 @@ def store_path(tmp_path: Path, backend: str) -> Path:
 
 async def create(backend: str, store: Path, plan_id: str = "csv") -> None:
     async with make_storage(backend, store).write(create=True) as repository:
-        await repository.save(Plan.create(plan_id, "Import CSV", []))
+        await repository.save(Plan.create(plan_id, "Import CSV", hitl=True))
 
 
 def test_round_trip(tmp_path: Path, backend: str) -> None:
     store = store_path(tmp_path, backend)
     asyncio.run(create(backend, store))
     shown = asyncio.run(make_storage(backend, store).show("csv"))
-    assert (shown.id, shown.request, shown.next_step) == ("csv", "Import CSV", "specification")
+    assert (shown.id, shown.request, shown.next_step) == ("csv", "Import CSV", "decomposition")
 
 
 def test_missing_store_and_plan_are_unknown(tmp_path: Path, backend: str) -> None:
@@ -56,13 +57,13 @@ def test_failed_use_case_saves_nothing(tmp_path: Path, backend: str) -> None:
         async with make_storage(backend, store).write() as repository:
             plan = await repository.find("csv")
             assert plan is not None
-            plan.specification = "changed"
+            plan.request = "changed"
             await repository.save(plan)
             raise RuntimeError("use case failed")
 
     with pytest.raises(RuntimeError):
         asyncio.run(fail_after_save())
-    assert asyncio.run(make_storage(backend, store).show("csv")).specification is None
+    assert asyncio.run(make_storage(backend, store).show("csv")).request == "Import CSV"
 
 
 def _append_cases(backend: str, store: str, count: int) -> None:
@@ -70,7 +71,17 @@ def _append_cases(backend: str, store: str, count: int) -> None:
         async with make_storage(backend, Path(store)).write() as repository:
             plan = await repository.find("csv")
             assert plan is not None
-            plan.cases.append(RequestedCase(request=f"case from {os.getpid()}"))
+            plan.put(
+                TaskDefinition(
+                    id=f"t{os.getpid()}-{len(plan.tasks)}",
+                    objective="o",
+                    instructions="i",
+                    inputs=(),
+                    constraints=(),
+                    outputs=("x",),
+                    criteria=("c",),
+                )
+            )
             await repository.save(plan)
 
     for _ in range(count):
@@ -83,13 +94,13 @@ def test_concurrent_writers_never_lose_an_update(tmp_path: Path, backend: str) -
     with ProcessPoolExecutor(max_workers=4) as pool:
         for job in [pool.submit(_append_cases, backend, str(store), 10) for _ in range(4)]:
             job.result()
-    assert len(asyncio.run(make_storage(backend, store).show("csv")).cases) == 40
+    assert len(asyncio.run(make_storage(backend, store).show("csv")).tasks) == 40
 
 
 @pytest.mark.parametrize("plan_id", ["../escape", "a/b", ".hidden", "x" * 65, "CSV"])
 def test_plan_ids_are_portable_path_segments(plan_id: str) -> None:
     with pytest.raises(InvalidIdentifier):
-        Plan.create(plan_id, "Import CSV", [])
+        Plan.create(plan_id, "Import CSV", hitl=True)
 
 
 def test_file_store_never_reads_outside_its_root(tmp_path: Path) -> None:
@@ -119,7 +130,7 @@ def test_file_commit_failure_keeps_the_saved_plan(
         async with make_storage("file", store).write() as repository:
             plan = await repository.find("csv")
             assert plan is not None
-            plan.specification = "changed"
+            plan.request = "changed"
             await repository.save(plan)
             monkeypatch.setattr(os, "fsync", fail_fsync)
 
@@ -129,7 +140,7 @@ def test_file_commit_failure_keeps_the_saved_plan(
     with pytest.raises(StoreError):
         asyncio.run(change())
     monkeypatch.undo()
-    assert asyncio.run(make_storage("file", store).show("csv")).specification is None
+    assert asyncio.run(make_storage("file", store).show("csv")).request == "Import CSV"
     assert [p.name for p in (store / "plans" / "csv").iterdir()] == ["plan.json"]
 
 
@@ -150,7 +161,7 @@ class TestSelection:
         Path("request").write_text("Import CSV")
 
     def create(self, *options: str) -> int:
-        return run([*options, "plan", "create", "csv", "request", "--yes", "--json"])
+        return run([*options, "plan", "create", "csv", "request", "--hitl", "--yes", "--json"])
 
     def test_default_is_file(self, capsys: pytest.CaptureFixture[str]) -> None:
         assert self.create() == 0

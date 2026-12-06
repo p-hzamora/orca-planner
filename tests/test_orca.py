@@ -93,8 +93,7 @@ def orca(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Orca:
 @pytest.fixture
 def flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Workflow:
     w = Workflow(tmp_path, capsys)
-    w.call("plan", "create", "csv", w.file("request", "Add CSV import"), "--yes")
-    w.call("plan", "specify", "csv", w.file("spec", "Parse records"), "--yes")
+    w.call("plan", "create", "csv", w.file("request", "Add CSV import"), "--hitl", "--yes")
     w.seal()
     return w
 

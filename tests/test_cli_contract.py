@@ -17,7 +17,7 @@ def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_retries_and_confirmation(capsys: pytest.CaptureFixture[str]) -> None:
     Path("request").write_text("Import CSV")
-    args = ["plan", "create", "csv", "request", "--json"]
+    args = ["plan", "create", "csv", "request", "--no-hitl", "--json"]
     assert run(args) == 2
     error = json.loads(capsys.readouterr().out)["error"]
     assert error["code"] == "confirmation_required"
@@ -50,13 +50,14 @@ def test_usage_and_text_error_streams(capsys: pytest.CaptureFixture[str]) -> Non
 def test_settings_file_selects_the_store(capsys: pytest.CaptureFixture[str]) -> None:
     Path("test.env").write_text("ORCA_PLANNER_STORE=chosen.db\n")
     Path("request").write_text("Import CSV")
-    args = ["--env-file", "test.env", "plan", "create", "csv", "request", "--yes", "--json"]
+    args = ["--env-file", "test.env", "plan", "create", "csv", "request", "--hitl", "--yes"]
+    args.append("--json")
     assert run(args) == 0
     capsys.readouterr()
     assert Path("chosen.db").exists()
     assert not Path(".orca-planner").exists()
     assert run(["--store", "chosen.db", "plan", "show", "csv", "--json"]) == 0
-    assert json.loads(capsys.readouterr().out)["result"]["next_step"] == "specification"
+    assert json.loads(capsys.readouterr().out)["result"]["next_step"] == "decomposition"
 
 
 def test_interrupted(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -69,16 +70,14 @@ def test_interrupted(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_guide_lookup(capsys: pytest.CaptureFixture[str]) -> None:
     assert run(["skills", "get", "orca-planner", "--json"]) == 0
-    assert "orca-planner plan specify" in json.loads(capsys.readouterr().out)["result"]["content"]
+    assert "--workflow" in json.loads(capsys.readouterr().out)["result"]["content"]
     assert run(["skills", "get", "missing", "--json"]) == 2
     assert json.loads(capsys.readouterr().out)["error"]["metadata"] == {
         "available": ["orca-planner"]
     }
 
 
-@pytest.mark.parametrize(
-    "args", [["plan", "specify", "csv", "spec"], ["plan", "cover", "csv", "1", "design"]]
-)
+@pytest.mark.parametrize("args", [["plan", "seal", "csv"], ["task", "put", "csv", "task.json"]])
 def test_unconfirmed_writes_skip_bootstrap(
     args: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:

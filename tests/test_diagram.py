@@ -58,8 +58,7 @@ class Flow:
 @pytest.fixture
 def flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Flow:
     f = Flow(tmp_path, capsys)
-    f.call("plan", "create", "csv", f.file("request", "Add CSV import"), "--yes")
-    f.call("plan", "specify", "csv", f.file("spec", "Parse records"), "--yes")
+    f.call("plan", "create", "csv", f.file("request", "Add CSV import"), "--hitl", "--yes")
     return f
 
 
