@@ -1,0 +1,43 @@
+id: feature-tdd
+version: 1
+status: draft
+description: Deliver a feature test-first, with tests and implementation built in parallel.
+params:
+  merge_request:
+    type: bool
+    default: 'true'
+    description: Deliver through a merge request instead of merging directly.
+diagram: |
+  flowchart TD
+    intake[Intake] --> specify[Specify]
+    specify --> design[Design tests]
+    design --> plan[Plan]
+    plan --> contract[Contract]
+    contract --> tests[Write tests]
+    contract --> impl[Implement]
+    tests --> integrate[Integrate]
+    impl --> integrate
+    integrate --> verify[Verify]
+    verify --> approve((Approve))
+    approve --> docs[Write docs]
+    approve --> conclude[Conclude]
+    docs --> deliver{Delivery}
+    conclude --> deliver
+    deliver -->|mr| mr[Open merge request]
+    deliver -->|direct| merge[Merge]
+nodes:
+  intake: {uses: intake@1}
+  specify: {uses: specify@1}
+  design: {uses: test-design@1}
+  plan: {uses: plan@1}
+  contract: {uses: contract@1}
+  tests: {uses: write-tests@1}
+  impl: {uses: implement@1}
+  integrate: {uses: integrate@1}
+  verify: {uses: verify@1}
+  approve: {uses: approve@1}
+  docs: {uses: write-docs@1}
+  conclude: {uses: conclude@1}
+  deliver: {uses: delivery-choice@1, resolve: mr if params.merge_request else direct}
+  mr: {uses: merge-request@1}
+  merge: {uses: merge@1}
