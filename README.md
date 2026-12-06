@@ -52,6 +52,31 @@ databases. Plan commands live only under `orca-planner plan`. Exit codes are 0 f
 
 Run `orca-planner skills get orca-planner` for the agent guide packaged with the installed version.
 
+## Reusable steps
+
+Steps are reusable units of work: a fixed prompt that names the tools to use, the
+artifacts the step consumes and produces, the paths it may change and how to tell it is
+done. Fifteen starter steps ship with the package.
+
+```sh
+uv run orca-planner step list
+uv run orca-planner step show write-tests
+uv run orca-planner step brief write-tests --request request.md
+uv run orca-planner step create lint --from lint.yaml --yes
+uv run orca-planner step edit lint --yes        # opens $EDITOR
+```
+
+Project steps live in `.orca-planner/steps/<id>/<version>.yaml` and user steps in
+`~/.orca-planner/steps/` (or `$ORCA_PLANNER_HOME`). A version that a workflow or plan pins
+is never changed: editing it writes the next version. To check required skills and agents,
+configure a probe that prints `{"skills": [...], "agents": [...]}`:
+
+```toml
+# .orca-planner/config.toml
+[capabilities]
+probe = "my-capabilities --json"
+```
+
 ## Implementation plan
 
 [PLAN.md](PLAN.md) tracks the milestones. The agreed design for reusable steps,

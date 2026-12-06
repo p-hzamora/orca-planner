@@ -31,7 +31,7 @@ A step is a file in the step library. It describes what to do and how to tell wh
 not where it sits in a workflow.
 
 ```yaml
-# .orca-planner/steps/write-tests.yaml
+# .orca-planner/steps/write-tests/3.yaml   (one file per version)
 id: write-tests
 version: 3
 kind: task                    # task | decision | approval
@@ -316,6 +316,28 @@ outcome: delivered | abandoned | failed
 ## Evidence
 - links to test runs, review reports, the MR, and files under plans/<id>/evidence/
 ```
+
+## Implementation notes
+
+Decisions taken while building, recorded so later milestones follow them.
+
+- **Library layout (O3).** Each step version is its own file, `steps/<id>/<version>.yaml`,
+  in the project (`.orca-planner/`), user (`$ORCA_PLANNER_HOME` or `~/.orca-planner/`) or
+  built-in (`orca_planner/library/`) library. A bare `id` resolves to the highest version
+  across layers; on equal versions the project wins, then the user library.
+- **Editing (O3).** `step edit` rewrites the latest version in place only when it lives in the
+  target library and nothing pins it. Otherwise it writes the next version. Editing a built-in
+  step therefore creates the next version in the project library and leaves the built-in one
+  untouched. Until O4 and O5, pins are found by scanning workflow files for `uses: ID@VERSION`.
+- **No placeholders (O3).** A prompt containing `{{` or `{%` is rejected. `step brief` previews
+  the fixed brief layout for any step, with `--request`, `--input NAME=FILE`, `--param` and
+  `--prior`; declared inputs that are not given show as "(not provided)".
+- **Capability probe (O3).** `[capabilities] probe` in `config.toml` is a command, run without
+  a shell, that prints `{"skills": [...], "agents": [...]}`. A bare requirement such as
+  `pytest` also matches a namespaced install such as `python-suite:pytest`. Without a probe,
+  or when it fails, requirements are reported as unchecked rather than missing.
+- **Storage (O2).** Plan IDs are lowercase portable path segments. A `[storage] path` in the
+  project config applies only to the backend the project config names (file by default).
 
 ## Proposed order
 

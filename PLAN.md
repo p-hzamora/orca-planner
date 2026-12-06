@@ -73,6 +73,14 @@ Progress:
   `tests/test_storage.py` holds the adapter contract: round trip, unknown store and plan,
   rollback of a failed use case, and four processes appending forty updates without a loss.
   The existing two-process claim race also passes on the file backend.
+- O3 complete. A new `library` bounded context holds steps: validated entities with fixed
+  prompts, declared inputs, outputs, writes, forbidden reads, required skills and agents,
+  parameters and done-when checks. `step create|edit|show|list|validate|brief` work on the
+  project, user and built-in libraries, with one YAML file per version. Editing a pinned
+  version writes the next one; editing a built-in step overrides it in the project. Briefs use
+  the fixed section layout and reject unknown or missing parameters. A configurable probe
+  reports missing skills and agents. Fifteen starter steps ship in the wheel. Import
+  contracts keep the library core free of Typer, YAML and the planning context.
 
 ## Starting P2 from a fresh session
 
