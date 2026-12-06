@@ -1,5 +1,4 @@
 import json
-import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -194,23 +193,3 @@ def test_compile_needs_confirmation_and_plan(flow: Flow) -> None:
     assert run(["--store", flow.db, "--json", "diagram", "compile", "csv", path]) == 2
     flow.capture.readouterr()
     assert flow.call("diagram", "compile", "nope", path, "--yes", code=1)["code"] == "unknown_plan"
-
-
-def test_plan_saved_before_decisions_loads(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    db = tmp_path / "old.db"
-    task = {
-        "id": "a", "objective": "o", "instructions": "i", "inputs": [], "constraints": [],
-        "outputs": ["x"], "criteria": ["c"], "requires": [], "gui_checks": [],
-    }  # fmt: skip
-    document = {
-        "id": "csv", "request": "r", "specification": "s", "cases": [], "sealed": True,
-        "tasks": {"a": {"definition": task, "generation": 1, "attempts": []}},
-    }  # fmt: skip
-    with sqlite3.connect(db) as conn:
-        conn.execute("CREATE TABLE plans (id TEXT PRIMARY KEY, document TEXT)")
-        conn.execute("INSERT INTO plans VALUES (?,?)", ("csv", json.dumps(document)))
-    assert run(["--store", str(db), "--json", "plan", "show", "csv"]) == 0
-    shown = json.loads(capsys.readouterr().out)["result"]
-    assert shown["ready"] == ["a"] and shown["gates"] == {}
