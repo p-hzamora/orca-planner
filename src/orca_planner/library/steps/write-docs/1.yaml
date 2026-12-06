@@ -1,0 +1,17 @@
+id: write-docs
+version: 1
+kind: task
+description: Document the change for users and developers.
+inputs:
+- specification
+- verification_report
+outputs:
+- docs
+writes:
+- docs/**
+- README.md
+prompt: |
+  Update the user and developer documentation for the behaviour in the specification.
+  Describe what changed, how to use it and how it is verified. Run every command you document.
+done_when:
+- every documented command was run and works

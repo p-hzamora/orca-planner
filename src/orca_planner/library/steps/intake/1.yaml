@@ -1,0 +1,18 @@
+id: intake
+version: 1
+kind: task
+description: Capture the request, its acceptance criteria and requested test cases verbatim.
+outputs:
+- request
+- acceptance_criteria
+- requested_cases
+prompt: |
+  Record the user's request in their own words. Do not summarise or reinterpret it.
+  List every acceptance criterion as an observable check, and every test case the user asked for.
+  List the paths and modules the work may touch.
+  If the request has no acceptance criteria or names no paths, stop and report exactly what is
+  missing instead of guessing. With a human in the loop, use the grill-with-context skill to ask.
+done_when:
+- every acceptance criterion is observable
+- every requested test case is listed
+- the paths in scope are named

@@ -1,0 +1,21 @@
+id: plan
+version: 1
+kind: task
+description: Decompose the specification into tasks that run in parallel wherever possible.
+inputs:
+- specification
+- test_designs
+outputs:
+- decomposition
+requires:
+  skills:
+  - sdd-workflow
+prompt: |
+  Load the sdd-workflow skill. Read the prior conclusions first and apply them.
+  Split the work into the smallest independent tasks and maximise parallelism: a task waits only
+  for an output it consumes or a path it shares. Give every task its inputs, outputs and the
+  paths it may change. Record why each split was made.
+done_when:
+- every task declares inputs, outputs and writes
+- no two parallel tasks share a written path
+- every split has a reason

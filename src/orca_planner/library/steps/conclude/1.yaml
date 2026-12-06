@@ -1,0 +1,18 @@
+id: conclude
+version: 1
+kind: task
+description: Write the conclusion that future plans recall.
+inputs:
+- request
+- decomposition
+- verification_report
+outputs:
+- conclusion
+prompt: |
+  Write conclusion.md with exactly these sections: Decisions (what was chosen, the
+  alternatives and why, including every task split), Gotchas (what surprised you and how it was
+  handled), Do differently (what the next similar task should change) and Evidence (links to test
+  runs, review reports and the merge request).
+done_when:
+- all four sections are present
+- every split from the decomposition is listed

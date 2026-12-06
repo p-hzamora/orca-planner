@@ -1,0 +1,18 @@
+id: integrate
+version: 1
+kind: task
+description: Merge the parallel branches into one integration worktree.
+inputs:
+- test_suite
+- implementation
+outputs:
+- integration_branch
+requires:
+  skills:
+  - git-worktree-management
+prompt: |
+  Load the git-worktree-management skill. Create one integration worktree and merge the
+  branches that produced the inputs into it. Never force-push and never rewrite their history.
+  If a merge conflicts, stop and report the conflicting paths and the tasks that wrote them.
+done_when:
+- all input branches are merged without conflicts

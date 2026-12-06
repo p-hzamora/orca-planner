@@ -1,0 +1,24 @@
+id: implement
+version: 1
+kind: task
+description: Implement the contract.
+inputs:
+- contract
+- specification
+outputs:
+- implementation
+writes:
+- src/**
+reads_forbidden:
+- tests/**
+requires:
+  skills:
+  - python-syntax
+  agents:
+  - python-suite:ddd-implementer
+prompt: |
+  Delegate to the python-suite:ddd-implementer agent and apply the python-syntax skill.
+  Implement exactly the contract in Inputs. Do not change the contract and do not edit tests.
+done_when:
+- every contract signature is implemented
+- lint and type checks pass

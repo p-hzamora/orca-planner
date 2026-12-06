@@ -1,0 +1,19 @@
+id: specify
+version: 1
+kind: task
+description: Turn the request into a specification with constraints and acceptance criteria.
+inputs:
+- request
+- acceptance_criteria
+outputs:
+- specification
+requires:
+  skills:
+  - sdd-workflow
+prompt: |
+  Load the sdd-workflow skill and write the specification for the request in Inputs.
+  State the behaviour, the constraints, what is out of scope and how each acceptance criterion
+  will be verified. Keep the user's wording for every requirement they stated.
+done_when:
+- each acceptance criterion maps to a verification
+- out-of-scope items are listed

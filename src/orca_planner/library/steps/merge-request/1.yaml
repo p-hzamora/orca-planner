@@ -1,0 +1,22 @@
+id: merge-request
+version: 1
+kind: task
+description: Open a merge request for the integration branch.
+inputs:
+- integration_branch
+- conclusion
+outputs:
+- delivery
+requires:
+  skills:
+  - git-commit
+params:
+  target:
+    default: main
+    description: Branch the merge request targets.
+prompt: |
+  Load the git-commit skill and commit any remaining changes with commit-cli. Push the
+  integration branch and open a merge request against the target branch with gh (GitHub) or glab
+  (GitLab). Use the conclusion as its description.
+done_when:
+- the merge request is open and links the conclusion

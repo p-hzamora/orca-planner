@@ -1,0 +1,8 @@
+id: approve
+version: 1
+kind: approval
+description: A person approves the result before the plan continues.
+prompt: |
+  Show the person the verification report and ask for approval. Record their answer.
+  Without a human in the loop, this approval passes only when every done_when check of the step
+  before it has evidence.

@@ -1,0 +1,25 @@
+id: verify
+version: 1
+kind: task
+description: Run every check on the integrated result.
+inputs:
+- integration_branch
+- acceptance_criteria
+outputs:
+- verification_report
+requires:
+  agents:
+  - python-suite:ruff-linter
+  - python-suite:ddd-auditor
+params:
+  runner:
+    default: uv run pytest
+    description: Command that runs the tests.
+prompt: |
+  In the integration worktree, run the full test suite with the runner parameter.
+  Delegate formatting and lint to the python-suite:ruff-linter agent and the design audit to the
+  python-suite:ddd-auditor agent. Report each acceptance criterion with the evidence that proves it.
+done_when:
+- every test passes
+- lint and the design audit report no violations
+- each acceptance criterion links to its evidence

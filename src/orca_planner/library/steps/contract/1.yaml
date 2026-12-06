@@ -1,0 +1,19 @@
+id: contract
+version: 1
+kind: task
+description: Freeze the interfaces both the tests and the implementation build against.
+inputs:
+- specification
+- decomposition
+outputs:
+- contract
+requires:
+  agents:
+  - python-suite:ddd-architect
+prompt: |
+  Delegate to the python-suite:ddd-architect agent. Define the public signatures,
+  ports, data shapes and error model the specification needs, without implementing them.
+  Once sealed, the contract changes only by reopening this step.
+done_when:
+- every public signature and error is defined
+- nothing is implemented

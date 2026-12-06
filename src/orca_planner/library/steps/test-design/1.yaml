@@ -1,0 +1,17 @@
+id: test-design
+version: 1
+kind: task
+description: Design one test for every requested test case.
+inputs:
+- specification
+- requested_cases
+outputs:
+- test_designs
+requires:
+  skills:
+  - pytest
+prompt: |
+  Load the pytest skill. For every requested case in Inputs, describe one test:
+  its setup, the action and the exact assertion. Do not write test code yet.
+done_when:
+- every requested case has a design with an exact assertion

@@ -1,0 +1,31 @@
+id: write-tests
+version: 1
+kind: task
+description: Write failing tests from the contract and acceptance criteria.
+inputs:
+- contract
+- acceptance_criteria
+- test_designs
+outputs:
+- test_suite
+writes:
+- tests/**
+reads_forbidden:
+- src/**
+requires:
+  skills:
+  - pytest
+  agents:
+  - python-suite:test-writer
+params:
+  runner:
+    default: uv run pytest
+    description: Command that runs the tests.
+prompt: |
+  Load the pytest skill and delegate to the python-suite:test-writer agent.
+  Write tests for the contract, every acceptance criterion and every test design in Inputs.
+  Do not read implementation files. Run the tests with the runner parameter and confirm that
+  every new test fails for the right reason.
+done_when:
+- a test exists for every acceptance criterion and test design
+- every new test fails against the empty implementation
