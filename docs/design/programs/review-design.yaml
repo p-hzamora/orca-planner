@@ -1,0 +1,13 @@
+id: review-design
+version: 1
+kind: task
+description: Check the design against every acceptance criterion before anything is built.
+inputs: [acceptance_criteria, contract, test_designs]
+outputs: [verification_report]
+prompt: |
+  Trace every acceptance criterion to the part of the contract that satisfies it and to the
+  test design that proves it. List each criterion with both references, or with what is missing.
+  List open questions and the risks of the design. Do not change the design here: report.
+done_when:
+  - every acceptance criterion is traced to the contract and a test design
+  - open questions and risks are listed

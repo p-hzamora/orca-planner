@@ -1,0 +1,30 @@
+id: design-only
+version: 1
+status: draft
+description: Design a change without building it, ending with a reviewed contract and a conclusion.
+diagram: |
+  flowchart TD
+    intake[Intake] --> specify[Specify]
+    specify --> design[Design tests]
+    design --> plan[Plan]
+    plan --> contract[Contract]
+    contract --> review[Review design]
+    review --> approve((Approve))
+    approve --> conclude[Conclude]
+nodes:
+  intake:
+    uses: intake@1
+  specify:
+    uses: specify@1
+  design:
+    uses: test-design@1
+  plan:
+    uses: plan@1
+  contract:
+    uses: contract@1
+  review:
+    uses: review-design@1
+  approve:
+    uses: approve@1
+  conclude:
+    uses: conclude@1
