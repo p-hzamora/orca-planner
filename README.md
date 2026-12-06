@@ -58,6 +58,11 @@ The file adapter keeps `.orca-planner/memory/index.jsonl` and recalls by keyword
 run without a shell; `{query}`, `{limit}` and `{path}` are replaced inside single
 arguments. A failing adapter only adds a warning to the command's result.
 
+When a task completes, every output that names a local file or directory is copied to
+`.orca-planner/plans/<id>/evidence/<task>/<assignment>/` and the plan keeps the copy, so later
+briefs still work after the worker's worktree is gone. Other outputs, such as URLs or branch
+names, are kept as given.
+
 Every change to a plan is appended to its transition log: creation, sealing, claims,
 dispatches, completions, failures, retries, splits with their reason, decisions and
 approvals (with who settled them) and memory warnings. Read it with

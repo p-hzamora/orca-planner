@@ -369,6 +369,11 @@ Decisions taken while building, recorded so later milestones follow them.
   tested copy over an identical local draft keeps the local file. A bundle is YAML with
   `format: 1` and the step and workflow documents as text blocks; its workflows are
   validated against the incoming steps before anything is written.
+- **Evidence.** Completion copies every output that names an existing local file or
+  directory into `plans/<id>/evidence/<task>/<assignment>/<output>/` (beside the SQLite
+  database for that backend) before the plan is written, and stores the copy's path. A
+  retried completion whose source is gone reuses the copy, so the retry stays idempotent.
+  `workflow validate` also accepts `WORKFLOW[@VERSION]` and `workflow list --status` filters.
 - **Event log.** Events are not emitted by the aggregate: each write diffs the plan before
   and after the command (`domain/services/transitions.py`), so no use case can forget one.
   Kinds: created, task_added, sealed, split, skipped, claimed, dispatched, completed,
