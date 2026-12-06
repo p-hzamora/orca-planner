@@ -28,6 +28,12 @@ workflow parameters with `--param NAME=VALUE`, for example `--param merge_reques
 to merge directly instead of opening a merge request. `task brief` prints the executor's
 brief; each declared input is filled from the nearest earlier task that produced it.
 
+Tasks run in parallel unless a real constraint orders them: a prerequisite edge, or an
+earlier task whose `writes` overlap theirs. `workflow validate` warns about edges between
+tasks that share no data and no write paths, and rejects a step whose inputs no earlier node
+produces. A pending task can be divided into tracked child tasks with `task split`; the
+parent completes once all of its children do.
+
 Without `--workflow` a plan starts empty for manual decomposition with `task put` or
 `diagram compile`.
 

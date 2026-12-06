@@ -354,6 +354,14 @@ Decisions taken while building, recorded so later milestones follow them.
   `.orca-planner/pins/<workflow>@<version>/<plan-id>`, written before the plan is saved, so
   a failure leaves at worst a stale pin that only freezes a version. A plan's identity for
   idempotent retries is its request, HITL policy and workflow pin with parameters.
+- **Parallelism (O6).** Write scopes are paths or globs; a plain path covers everything below
+  it. Write conflicts are not stored as edges: they are derived each time from the
+  dependency order (ties broken by insertion order), and only between tasks that neither
+  precede nor follow each other. A split is validated as a whole and leaves the plan
+  untouched if it fails: children must stay within the parent's `writes`, together cover
+  its outputs and done-when checks, require only siblings, and siblings that could run
+  together must not overlap. There is no `events.jsonl` yet; the split reason is stored on
+  the parent task and shown by `plan show`, which lists children beneath their parent.
 - **Storage (O2).** Plan IDs are lowercase portable path segments. A `[storage] path` in the
   project config applies only to the backend the project config names (file by default).
 

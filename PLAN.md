@@ -96,6 +96,12 @@ Progress:
   agents. Without a human, decisions must have a `resolve` rule and approvals pass once
   their prerequisites complete; a person cannot force such an approval. Briefs render in
   the library's fixed layout and fill declared inputs from the nearest upstream output.
+- O6 complete. A task's blockers are its unfinished prerequisites plus unfinished earlier
+  tasks, in dependency order, whose `writes` overlap and that are not already ordered with
+  it, so the extra waits never form a cycle. Sealing a plan and validating a workflow reject
+  step inputs that no ancestor produces; `workflow validate` warns about task-to-task edges
+  with no shared data or write paths. `task split` records `split_from` on each child and
+  the reason and children on the parent, which completes with their merged outputs.
 
 ## Starting P2 from a fresh session
 
