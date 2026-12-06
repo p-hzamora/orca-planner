@@ -107,7 +107,7 @@ def create(
 
 @plan_app.command()
 def show(ctx: typer.Context, plan_id: str, machine: JsonOption = False) -> None:
-    """Show the saved request, designs, and next required step."""
+    """Show the plan: policy, workflow, parameters, tasks, gates and the next step."""
     dto = asyncio.run(cast(CliState, ctx.obj).build().show.handle(ShowPlan(plan_id)))
     emit(PlanResponse.model_validate(dto), describe)
 

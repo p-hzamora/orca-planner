@@ -27,10 +27,14 @@ def dispatch(
     plan_id: str,
     task_id: str,
     assignment: str,
-    run: Annotated[str, typer.Option()],
-    repo: Annotated[str, typer.Option()],
-    agent: Annotated[str, typer.Option()],
-    base: str | None = None,
+    run: Annotated[str, typer.Option(help="Orca Run ID (orca orchestration run-create).")],
+    repo: Annotated[
+        str, typer.Option(help="Orca repo selector for the new worktree, such as id:<repo-id>.")
+    ],
+    agent: Annotated[str, typer.Option(help="Orca agent ID for the worker, such as claude.")],
+    base: Annotated[
+        str | None, typer.Option(help="Branch or ref the new worktree starts from.")
+    ] = None,
     yes: YesOption = False,
     machine: JsonOption = False,
 ) -> None:

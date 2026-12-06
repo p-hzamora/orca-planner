@@ -24,7 +24,9 @@ step_app = typer.Typer(no_args_is_help=True)
 
 FromOption = Annotated[
     Path | None,
-    typer.Option("--from", help="Read the step from this YAML file instead of $EDITOR."),
+    typer.Option(
+        "--from", help="Read the YAML document from this file instead of opening $EDITOR."
+    ),
 ]
 UserOption = Annotated[
     bool, typer.Option("--user", help="Write to the user library instead of the project.")
