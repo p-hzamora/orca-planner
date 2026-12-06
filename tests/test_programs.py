@@ -202,6 +202,7 @@ def test_consumer_is_ready_as_soon_as_the_output_exists(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """AC3, AC4 / T3."""
+    service()
     outcome = compile_program(capsys)
     assert outcome["outcome"] == "saved"
     assert outcome["ready"] == ["api:contract"]
@@ -278,6 +279,7 @@ def test_brief_shows_the_archived_output_of_the_producing_attempt(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """AC8 / T7."""
+    service()
     compile_program(capsys)
     complete(capsys, "api", "contract", "contract-1")
     brief = call(capsys, "task", "brief", "backend", "use")
@@ -303,7 +305,7 @@ def _drop_program_record(backend: str, program_id: str) -> None:
     if backend == "file":
         shutil.rmtree(Path(".orca-planner/programs") / program_id)
         return
-    [db] = [p for p in Path(".orca-planner").rglob("*") if p.suffix in {".db", ".sqlite"}]
+    db = Path(".orca-planner/plans.sqlite3")
     with sqlite3.connect(db) as conn:
         conn.execute("DELETE FROM programs WHERE id = ?", (program_id,))
         conn.execute("DELETE FROM program_plans WHERE program_id = ?", (program_id,))
@@ -333,6 +335,7 @@ def test_program_instructions_name_the_plan_of_every_step(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """AC4 / T10."""
+    service()
     compile_program(capsys)
     result = call(capsys, "instructions", "--program", "svc")
     assert result["program_id"] == "svc"
