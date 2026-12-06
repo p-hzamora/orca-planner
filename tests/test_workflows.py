@@ -16,16 +16,28 @@ params:
   merge_request: {type: bool, default: true}
 diagram: |
   flowchart TD
+    prep[Prepare] --> impl[Implement]
     impl[Implement] --> verify[Verify]
     verify --> deliver{Delivery}
     deliver -->|mr| mr[Open MR]
     deliver -->|direct| merge[Merge]
 nodes:
+  prep: {uses: prepare@1}
   impl: {uses: implement@1}
   verify: {uses: verify@1, with: {runner: make test}}
   deliver: {uses: delivery-choice@1, resolve: mr if params.merge_request else direct}
   mr: {uses: merge-request@1}
   merge: {uses: merge@1}
+"""
+
+
+PREPARE = """id: prepare
+version: 1
+kind: task
+description: Gather the inputs.
+outputs: [contract, specification, acceptance_criteria, integration_branch, conclusion]
+prompt: Gather them.
+done_when: [all gathered]
 """
 
 
@@ -35,6 +47,9 @@ def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ORCA_PLANNER_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("EDITOR", "false")
     monkeypatch.setenv("VISUAL", "false")
+    # Supplies every artifact the built-in steps below consume.
+    Path("prepare.yaml").write_text(PREPARE)
+    assert run(["step", "create", "prepare", "--from", "prepare.yaml", "--yes", "--json"]) == 0
 
 
 def call(capsys: pytest.CaptureFixture[str], *args: str, code: int = 0) -> Any:
@@ -104,7 +119,7 @@ def test_structural_errors_report_lines(capsys: pytest.CaptureFixture[str]) -> N
     )
     error = call(capsys, "workflow", "validate", "wf.yaml", code=1)
     lines = {e["node"]: e["line"] for e in error["metadata"]["errors"]}
-    assert lines["merge"] == 10  # the diagram line that draws the node
+    assert lines["merge"] == 11  # the diagram line that draws the node
     assert any(n == "ghost" and "not in the diagram" in m for n, m in found)
 
 

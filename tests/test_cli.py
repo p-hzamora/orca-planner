@@ -10,20 +10,41 @@ import pytest
 
 from orca_planner.interfaces.cli.app import run
 
+BUILD = """id: build
+version: 1
+kind: task
+description: Build the change on an integration branch.
+inputs: [request]
+outputs: [integration_branch]
+writes: [src/**]
+prompt: Build it with the ddd-implementer agent.
+done_when: [the branch builds]
+"""
+
+CHECK = """id: check
+version: 1
+kind: task
+description: Check the branch and conclude.
+inputs: [integration_branch]
+outputs: [conclusion]
+prompt: Run uv run pytest and write the conclusion.
+done_when: [all tests pass]
+"""
+
 REVIEW = """id: review
-description: Implement, verify, approve and deliver.
+description: Build, check, approve and deliver.
 params:
   merge_request: {type: bool, default: true}
 diagram: |
   flowchart TD
-    impl[Implement] --> verify[Verify]
+    impl[Build] --> verify[Check]
     verify --> ok((Approve))
     ok --> deliver{Delivery}
     deliver -->|mr| mr[Open MR]
     deliver -->|direct| merge[Merge]
 nodes:
-  impl: {uses: implement@1}
-  verify: {uses: verify@1}
+  impl: {uses: build@1}
+  verify: {uses: check@1}
   ok: {uses: approve@1}
   deliver: {uses: delivery-choice@1, resolve: mr if params.merge_request else direct}
   mr: {uses: merge-request@1}
@@ -37,6 +58,9 @@ def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ORCA_PLANNER_HOME", str(tmp_path / "home"))
     monkeypatch.delenv("ORCA_PLANNER_STORE", raising=False)
     Path("request.md").write_text("Add CSV import in src/importer.py. Empty files import 0 rows.")
+    for name, text in (("build", BUILD), ("check", CHECK)):
+        Path(f"{name}.yaml").write_text(text)
+        assert run(["step", "create", name, "--from", f"{name}.yaml", "--yes", "--json"]) == 0
 
 
 def call(capsys: pytest.CaptureFixture[str], *args: str, code: int = 0) -> Any:
@@ -183,7 +207,7 @@ def test_plans_pin_their_workflow_version(capsys: pytest.CaptureFixture[str]) ->
     assert create(capsys, "--workflow", "review", "--no-hitl")["outcome"] == "unchanged"
     assert create(capsys, "--workflow", "review", "--hitl", code=1)["code"] == "plan_exists"
     assert call(capsys, "workflow", "show", "review")["pinned_by"] == ["plan:csv"]
-    Path("w.yaml").write_text(REVIEW.replace("Implement, verify", "Build, verify"))
+    Path("w.yaml").write_text(REVIEW.replace("Build, check", "Build, then check"))
     edited = call(capsys, "workflow", "edit", "review", "--from", "w.yaml", "--yes")
     assert (edited["outcome"], edited["workflow"]["version"]) == ("versioned", 2)
     assert call(capsys, "plan", "show", "csv")["workflow"] == "review@1"
