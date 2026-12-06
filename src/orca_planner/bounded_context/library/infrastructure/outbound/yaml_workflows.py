@@ -1,5 +1,6 @@
 """Workflows as YAML: metadata, a Mermaid diagram and the step each node uses."""
 
+from pathlib import Path
 from typing import Any, cast
 
 import yaml
@@ -171,8 +172,22 @@ def workflow_store(layers: list[Layer]) -> YamlVersionedStore[Workflow]:
     return YamlVersionedStore(layers, "workflows", YamlWorkflowCodec(), InvalidWorkflow)
 
 
-class NoPlanPins:
-    """Until plans pin workflow versions (O5), only promotion freezes a version."""
+class PinRegistry:
+    """One empty file per pin: `<project>/pins/<workflow>@<version>/<plan-id>`.
+
+    Creating a file is atomic and needs no lock, and pins are only ever added.
+    """
+
+    def __init__(self, root: Path) -> None:
+        self.root = root / "pins"
 
     def pinned_by(self, workflow_id: str, version: int) -> tuple[str, ...]:
-        return ()
+        folder = self.root / f"{workflow_id}@{version}"
+        if not folder.is_dir():
+            return ()
+        return tuple(sorted(f"plan:{p.name}" for p in folder.iterdir() if p.is_file()))
+
+    def pin(self, workflow_id: str, version: int, plan_id: str) -> None:
+        folder = self.root / f"{workflow_id}@{version}"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / plan_id).touch()

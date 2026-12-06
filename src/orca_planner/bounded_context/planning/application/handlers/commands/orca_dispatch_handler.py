@@ -8,6 +8,10 @@ from orca_planner.bounded_context.planning.application.handlers.commands.workflo
     ReserveDispatch,
     WorkflowHandler,
 )
+from orca_planner.bounded_context.planning.application.handlers.queries.task_brief_handler import (
+    TaskBrief,
+    TaskBriefHandler,
+)
 from orca_planner.bounded_context.planning.application.ports.i_orca_workers import IOrcaWorkers
 from orca_planner.bounded_context.planning.application.ports.read_repositories import (
     IPlanReadRepository,
@@ -34,6 +38,7 @@ class OrcaDispatchHandler:
     workflow: WorkflowHandler
     reader: IPlanReadRepository
     workers: IOrcaWorkers
+    briefs: TaskBriefHandler
 
     @staticmethod
     def placement(snapshot: PlanDto, command: Reconcile) -> DispatchDto:
@@ -62,7 +67,9 @@ class OrcaDispatchHandler:
         if placement.dispatch_id:
             return snapshot
         if isinstance(command, StartDispatch) and snapshot.outcome == "saved":
-            brief = await self.reader.brief(command.plan_id, command.key)
+            brief = await self.briefs.handle(
+                TaskBrief(plan_id=command.plan_id, task_id=command.key)
+            )
             receipt = await self.workers.start(placement, brief)
         else:
             receipt = await self.workers.locate(placement)

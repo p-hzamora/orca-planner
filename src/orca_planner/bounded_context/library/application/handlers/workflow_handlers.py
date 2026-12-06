@@ -184,6 +184,12 @@ class WorkflowLibrary:
         outcome = "saved" if version == current.version else "versioned"
         return self.entry(workflow, command.layer, outcome)
 
+    def pin(self, ref: str, plan_id: str) -> None:
+        parsed = StepRef.parse(ref)
+        if parsed.version is None:
+            raise InvalidWorkflow(f"Pin an exact version, not {ref!r}.")
+        self.usage.pin(parsed.id, parsed.version, plan_id)
+
     def show(self, ref: str) -> WorkflowEntryDto:
         parsed = StepRef.parse(ref)  # workflow refs share the ID@VERSION syntax
         workflow, layer = self.resolve(parsed.id, parsed.version)

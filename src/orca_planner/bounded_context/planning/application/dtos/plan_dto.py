@@ -10,12 +10,6 @@ from orca_planner.bounded_context.planning.domain.entities.plan import Plan
 
 
 @dataclass(frozen=True)
-class CaseDto:
-    request: str
-    design: str | None
-
-
-@dataclass(frozen=True)
 class GateDto:
     kind: str
     requires: tuple[str, ...]
@@ -29,9 +23,9 @@ class GateDto:
 class PlanDto:
     id: str
     request: str
-    specification: str | None
-    cases: tuple[CaseDto, ...]
-    pending_cases: tuple[int, ...]
+    hitl: bool
+    workflow: str | None
+    params: dict[str, str]
     next_step: str
     outcome: Literal["saved", "unchanged", "current"]
 
@@ -45,9 +39,9 @@ class PlanDto:
         return cls(
             plan.id,
             plan.request,
-            plan.specification,
-            tuple(CaseDto(case.request, case.design) for case in plan.cases),
-            tuple(plan.pending_cases),
+            plan.hitl,
+            plan.workflow.ref if plan.workflow else None,
+            dict(plan.workflow.params) if plan.workflow else {},
             plan.next_step,
             outcome,
             {

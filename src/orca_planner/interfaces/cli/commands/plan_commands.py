@@ -4,20 +4,14 @@ from typing import Annotated, cast
 
 import typer
 
-from orca_planner.bounded_context.planning.application.handlers.commands.cover_case_handler import (
-    CoverCase,
-)
 from orca_planner.bounded_context.planning.application.handlers.commands.create_plan_handler import (
     CreatePlan,
-)
-from orca_planner.bounded_context.planning.application.handlers.commands.specify_plan_handler import (
-    SpecifyPlan,
 )
 from orca_planner.bounded_context.planning.application.handlers.queries.show_plan_handler import (
     ShowPlan,
 )
 from orca_planner.interfaces.cli.bootstrap import CliState
-from orca_planner.interfaces.cli.errors import UnreadableDocument
+from orca_planner.interfaces.cli.errors import InvalidUsage, UnreadableDocument
 from orca_planner.interfaces.cli.options import JsonOption, YesOption
 from orca_planner.interfaces.cli.output import emit
 from orca_planner.interfaces.cli.responses.plan_response import PlanResponse
@@ -33,24 +27,37 @@ def document(path: Path) -> str:
 
 
 def describe(plan: PlanResponse) -> str:
+    policy = "human in the loop" if plan.hitl else "no human in the loop"
+    source = f"workflow {plan.workflow}" if plan.workflow else "manual decomposition"
     lines = [
         f"Plan {plan.id} ({plan.outcome})",
+        f"Built from {source}, {policy}",
         f"Next step: {plan.next_step}",
         "",
         "Request",
         plan.request,
     ]
-    if plan.specification is not None:
-        lines.extend(["", "Specification", plan.specification])
-    if plan.cases:
-        lines.extend(["", "Requested tests"])
-    for number, case in enumerate(plan.cases, 1):
-        lines.extend([f"{number}. {case.request}", case.design or "(needs design)"])
+    if plan.params:
+        lines += ["", "Parameters"] + [f"{k}: {v}" for k, v in plan.params.items()]
     if plan.tasks:
-        lines.append("Ready tasks: " + (", ".join(plan.ready) or "none"))
+        lines += ["", "Ready tasks: " + (", ".join(plan.ready) or "none")]
         for key, task in plan.tasks.items():
-            lines.append(f"{key}: {task.definition.objective} (waiting on {list(task.blockers)})")
+            waiting = f", waiting on {list(task.blockers)}" if task.blockers else ""
+            lines.append(f"{key}: {task.definition.objective} ({task.status}{waiting})")
+    for key, gate in plan.gates.items():
+        state = "skipped" if gate.skipped else gate.resolution or "open"
+        lines.append(f"{key} [{gate.kind}]: {state}")
     return "\n".join(lines)
+
+
+def pairs(values: list[str] | None, label: str) -> dict[str, str]:
+    found: dict[str, str] = {}
+    for value in values or []:
+        key, sep, rest = value.partition("=")
+        if not sep or not key:
+            raise InvalidUsage(f"{label} {value!r} must look like NAME=VALUE.")
+        found[key] = rest
+    return found
 
 
 @plan_app.command()
@@ -58,44 +65,26 @@ def create(
     ctx: typer.Context,
     plan_id: str,
     request_file: Path,
-    yes: YesOption = False,
-    machine: JsonOption = False,
-    request_test: Annotated[
-        list[str] | None, typer.Option(help="Repeat per requested case.")
+    hitl: Annotated[
+        bool,
+        typer.Option(
+            "--hitl/--no-hitl",
+            help="Required: put a person in the loop (approvals and open decisions wait "
+            "for them) or not (approvals pass on evidence, decisions must be settled).",
+        ),
+    ],
+    workflow: Annotated[
+        str | None, typer.Option(help="Build the plan from WORKFLOW or WORKFLOW@VERSION.")
     ] = None,
+    param: Annotated[
+        list[str] | None, typer.Option(help="NAME=VALUE for a workflow parameter.")
+    ] = None,
+    yes: YesOption = False,
+    machine: JsonOption = False,
 ) -> None:
-    """Capture a request and its optional test cases."""
-    command = CreatePlan(plan_id, document(request_file), tuple(request_test or []))
+    """Capture a request and build its plan, from a workflow or for manual decomposition."""
+    command = CreatePlan(plan_id, document(request_file), hitl, workflow, pairs(param, "--param"))
     dto = asyncio.run(cast(CliState, ctx.obj).build().create.handle(command))
-    emit(PlanResponse.model_validate(dto), describe)
-
-
-@plan_app.command()
-def specify(
-    ctx: typer.Context,
-    plan_id: str,
-    spec_file: Path,
-    yes: YesOption = False,
-    machine: JsonOption = False,
-) -> None:
-    """Save the specification for subsequent work."""
-    command = SpecifyPlan(plan_id, document(spec_file))
-    dto = asyncio.run(cast(CliState, ctx.obj).build().specify.handle(command))
-    emit(PlanResponse.model_validate(dto), describe)
-
-
-@plan_app.command()
-def cover(
-    ctx: typer.Context,
-    plan_id: str,
-    case_number: int,
-    design_file: Path,
-    yes: YesOption = False,
-    machine: JsonOption = False,
-) -> None:
-    """Save the design for one numbered test case."""
-    command = CoverCase(plan_id, case_number, document(design_file))
-    dto = asyncio.run(cast(CliState, ctx.obj).build().cover.handle(command))
     emit(PlanResponse.model_validate(dto), describe)
 
 

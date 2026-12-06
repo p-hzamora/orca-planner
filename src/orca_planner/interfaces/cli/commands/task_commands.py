@@ -66,7 +66,7 @@ def brief(ctx: typer.Context, plan_id: str, task_id: str, machine: JsonOption = 
     """Export a self-contained executor brief, including upstream results."""
     query = TaskBrief(plan_id=plan_id, task_id=task_id)
     dto = asyncio.run(cast(CliState, ctx.obj).build().brief.handle(query))
-    emit(BriefResponse.model_validate(dto), lambda r: r.model_dump_json(indent=2))
+    emit(BriefResponse.model_validate(dto), lambda r: r.content)
 
 
 @task_app.command()

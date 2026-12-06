@@ -23,26 +23,6 @@ class InvalidIdentifier(DomainException):
         super().__init__(f"{label} {value!r} is not a valid identifier.")
 
 
-class SpecificationExists(DomainException):
-    __error_code__ = "spec_exists"
-    next_steps = ("Use 'orca-planner plan show PLAN_ID' to inspect the saved specification.",)
-
-
-class SpecificationRequired(DomainException):
-    __error_code__ = "spec_required"
-    next_steps = ("Run 'orca-planner plan specify PLAN_ID SPEC_FILE --yes'.",)
-
-
-class UnknownCase(DomainException):
-    __error_code__ = "unknown_case"
-    next_steps = ("Run 'orca-planner plan show PLAN_ID' to list the requested test cases.",)
-
-
-class DesignExists(DomainException):
-    __error_code__ = "design_exists"
-    next_steps = ("Use 'orca-planner plan show PLAN_ID' to inspect the saved case design.",)
-
-
 class PlanExists(ApplicationException):
     __error_code__ = "plan_exists"
     next_steps = (

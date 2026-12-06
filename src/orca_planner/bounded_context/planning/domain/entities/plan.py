@@ -11,12 +11,8 @@ from orca_planner.bounded_context.planning.domain.entities.task import (
     TaskDefinition,
 )
 from orca_planner.exceptions.planning_errors import (
-    DesignExists,
     EmptyDocument,
     InvalidIdentifier,
-    SpecificationExists,
-    SpecificationRequired,
-    UnknownCase,
     WorkflowGate,
 )
 
@@ -30,75 +26,44 @@ def require_text(value: str, label: str) -> None:
         raise EmptyDocument(label)
 
 
-@dataclass
-class RequestedCase:
-    request: str
-    design: str | None = None
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WorkflowPin:
+    """The workflow version a plan was built from, with the parameter values it used."""
+
+    ref: str
+    params: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
 class Plan:
     id: str
     request: str
-    specification: str | None = None
-    cases: list[RequestedCase] = field(default_factory=list)
+    # Human in the loop: approvals wait for a person and decisions may stay open until run
+    # time. Without it, approvals pass on evidence and every decision is settled up front.
+    hitl: bool
+    workflow: WorkflowPin | None = None
 
     tasks: dict[str, Task] = field(default_factory=dict)
     sealed: bool = False
     gates: dict[str, Gate] = field(default_factory=dict)
 
     @classmethod
-    def create(cls, plan_id: str, request: str, cases: list[str]) -> Plan:
+    def create(
+        cls, plan_id: str, request: str, *, hitl: bool, workflow: WorkflowPin | None = None
+    ) -> Plan:
         require_text(plan_id, "Plan ID")
         if not PLAN_ID.fullmatch(plan_id):
             raise InvalidIdentifier("Plan ID", plan_id)
         require_text(request, "Request")
-        for case in cases:
-            require_text(case, "Requested test")
-        return cls(id=plan_id, request=request, cases=[RequestedCase(request=c) for c in cases])
-
-    @property
-    def pending_cases(self) -> list[int]:
-        return [i for i, case in enumerate(self.cases, 1) if case.design is None]
+        return cls(id=plan_id, request=request, hitl=hitl, workflow=workflow)
 
     @property
     def next_step(self) -> str:
-        if self.specification is None:
-            return "specification"
-        if self.pending_cases:
-            return "test_design"
         if self.sealed and all(self.status(k) in {"completed", "skipped"} for k in self.tasks):
             return "review"
         return "execution" if self.sealed else "decomposition"
 
-    def specify(self, document: str) -> bool:
-        require_text(document, "Specification")
-        if self.specification == document:
-            return False
-        if self.specification is not None:
-            raise SpecificationExists("This plan already has a different specification.")
-        self.specification = document
-        return True
-
-    def cover(self, case_number: int, document: str) -> bool:
-        if self.specification is None:
-            raise SpecificationRequired("A specification is required before designing tests.")
-        if not 1 <= case_number <= len(self.cases):
-            raise UnknownCase(f"Requested case {case_number} does not exist.")
-        require_text(document, "Test design")
-        case = self.cases[case_number - 1]
-        if case.design == document:
-            return False
-        if case.design is not None:
-            raise DesignExists(f"Case {case_number} already has a different design.")
-        case.design = document
-        return True
-
     def put(self, definition: TaskDefinition) -> bool:
-        if self.specification is None or self.pending_cases:
-            raise WorkflowGate(
-                f"Complete specification and requested cases {self.pending_cases} first."
-            )
         definition.validate()
         previous = self.tasks.get(definition.id)
         if previous and previous.definition == definition:
@@ -123,8 +88,41 @@ class Plan:
             tuple(TopologicalSorter(graph).static_order())
         except CycleError as error:
             raise WorkflowGate(f"Dependency cycle: {error.args[1]}.") from error
+        open_decisions = [
+            k for k, g in self.gates.items() if g.kind == "decision" and g.resolution is None
+        ]
+        if open_decisions and not self.hitl:
+            raise WorkflowGate(
+                f"Decisions {open_decisions} need a person. Create the plan with --hitl, "
+                "or give each a resolve rule in the workflow.",
+                {"decisions": open_decisions},
+            )
         self.sealed = True
+        self.settle()
         return True
+
+    def settle(self) -> bool:
+        """Without a human in the loop, pass every approval whose prerequisites are done.
+
+        Each prerequisite task only completes with evidence for every one of its done-when
+        checks, so an approval passes exactly when the work before it is proven.
+        """
+        if self.hitl or not self.sealed:
+            return False
+        changed = False
+        progress = True
+        while progress:
+            progress = False
+            for key, gate in self.gates.items():
+                if (
+                    gate.kind == "approval"
+                    and gate.resolution is None
+                    and key not in self.skipped
+                    and not self._unfinished(gate.requires)
+                ):
+                    gate.resolution = "approved"
+                    changed = progress = True
+        return changed
 
     @property
     def skipped(self) -> frozenset[str]:
@@ -149,18 +147,19 @@ class Plan:
 
     def _unfinished(self, requires: tuple[str, ...]) -> tuple[str, ...]:
         skipped = self.skipped
-        return tuple(
-            dep
-            for dep in requires
-            if dep not in skipped
-            and (
-                self.gates[dep].resolution is None
-                if dep in self.gates
-                else dep not in self.tasks or self.tasks[dep].delivered is None
-            )
-        )
+        return tuple(dep for dep in requires if dep not in skipped and not self._done(dep))
+
+    def _done(self, key: str) -> bool:
+        # A gate is passed only once it is resolved and everything before it is done: a
+        # decision settled up front by a workflow rule must not let its branch jump ahead.
+        if key in self.gates:
+            gate = self.gates[key]
+            return gate.resolution is not None and not self._unfinished(gate.requires)
+        return key in self.tasks and self.tasks[key].delivered is not None
 
     def blockers(self, key: str) -> tuple[str, ...]:
+        if key in self.skipped:
+            return ()
         return self._unfinished(self.tasks[key].definition.requires)
 
     @property
@@ -189,6 +188,40 @@ class Plan:
             if dep in self.tasks and self.tasks[dep].delivered is not None
         }
 
+    def _requires(self, key: str) -> tuple[str, ...]:
+        if key in self.tasks:
+            return self.tasks[key].definition.requires
+        return self.gates[key].requires if key in self.gates else ()
+
+    def artifacts(self, key: str) -> dict[str, str]:
+        """Each input a step task declares, from the nearest upstream task that produced it.
+
+        `request` falls back to the plan's request when no upstream task produced one.
+        """
+        definition = self.task(key).definition
+        if definition.step is None:
+            return {}
+        order: list[str] = []
+        frontier = list(definition.requires)
+        while frontier:  # breadth first: nearer ancestors win
+            following: list[str] = []
+            for node in frontier:
+                if node not in order:
+                    order.append(node)
+                    following.extend(self._requires(node))
+            frontier = following
+        found: dict[str, str] = {}
+        for name in definition.inputs:
+            for node in order:
+                delivered = self.tasks[node].delivered if node in self.tasks else None
+                if delivered and name in delivered:
+                    found[name] = delivered[name]
+                    break
+            else:
+                if name == "request":
+                    found[name] = self.request
+        return found
+
     def compile(self, definitions: list[TaskDefinition], gates: dict[str, Gate]) -> bool:
         """Store a whole harness and seal it; the same harness again changes nothing."""
         if self.sealed:
@@ -214,10 +247,16 @@ class Plan:
             raise WorkflowGate(f"Unknown decision or approval {key!r}.")
         if key in self.skipped:
             raise WorkflowGate(f"Node {key!r} lies on a branch that was not chosen.")
+        if self.gates[key].kind == "approval" and not self.hitl:
+            raise WorkflowGate(
+                f"Approval {key!r} passes on evidence in a plan without a human in the loop."
+            )
         waiting = self._unfinished(self.gates[key].requires)
         if waiting:
             raise WorkflowGate(f"Node {key!r} is waiting on {list(waiting)}.")
-        return self.gates[key].resolve(branch)
+        changed = self.gates[key].resolve(branch)
+        self.settle()
+        return changed
 
     def task(self, key: str) -> Task:
         if key not in self.tasks:
@@ -254,12 +293,11 @@ class Plan:
         ):
             if set(supplied) != set(required):
                 raise WorkflowGate(f"Expected {label} evidence for {list(required)}.")
-        if set(evidence.cases).difference(str(i) for i in range(1, len(self.cases) + 1)):
-            raise WorkflowGate("Test evidence references an unknown requested case.")
-        for section in (evidence.outputs, evidence.criteria, evidence.cases, evidence.gui):
+        for section in (evidence.outputs, evidence.criteria, evidence.gui):
             for value in section.values():
                 require_text(value, "Evidence")
         attempt.evidence = evidence
+        self.settle()
         return True
 
     def fail(self, key: str, assignment: str, reason: str) -> bool:

@@ -4,13 +4,26 @@ Run `orca-planner plan --help` for the installed commands. Use `--json` on comma
 and branch on `ok` and the stable `error.code`. Read `error.next_steps`
 before retrying a failed command. Follow recovery steps when the user agrees.
 
-1. Save the original request in a UTF-8 file. When the user requests tests,
-   pass each case once with `--request-test` at intake.
-2. Run `orca-planner plan create ID REQUEST_FILE --json --yes` for authorized work.
-3. Save the detailed specification with `orca-planner plan specify ID SPEC_FILE --json --yes`.
-4. Read `orca-planner plan show ID --json`. For each pending case, run
-   `orca-planner plan cover ID NUMBER DESIGN_FILE --json --yes`.
-5. Resume with `orca-planner plan show ID --json`. The current release ends at decomposition.
+1. Save the user's detailed request in a UTF-8 file: scope, paths, constraints,
+   acceptance criteria and the test cases they want.
+2. Ask the user whether a person stays in the loop; the choice is required.
+   `--hitl` makes approvals wait for a person and lets decisions stay open until run time.
+   `--no-hitl` passes approvals on evidence and requires every decision to be settled by a
+   workflow `resolve` rule; a plan that cannot be settled is refused with
+   `error.metadata.decisions`.
+3. Build the plan from a workflow:
+   `orca-planner plan create ID REQUEST_FILE --workflow feature-tdd --no-hitl --json --yes`.
+   Pass workflow parameters with `--param NAME=VALUE`. The plan pins the exact workflow
+   version (for example `feature-tdd@1`) and is sealed at once.
+4. Drive it with `orca-planner instructions ID --json`, which lists the next steps. For each
+   ready task, read its brief with `orca-planner task brief ID TASK --json`; `content` is the
+   executor's brief and `inputs` holds the outputs of earlier tasks it consumes.
+5. Complete a task with `orca-planner task complete ID TASK ASSIGNMENT EVIDENCE_FILE --yes`.
+   The evidence JSON needs `outputs` keyed by every declared output name and `criteria` keyed
+   by every done-when check; anything missing is refused.
+
+Without `--workflow`, a plan starts empty: add tasks with `orca-planner task put` or compile
+a harness with `orca-planner diagram compile`, then `orca-planner plan seal`.
 
 Steps are reusable units of work in a layered library (project, user, built-in).
 Run `orca-planner step list --json` to see them and `orca-planner step show ID --json`
@@ -28,9 +41,7 @@ decisions without a `resolve` rule, which only a plan with a human in the loop c
 Add or change workflows with `workflow create|edit ID --from FILE --json --yes` and check a
 file with `workflow validate FILE --json`; errors name the node in `error.metadata.errors`.
 
-Use `--store PATH` before the command to share a database across directories.
+Use `--store PATH` before the command to share a store across directories.
 Writes require `--yes` and matching retries report `unchanged`. A conflicting
-request, spec, or design leaves existing work intact. For `spec_required`,
-save the specification first. For `unknown_case` or `unknown_plan`, inspect the ID
-and database. For `invalid_usage`, consult command help. An unreadable input
+request leaves existing work intact. For `unknown_plan`, inspect the ID and store. For `invalid_usage`, consult command help. An unreadable input
 file needs a readable UTF-8 replacement.

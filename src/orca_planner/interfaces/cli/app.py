@@ -31,7 +31,7 @@ app = typer.Typer(
     pretty_exceptions_enable=False,
     context_settings={"help_option_names": ["-h", "--help"]},
 )
-app.add_typer(plan_app, name="plan", help="Capture, specify, and resume a plan.")
+app.add_typer(plan_app, name="plan", help="Create, decompose and resume plans.")
 app.command()(instructions)
 app.add_typer(orca_app, name="orca")
 app.add_typer(task_app, name="task")
@@ -81,7 +81,7 @@ def _machine_output(argv: Sequence[str]) -> bool:
     for arg in arguments:
         if arg == "--":
             break
-        if arg in {"--store", "--env-file", "--backend", "--request-test"}:
+        if arg in {"--store", "--env-file", "--backend", "--workflow", "--param"}:
             next(arguments, None)
         elif arg == "--json":
             return True

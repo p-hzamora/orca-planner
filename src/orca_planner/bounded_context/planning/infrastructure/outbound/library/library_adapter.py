@@ -1,0 +1,117 @@
+"""Planning's view of the step and workflow library: compile workflows, render briefs."""
+
+from orca_planner.bounded_context.library.application.handlers.workflow_handlers import (
+    WorkflowLibrary,
+)
+from orca_planner.bounded_context.library.domain.entities.step import Requirements, Step, StepRef
+from orca_planner.bounded_context.library.domain.services.brief import (
+    BriefContext,
+    render_brief,
+    resolve_params,
+)
+from orca_planner.bounded_context.planning.application.dtos.brief_dto import BriefDto
+from orca_planner.bounded_context.planning.application.dtos.task_dto import DefinitionDto
+from orca_planner.bounded_context.planning.application.ports.i_library import (
+    CompiledWorkflowDto,
+    GateSpecDto,
+)
+from orca_planner.exceptions.library_errors import InvalidParameter
+
+
+class LibraryCatalog:
+    def __init__(self, workflows: WorkflowLibrary) -> None:
+        self.workflows = workflows
+
+    def compile(self, ref: str, params: dict[str, str]) -> CompiledWorkflowDto:
+        parsed = StepRef.parse(ref)
+        workflow, _ = self.workflows.resolve(parsed.id, parsed.version)
+        self.workflows.check(workflow)
+        if unknown := sorted(set(params) - set(workflow.params)):
+            raise InvalidParameter(
+                f"Workflow {workflow.id!r} has no parameters {unknown}.",
+                {"known": sorted(workflow.params)},
+            )
+        values = {k: p.default for k, p in workflow.params.items()} | params
+        if missing := sorted(k for k, v in values.items() if v is None):
+            raise InvalidParameter(f"Workflow {workflow.id!r} needs values for {missing}.")
+        resolved = {k: v for k, v in values.items() if v is not None}
+        for name, value in resolved.items():
+            if workflow.params[name].type == "bool" and value not in ("true", "false"):
+                raise InvalidParameter(f"Parameter {name!r} must be true or false.")
+        tasks: list[DefinitionDto] = []
+        gates: dict[str, GateSpecDto] = {}
+        for key, node in workflow.nodes.items():
+            requires = workflow.predecessors(key)
+            if node.kind == "task":
+                step, _ = self.workflows.steps.resolve(node.uses)
+                tasks.append(
+                    DefinitionDto(
+                        id=key,
+                        objective=step.description,
+                        instructions=step.prompt,
+                        inputs=step.inputs,
+                        constraints=(),
+                        outputs=step.outputs,
+                        criteria=step.done_when,
+                        requires=requires,
+                        step=str(step.ref),
+                        params=resolve_params(step, node.with_),
+                        writes=step.writes,
+                        reads_forbidden=step.reads_forbidden,
+                        skills=step.requires.skills,
+                        agents=step.requires.agents,
+                    )
+                )
+            else:
+                gates[key] = GateSpecDto(
+                    kind="decision" if node.kind == "decision" else "approval",
+                    requires=requires,
+                    branches=workflow.branches(key) if node.kind == "decision" else {},
+                    label=node.label,
+                    resolution=node.resolve.choose(resolved) if node.resolve else None,
+                )
+        return CompiledWorkflowDto(
+            ref=f"{workflow.id}@{workflow.version}",
+            params=resolved,
+            tasks=tuple(tasks),
+            gates=gates,
+        )
+
+    def pin(self, ref: str, plan_id: str) -> None:
+        self.workflows.pin(ref, plan_id)
+
+
+class LibraryBriefRenderer:
+    """Every brief uses the library's fixed layout; harness tasks get it too."""
+
+    def render(self, brief: BriefDto) -> str:
+        task = brief.task
+        step_id, _, version = (task.step or f"{task.id}@1").partition("@")
+        step = Step(
+            id=step_id,
+            version=int(version or 1),
+            kind="task",
+            description=task.objective,
+            prompt=task.instructions,
+            # Harness inputs are prose; only step inputs name artifacts to look up.
+            inputs=task.inputs if task.step else (),
+            outputs=task.outputs,
+            writes=task.writes,
+            reads_forbidden=task.reads_forbidden,
+            requires=Requirements(skills=task.skills, agents=task.agents),
+            done_when=task.criteria,
+        )
+        constraints = list(task.constraints)
+        if not task.step:
+            constraints += [f"Input: {item}" for item in task.inputs]
+        constraints += [f"GUI check: {check}" for check in task.gui_checks]
+        for dep, outputs in brief.upstream_outputs.items():
+            constraints += [f"Upstream {dep} produced {name}: {v}" for name, v in outputs.items()]
+        context = BriefContext(
+            title=f"{task.id} ({task.step})" if task.step else task.id,
+            request=brief.request,
+            inputs=brief.inputs,
+            params=task.params,
+            constraints=tuple(constraints),
+        )
+        return render_brief(step, context, check_params=False)

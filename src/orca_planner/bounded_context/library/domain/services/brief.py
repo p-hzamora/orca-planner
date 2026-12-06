@@ -29,6 +29,7 @@ class BriefContext:
     prior_conclusions: str = ""
     params: Mapping[str, str] = field(default_factory=dict)
     constraints: tuple[str, ...] = ()
+    title: str | None = None
 
 
 def resolve_params(step: Step, given: Mapping[str, str]) -> dict[str, str]:
@@ -46,8 +47,9 @@ def _bullets(items: list[str]) -> str:
     return "\n".join(f"- {item}" for item in items)
 
 
-def render_brief(step: Step, context: BriefContext) -> str:
-    params = resolve_params(step, context.params)
+def render_brief(step: Step, context: BriefContext, *, check_params: bool = True) -> str:
+    """The brief; plans pass already-resolved parameters with check_params=False."""
+    params = resolve_params(step, context.params) if check_params else dict(context.params)
     inputs = "\n\n".join(
         f"### {name}\n\n{context.inputs[name].strip() if name in context.inputs else '(not provided)'}"
         for name in step.inputs
@@ -74,6 +76,6 @@ def render_brief(step: Step, context: BriefContext) -> str:
         ),
         "Done when": _bullets(list(step.done_when)),
     }
-    parts = [f"# {step.ref}: {step.description.strip()}"]
+    parts = [f"# {context.title or step.ref}: {step.description.strip()}"]
     parts += [f"## {name}\n\n{bodies[name]}" for name in SECTIONS if bodies[name]]
     return "\n\n".join(parts) + "\n"

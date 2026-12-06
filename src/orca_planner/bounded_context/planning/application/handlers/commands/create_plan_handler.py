@@ -1,10 +1,13 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from orca_planner.bounded_context.planning.application.dtos.plan_dto import PlanDto
+from orca_planner.bounded_context.planning.application.ports.i_library import IWorkflowCatalog
 from orca_planner.bounded_context.planning.application.ports.transactions.i_planning_unit_of_work import (
     IPlanningUnitOfWork,
 )
-from orca_planner.bounded_context.planning.domain.entities.plan import Plan
+from orca_planner.bounded_context.planning.domain.entities.gate import Gate
+from orca_planner.bounded_context.planning.domain.entities.plan import Plan, WorkflowPin
+from orca_planner.bounded_context.planning.domain.entities.task import TaskDefinition
 from orca_planner.exceptions.planning_errors import PlanExists
 
 
@@ -12,22 +15,41 @@ from orca_planner.exceptions.planning_errors import PlanExists
 class CreatePlan:
     id: str
     request: str
-    requested_tests: tuple[str, ...]
+    hitl: bool
+    workflow: str | None = None
+    params: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
 class CreatePlanHandler:
     uow: IPlanningUnitOfWork
+    catalog: IWorkflowCatalog
 
     async def handle(self, command: CreatePlan) -> PlanDto:
-        plan = Plan.create(command.id, command.request, list(command.requested_tests))
+        compiled = None
+        pin = None
+        if command.workflow is not None:
+            compiled = self.catalog.compile(command.workflow, command.params)
+            pin = WorkflowPin(ref=compiled.ref, params=dict(compiled.params))
+        plan = Plan.create(command.id, command.request, hitl=command.hitl, workflow=pin)
+        if compiled is not None:
+            plan.compile(
+                [TaskDefinition(**d.model_dump()) for d in compiled.tasks],
+                {k: Gate(**g.model_dump()) for k, g in compiled.gates.items()},
+            )
         async with self.uow.write(create=True) as repository:
             existing = await repository.find(plan.id)
-            if existing is None:
-                await repository.save(plan)
-                return PlanDto.from_plan(plan, "saved")
-            if existing.request == plan.request and (
-                [c.request for c in existing.cases] == [c.request for c in plan.cases]
-            ):
-                return PlanDto.from_plan(existing, "unchanged")
-            raise PlanExists(f"Plan {plan.id!r} already exists with different inputs.")
+            if existing is not None:
+                if (existing.request, existing.hitl, existing.workflow) == (
+                    plan.request,
+                    plan.hitl,
+                    plan.workflow,
+                ):
+                    return PlanDto.from_plan(existing, "unchanged")
+                raise PlanExists(f"Plan {plan.id!r} already exists with different inputs.")
+            if compiled is not None:
+                # Pin before saving: a stale pin only freezes a version, a missing one would
+                # let the workflow change under a running plan.
+                self.catalog.pin(compiled.ref, plan.id)
+            await repository.save(plan)
+            return PlanDto.from_plan(plan, "saved")

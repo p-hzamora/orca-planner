@@ -59,10 +59,11 @@ class OrcaWorkersAdapter:
 
     async def start(self, dispatch: DispatchDto, brief: BriefDto) -> WorkerReceipt:
         spec = (
-            "Execute this single orca-planner task in your assigned worktree. Follow its specification. "
+            "Execute this single orca-planner task in your assigned worktree. Follow the brief in "
+            "its content field. "
             "For required GUI checks use Orca computer use. Report outputs keyed by declared "
             "output name (absolute paths or immutable references), and evidence keyed by each "
-            "criterion, case number, and GUI check. Report back through worker_done. "
+            "criterion and GUI check. Report back through worker_done. "
             "The coordinator records the result in orca-planner.\n"
             + brief.model_dump_json(indent=2)
         )

@@ -15,6 +15,14 @@ class TaskDefinition:
     criteria: tuple[str, ...]
     requires: tuple[str, ...] = ()
     gui_checks: tuple[str, ...] = ()
+    # Set when the task runs a library step: the pinned step, its resolved parameters, the
+    # paths it may change or must not read, and the skills and agents it needs.
+    step: str | None = None
+    params: dict[str, str] = field(default_factory=dict)
+    writes: tuple[str, ...] = ()
+    reads_forbidden: tuple[str, ...] = ()
+    skills: tuple[str, ...] = ()
+    agents: tuple[str, ...] = ()
 
     def validate(self) -> None:
         for name in ("id", "objective", "instructions"):
@@ -34,7 +42,6 @@ class TaskDefinition:
 class Evidence:
     outputs: dict[str, str]
     criteria: dict[str, str]
-    cases: dict[str, str] = field(default_factory=dict)
     gui: dict[str, str] = field(default_factory=dict)
 
 

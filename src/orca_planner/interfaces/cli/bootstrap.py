@@ -18,21 +18,15 @@ from orca_planner.bounded_context.library.infrastructure.outbound.yaml_steps imp
     step_store,
 )
 from orca_planner.bounded_context.library.infrastructure.outbound.yaml_workflows import (
-    NoPlanPins,
+    PinRegistry,
     YamlWorkflowCodec,
     workflow_store,
-)
-from orca_planner.bounded_context.planning.application.handlers.commands.cover_case_handler import (
-    CoverCaseHandler,
 )
 from orca_planner.bounded_context.planning.application.handlers.commands.create_plan_handler import (
     CreatePlanHandler,
 )
 from orca_planner.bounded_context.planning.application.handlers.commands.orca_dispatch_handler import (
     OrcaDispatchHandler,
-)
-from orca_planner.bounded_context.planning.application.handlers.commands.specify_plan_handler import (
-    SpecifyPlanHandler,
 )
 from orca_planner.bounded_context.planning.application.handlers.commands.workflow_handler import (
     WorkflowHandler,
@@ -52,6 +46,10 @@ from orca_planner.bounded_context.planning.application.handlers.queries.task_bri
 from orca_planner.bounded_context.planning.infrastructure.inbound.harness_parser import (
     HarnessParser,
 )
+from orca_planner.bounded_context.planning.infrastructure.outbound.library.library_adapter import (
+    LibraryBriefRenderer,
+    LibraryCatalog,
+)
 from orca_planner.bounded_context.planning.infrastructure.outbound.orca.workers_adapter import (
     OrcaWorkersAdapter,
 )
@@ -67,8 +65,6 @@ from orca_planner.interfaces.cli.errors import InvalidSettings
 @dataclass(frozen=True)
 class Handlers:
     create: CreatePlanHandler
-    specify: SpecifyPlanHandler
-    cover: CoverCaseHandler
     show: ShowPlanHandler
     brief: TaskBriefHandler
     workflow: WorkflowHandler
@@ -117,7 +113,7 @@ def build_workflows() -> WorkflowLibrary:
         store=workflow_store(layers),
         codec=YamlWorkflowCodec(),
         steps=build_library(),
-        usage=NoPlanPins(),
+        usage=PinRegistry(CONFIG.parent),
     )
 
 
@@ -179,14 +175,13 @@ class CliState:
         )
         adapter = make_storage(backend, path)
         workflow = WorkflowHandler(adapter)
+        briefs = TaskBriefHandler(adapter, LibraryBriefRenderer())
         return Handlers(
-            CreatePlanHandler(adapter),
-            SpecifyPlanHandler(adapter),
-            CoverCaseHandler(adapter),
+            CreatePlanHandler(adapter, LibraryCatalog(build_workflows())),
             ShowPlanHandler(adapter),
-            TaskBriefHandler(adapter),
+            briefs,
             workflow,
-            OrcaDispatchHandler(workflow, adapter, OrcaWorkersAdapter()),
+            OrcaDispatchHandler(workflow, adapter, OrcaWorkersAdapter(), briefs),
             ParseHarnessHandler(HarnessParser()),
             PlanInstructionsHandler(adapter),
         )

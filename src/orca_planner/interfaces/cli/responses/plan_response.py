@@ -13,12 +13,17 @@ class DefinitionResponse(Response):
     criteria: tuple[str, ...]
     requires: tuple[str, ...] = ()
     gui_checks: tuple[str, ...] = ()
+    step: str | None = None
+    params: dict[str, str] = {}
+    writes: tuple[str, ...] = ()
+    reads_forbidden: tuple[str, ...] = ()
+    skills: tuple[str, ...] = ()
+    agents: tuple[str, ...] = ()
 
 
 class EvidenceResponse(Response):
     outputs: dict[str, str]
     criteria: dict[str, str]
-    cases: dict[str, str]
     gui: dict[str, str]
 
 
@@ -49,11 +54,6 @@ class TaskResponse(Response):
     attempts: tuple[AttemptResponse, ...]
 
 
-class CaseResponse(Response):
-    request: str
-    design: str | None
-
-
 class GateResponse(Response):
     kind: Literal["decision", "approval"]
     requires: tuple[str, ...]
@@ -66,9 +66,9 @@ class GateResponse(Response):
 class PlanResponse(Response):
     id: str
     request: str
-    specification: str | None
-    cases: tuple[CaseResponse, ...]
-    pending_cases: tuple[int, ...]
+    hitl: bool
+    workflow: str | None
+    params: dict[str, str]
     next_step: str
     outcome: Literal["saved", "unchanged", "current"]
     tasks: dict[str, TaskResponse]

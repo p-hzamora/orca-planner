@@ -11,12 +11,17 @@ class DefinitionDto(FrozenObject):
     criteria: tuple[str, ...]
     requires: tuple[str, ...] = ()
     gui_checks: tuple[str, ...] = ()
+    step: str | None = None
+    params: dict[str, str] = {}
+    writes: tuple[str, ...] = ()
+    reads_forbidden: tuple[str, ...] = ()
+    skills: tuple[str, ...] = ()
+    agents: tuple[str, ...] = ()
 
 
 class EvidenceDto(FrozenObject):
     outputs: dict[str, str]
     criteria: dict[str, str]
-    cases: dict[str, str] = {}
     gui: dict[str, str] = {}
 
 
