@@ -33,6 +33,31 @@ P3 and P4 can proceed in parallel once P2 defines the task and output contracts.
 - P2 complete. The CLI rejects missing prerequisites and cycles, preserves editable drafts, seals valid graphs, and reports ready tasks and blockers. P3 exports the full request, specification, requested checks, task definition, and upstream output map. P4 complete. A two-process race awarded exactly one claim. A stale report was rejected after retry, and completion released the join with both upstream outputs.
 - P5 in progress. `plot orca dispatch` and `plot orca reconcile` save the dispatch intent before launching, then attach the Orca receipt. `tests/test_orca.py` drives the CLI against a fake Orca executable (`ORCA_CLI_COMMAND`). Covered: both roots dispatched, a repeated dispatch from a fresh process starts no second worker, a lost receipt is recovered by `reconcile` or a repeated dispatch, a conflicting placement is refused, a failed worker is retried under a new assignment, and the join is refused until both results are recorded. Its brief then carries both upstream outputs. The live Orca run `run_de941e1c413a` started both roots in separate worktrees, and both succeeded. Still open: record those results in Plot, then dispatch the join live. A launch that never reached Orca cannot be reconciled. Fail the attempt, retry it, and dispatch under a new assignment. P6–P7 pending.
 
+## Next: orca-planner (O1–O8)
+
+The design in [docs/design/orca-planner.md](docs/design/orca-planner.md) was agreed on
+2026-12-06. Plot becomes orca-planner: reusable, versioned steps and workflows (decision
+diagrams), maximal parallelism, a required human-in-the-loop flag, pluggable storage and
+memory, and stored conclusions.
+
+- **P5 is paused.** Orca execution stays behind `IOrcaWorkers` and resumes after O8.
+- **P6 and P7 are superseded.** Review, revision and closeout become library steps (verify,
+  docs, conclude). The end-to-end walkthrough is part of O5–O7.
+
+| ID | Deliverable | Depends on | Acceptance evidence |
+| --- | --- | --- | --- |
+| O1 | Rename to `orca-planner` (package `orca_planner`), drop v0.1/v0.2 compatibility | — | Installed `orca-planner` command passes the existing suite; no `plot` imports remain |
+| O2 | Storage port with file (default) and SQLite adapters, selected in `.orca-planner/config.toml` | O1 | One contract suite (claim race, resume, retry) passes on both adapters |
+| O3 | Step library: schema, `step` commands, versioning, fixed brief layout, built-in starter steps | O1 | Editing a pinned step creates a new version; a brief renders the step prompt verbatim in the fixed sections; missing required skills are reported |
+| O4 | Workflow library: harness nodes with `uses`, `workflow` commands, decision `resolve` rules | O1 | `feature-tdd` validates and renders as Mermaid; an unknown step version or an unresolvable decision is rejected with the node name |
+| O5 | Plans from workflows: pinning, required `--hitl`/`--no-hitl`, params, declared outputs; intake/specify/test-design as library steps | O3, O4 | Omitting the HITL flag exits 2; `--no-hitl` refuses to seal with an open decision; completion without a declared output is refused |
+| O6 | Parallelism: ready set from data dependencies and write conflicts, unnecessary-edge lint, tracked splits | O5 | docs and conclude are ready together after verify; overlapping `writes` serialize; a split task shows `split_from` and its parent completes only with all children |
+| O7 | Reuse: user and built-in layers, run statistics, `promote`, `export`/`import` | O5 | Promotion is refused without a run that passed verify and finished; a bundle imports into another project and refuses a conflicting version |
+| O8 | Memory port (file, none, command) and conclusion format | O5 | A noesis-style command adapter receives the conclusion; a failing adapter logs a warning and does not block the plan |
+
+O2 can be built alongside O3 and O4, which can be built in parallel with each other. O6, O7
+and O8 can proceed in parallel once O5 passes.
+
 ## Starting P2 from a fresh session
 
 Read the P1 examples in README.md and run `uv run pytest` before changing the workflow. Extend the planning aggregate under `src/plot/bounded_context/planning/domain/`. Place the use cases in `application/handlers/`, behind the existing repository and transaction ports. Add SQLite persistence under `infrastructure/outbound/persistence/`. Expose the use cases through the CLI bootstrap, command modules and versioned responses in `src/plot/interfaces/cli/`. Run `uv run lint-imports` alongside the tests. Extend the saved model with defaults so a P1 plan still loads.
