@@ -14,6 +14,7 @@ from orca_planner.interfaces.cli.commands.diagram_commands import decision_app, 
 from orca_planner.interfaces.cli.commands.instructions_commands import instructions
 from orca_planner.interfaces.cli.commands.orca_commands import orca_app
 from orca_planner.interfaces.cli.commands.plan_commands import plan_app
+from orca_planner.interfaces.cli.commands.program_commands import program_app
 from orca_planner.interfaces.cli.commands.skills_commands import skills_app
 from orca_planner.interfaces.cli.commands.step_commands import step_app
 from orca_planner.interfaces.cli.commands.task_commands import task_app
@@ -33,6 +34,7 @@ app = typer.Typer(
 )
 app.add_typer(plan_app, name="plan", help="Create, decompose and resume plans.")
 app.command()(instructions)
+app.add_typer(program_app, name="program", help="Compile and inspect programs of linked plans.")
 app.add_typer(orca_app, name="orca")
 app.add_typer(task_app, name="task")
 app.add_typer(diagram_app, name="diagram", help="Validate and compile a decision diagram.")

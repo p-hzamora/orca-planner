@@ -24,6 +24,9 @@ from orca_planner.bounded_context.library.infrastructure.outbound.yaml_workflows
     YamlWorkflowCodec,
     workflow_store,
 )
+from orca_planner.bounded_context.planning.application.handlers.commands.compile_program_handler import (
+    CompileProgramHandler,
+)
 from orca_planner.bounded_context.planning.application.handlers.commands.create_plan_handler import (
     CreatePlanHandler,
 )
@@ -45,14 +48,23 @@ from orca_planner.bounded_context.planning.application.handlers.queries.parse_ha
 from orca_planner.bounded_context.planning.application.handlers.queries.plan_events_handler import (
     PlanEventsHandler,
 )
+from orca_planner.bounded_context.planning.application.handlers.queries.program_instructions_handler import (
+    ProgramInstructionsHandler,
+)
 from orca_planner.bounded_context.planning.application.handlers.queries.show_plan_handler import (
     ShowPlanHandler,
+)
+from orca_planner.bounded_context.planning.application.handlers.queries.show_program_handler import (
+    ShowProgramHandler,
 )
 from orca_planner.bounded_context.planning.application.handlers.queries.task_brief_handler import (
     TaskBriefHandler,
 )
 from orca_planner.bounded_context.planning.infrastructure.inbound.harness_parser import (
     HarnessParser,
+)
+from orca_planner.bounded_context.planning.infrastructure.inbound.program_parser import (
+    ProgramParser,
 )
 from orca_planner.bounded_context.planning.infrastructure.outbound.library.library_adapter import (
     LibraryBriefRenderer,
@@ -89,6 +101,9 @@ class Handlers:
     harness: ParseHarnessHandler
     instructions: PlanInstructionsHandler
     events: PlanEventsHandler
+    compile_program: CompileProgramHandler
+    show_program: ShowProgramHandler
+    program_instructions: ProgramInstructionsHandler
 
 
 CONFIG = Path(".orca-planner/config.toml")
@@ -226,7 +241,7 @@ class CliState:
         memory = build_memory()
         archive = EvidenceArchive(path if backend == "file" else path.parent)
         workflow = WorkflowHandler(adapter, catalog, memory, archive)
-        briefs = TaskBriefHandler(adapter, LibraryBriefRenderer(), memory)
+        briefs = TaskBriefHandler(adapter, LibraryBriefRenderer(), memory, programs=adapter)
         return Handlers(
             CreatePlanHandler(adapter, catalog),
             ShowPlanHandler(adapter),
@@ -236,4 +251,7 @@ class CliState:
             ParseHarnessHandler(HarnessParser()),
             PlanInstructionsHandler(adapter),
             PlanEventsHandler(adapter),
+            CompileProgramHandler(adapter, catalog, ProgramParser()),
+            ShowProgramHandler(adapter),
+            ProgramInstructionsHandler(adapter),
         )

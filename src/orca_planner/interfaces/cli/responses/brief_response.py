@@ -8,6 +8,7 @@ class BriefResponse(Response):
     task: DefinitionResponse
     upstream_outputs: dict[str, dict[str, str]]
     inputs: dict[str, str]
+    imports: dict[str, str] = {}
     prior_conclusions: tuple[str, ...]
     content: str
     warnings: tuple[str, ...]

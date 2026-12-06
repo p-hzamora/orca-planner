@@ -17,7 +17,9 @@ from orca_planner.bounded_context.planning.application.ports.i_library import (
     GateSpecDto,
     RunDto,
 )
-from orca_planner.exceptions.library_errors import InvalidParameter
+from orca_planner.exceptions.library_errors import InvalidParameter, InvalidWorkflow
+
+_OPEN_INPUT = "that no earlier node produces"
 
 
 class LibraryCatalog:
@@ -27,7 +29,14 @@ class LibraryCatalog:
     def compile(self, ref: str, params: dict[str, str]) -> CompiledWorkflowDto:
         parsed = StepRef.parse(ref)
         workflow, _ = self.workflows.resolve(parsed.id, parsed.version)
-        self.workflows.check(workflow)
+        try:
+            self.workflows.check(workflow)
+        except InvalidWorkflow as error:
+            # An input no earlier node produces may come from another plan of a program. The
+            # plan refuses it at seal time when nothing supplies it.
+            problems = error.metadata.get("errors", [])
+            if not problems or any(_OPEN_INPUT not in p["message"] for p in problems):
+                raise
         if unknown := sorted(set(params) - set(workflow.params)):
             raise InvalidParameter(
                 f"Workflow {workflow.id!r} has no parameters {unknown}.",

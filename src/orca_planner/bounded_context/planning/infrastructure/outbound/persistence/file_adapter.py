@@ -16,19 +16,35 @@ from pydantic import TypeAdapter, ValidationError
 from orca_planner.bounded_context.planning.application.dtos.brief_dto import BriefDto
 from orca_planner.bounded_context.planning.application.dtos.event_dto import EventDto
 from orca_planner.bounded_context.planning.application.dtos.plan_dto import PlanDto
+from orca_planner.bounded_context.planning.application.dtos.program_dto import (
+    ImportedInputsDto,
+    ProgramDto,
+)
 from orca_planner.bounded_context.planning.domain.entities.event import PlanEvent
 from orca_planner.bounded_context.planning.domain.entities.plan import PLAN_ID, Plan
-from orca_planner.exceptions.planning_errors import InvalidPlan, StoreError, UnknownPlan
+from orca_planner.bounded_context.planning.domain.entities.program import PROGRAM_ID, Program
+from orca_planner.bounded_context.planning.domain.services.program_readiness import (
+    imported_inputs,
+)
+from orca_planner.exceptions.planning_errors import (
+    InvalidPlan,
+    StoreError,
+    UnknownPlan,
+    UnknownProgram,
+)
 
 _DOCUMENT = TypeAdapter(Plan)
+_PROGRAM = TypeAdapter(Program)
 
 
 class FilePlanRepository:
     """Reads plans from disk and buffers saves until the unit of work commits."""
 
-    def __init__(self, plans: Path) -> None:
+    def __init__(self, plans: Path, programs: Path) -> None:
         self.plans = plans
+        self.programs = programs
         self.pending: dict[str, Plan] = {}
+        self.pending_programs: dict[str, Program] = {}
         self.events: dict[str, list[PlanEvent]] = {}
 
     def document(self, plan_id: str) -> Path | None:
@@ -48,6 +64,39 @@ class FilePlanRepository:
 
     async def save(self, plan: Plan) -> None:
         self.pending[plan.id] = plan
+
+    def program_document(self, program_id: str) -> Path | None:
+        return (
+            self.programs / program_id / "program.json"
+            if PROGRAM_ID.fullmatch(program_id)
+            else None
+        )
+
+    async def find_program(self, program_id: str) -> Program | None:
+        if program_id in self.pending_programs:
+            return self.pending_programs[program_id]
+        path = self.program_document(program_id)
+        if path is None or not path.exists():
+            return None
+        try:
+            return _PROGRAM.validate_json(path.read_bytes())
+        except ValidationError as error:
+            raise InvalidPlan(f"Cannot read the saved program {program_id!r}.") from error
+
+    async def save_program(self, program: Program) -> None:
+        self.pending_programs[program.id] = program
+
+    async def program_of(self, plan_id: str) -> Program | None:
+        for pending in self.pending_programs.values():
+            if plan_id in pending.plans:
+                return pending
+        if not self.programs.is_dir():
+            return None
+        for path in sorted(self.programs.glob("*/program.json")):
+            program = await self.find_program(path.parent.name)
+            if program is not None and plan_id in program.plans:
+                return program
+        return None
 
     async def log(self, plan_id: str, events: list[PlanEvent]) -> None:
         self.events.setdefault(plan_id, []).extend(events)
@@ -71,17 +120,32 @@ class FilePlanRepository:
         if None in targets.values():
             bad = sorted(k for k, v in targets.items() if v is None)
             raise InvalidPlan(f"Plan IDs {bad} cannot be stored.")
+        program_targets = {pid: self.program_document(pid) for pid in self.pending_programs}
+        if None in program_targets.values():
+            bad = sorted(k for k, v in program_targets.items() if v is None)
+            raise InvalidPlan(f"Program IDs {bad} cannot be stored.")
+        documents: list[tuple[Path, bytes]] = [
+            (path, _DOCUMENT.dump_json(self.pending[plan_id], indent=2))
+            for plan_id, path in targets.items()
+            if path is not None
+        ]
+        documents += [
+            (path, _PROGRAM.dump_json(self.pending_programs[program_id], indent=2))
+            for program_id, path in program_targets.items()
+            if path is not None
+        ]
         # Stage every document first, then rename them into place: a failure while staging
         # leaves every saved plan untouched. Readers see the old or new plan, never a partial.
+        # Plans go first and programs last, so a crash leaves plans without a program, which
+        # a repeated compile adopts.
         staged: list[tuple[str, Path]] = []
         try:
-            for plan_id, path in targets.items():
-                assert path is not None
+            for path, content in documents:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 fd, temp = tempfile.mkstemp(dir=path.parent, prefix=".plan-", suffix=".json")
                 staged.append((temp, path))
                 with os.fdopen(fd, "wb") as file:
-                    file.write(_DOCUMENT.dump_json(self.pending[plan_id], indent=2))
+                    file.write(content)
                     file.flush()
                     os.fsync(file.fileno())
             for temp, path in staged:
@@ -115,6 +179,7 @@ class FilePlanningAdapter:
     def __init__(self, root: Path) -> None:
         self.root = root
         self.plans = root / "plans"
+        self.programs = root / "programs"
 
     def _check_root(self) -> None:
         if self.root.exists() and not self.root.is_dir():
@@ -143,7 +208,7 @@ class FilePlanningAdapter:
         except OSError as error:
             raise StoreError(f"Cannot use the plan store at {self.root}.") from error
         try:
-            repository = FilePlanRepository(self.plans)
+            repository = FilePlanRepository(self.plans, self.programs)
             yield repository
             # Reached only when the use case finished without raising: commit its saves.
             try:
@@ -158,7 +223,7 @@ class FilePlanningAdapter:
         if not self.plans.is_dir():
             raise UnknownPlan(f"No plans at {self.root}.")
         try:
-            plan = await FilePlanRepository(self.plans).find(plan_id)
+            plan = await FilePlanRepository(self.plans, self.programs).find(plan_id)
         except OSError as error:
             raise StoreError(f"Cannot read the plan store at {self.root}.") from error
         if plan is None:
@@ -184,3 +249,43 @@ class FilePlanningAdapter:
             )
         except (OSError, ValidationError) as error:
             raise InvalidPlan(f"Cannot read the event log of {plan_id!r}.") from error
+
+    async def _program(self, program_id: str) -> Program:
+        self._check_root()
+        if not self.programs.is_dir():
+            raise UnknownProgram(f"No programs at {self.root}.")
+        try:
+            program = await FilePlanRepository(self.plans, self.programs).find_program(program_id)
+        except OSError as error:
+            raise StoreError(f"Cannot read the plan store at {self.root}.") from error
+        if program is None:
+            raise UnknownProgram(f"Program {program_id!r} does not exist.")
+        return program
+
+    async def _program_plans(self, program: Program) -> dict[str, Plan]:
+        repository = FilePlanRepository(self.plans, self.programs)
+        plans: dict[str, Plan] = {}
+        try:
+            for plan_id in program.plans:
+                plan = await repository.find(plan_id)
+                if plan is None:
+                    raise InvalidPlan(f"Program {program.id!r} lists the missing plan {plan_id!r}.")
+                plans[plan_id] = plan
+        except OSError as error:
+            raise StoreError(f"Cannot read the plan store at {self.root}.") from error
+        return plans
+
+    async def program(self, program_id: str) -> ProgramDto:
+        program = await self._program(program_id)
+        return ProgramDto.from_program(program, await self._program_plans(program), "current")
+
+    async def imports(self, plan_id: str, task_id: str) -> ImportedInputsDto:
+        await self._read(plan_id)
+        try:
+            program = await FilePlanRepository(self.plans, self.programs).program_of(plan_id)
+        except OSError as error:
+            raise StoreError(f"Cannot read the plan store at {self.root}.") from error
+        if program is None:
+            return ImportedInputsDto(inputs={}, sources={})
+        plans = await self._program_plans(program)
+        return ImportedInputsDto.of(imported_inputs(program, plans, plan_id, task_id))

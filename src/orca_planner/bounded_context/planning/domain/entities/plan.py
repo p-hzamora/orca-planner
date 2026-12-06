@@ -47,6 +47,9 @@ class Plan:
     tasks: dict[str, Task] = field(default_factory=dict)
     sealed: bool = False
     gates: dict[str, Gate] = field(default_factory=dict)
+    # Step inputs another plan hands over through a program link. No task of this plan
+    # produces them. Sorted and unique; empty for every plan outside a program.
+    imports: tuple[str, ...] = ()
 
     @classmethod
     def create(
@@ -215,6 +218,66 @@ class Plan:
                 deps.discard(key)
         return order + sorted(waiting, key=index.__getitem__)  # a cycle; seal() reports it
 
+    def order(self) -> list[str]:
+        """Every node in dependency order."""
+        return self._order()
+
+    def ancestors(self, key: str) -> frozenset[str]:
+        """Every node that must be done before this one."""
+        return frozenset(self._ancestors(key))
+
+    def conditional(self, key: str) -> bool:
+        """True when the node is skipped, or has an unresolved decision gate among its
+        ancestors, so it may never run."""
+        return key in self.skipped or any(
+            (gate := self.gates.get(node)) is not None
+            and gate.kind == "decision"
+            and gate.resolution is None
+            for node in self._ancestors(key)
+        )
+
+    def producers(self, output: str) -> tuple[str, ...]:
+        """Workflow-defined tasks (split_from is None) that declare `output`, in task order."""
+        return tuple(
+            key
+            for key, task in self.tasks.items()
+            if task.definition.split_from is None and output in task.definition.outputs
+        )
+
+    def importers(self, name: str) -> tuple[str, ...]:
+        """Leaf tasks (no children) that need imported input `name`.
+
+        A task needs it when `name` is in its step inputs, or in the inputs of any task in
+        its `split_from` chain, and no in-plan ancestor of the task produces `name`.
+        """
+        found: list[str] = []
+        for key, task in self.tasks.items():
+            if task.children or not self._takes(key, name):
+                continue
+            if any(
+                node in self.tasks and name in self.tasks[node].definition.outputs
+                for node in self._ancestors(key)
+            ):
+                continue
+            found.append(key)
+        return tuple(found)
+
+    def _takes(self, key: str, name: str) -> bool:
+        seen: set[str] = set()
+        node: str | None = key
+        while node is not None and node in self.tasks and node not in seen:
+            seen.add(node)
+            definition = self.tasks[node].definition
+            if definition.step is not None and name in definition.inputs:
+                return True
+            node = definition.split_from
+        return False
+
+    def delivery(self, key: str) -> dict[str, str] | None:
+        """Outputs a task delivered (children merged for a split parent); None until then."""
+        self.task(key)
+        return self._delivered(key)
+
     def _ancestors(self, key: str) -> set[str]:
         seen: set[str] = set()
         frontier = list(self._requires(key))
@@ -282,7 +345,7 @@ class Plan:
             definition = self.tasks[key].definition
             if definition.step is None:
                 continue
-            produced = {"request"}
+            produced = {"request", *self.imports}
             for node in self._ancestors(key):
                 if node in self.tasks:
                     produced.update(self.tasks[node].definition.outputs)
@@ -427,19 +490,27 @@ class Plan:
                     found[name] = self.request
         return found
 
-    def compile(self, definitions: list[TaskDefinition], gates: dict[str, Gate]) -> bool:
+    def compile(
+        self,
+        definitions: list[TaskDefinition],
+        gates: dict[str, Gate],
+        imports: tuple[str, ...] = (),
+    ) -> bool:
         """Store a whole harness and seal it; the same harness again changes nothing."""
+        wanted = tuple(sorted(set(imports)))
         if self.sealed:
             same = {d.id: d for d in definitions} == {
                 k: t.definition for k, t in self.tasks.items()
             }
             if (
                 same
+                and wanted == self.imports
                 and self.gates.keys() == gates.keys()
                 and all(self.gates[k].same_shape(g) for k, g in gates.items())
             ):
                 return False
             raise WorkflowGate("The task graph is sealed with a different harness.")
+        self.imports = wanted
         for definition in definitions:
             self.put(definition)
         self.gates = gates

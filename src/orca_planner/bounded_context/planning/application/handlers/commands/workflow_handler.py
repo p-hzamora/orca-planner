@@ -29,8 +29,14 @@ from orca_planner.bounded_context.planning.domain.entities.task import (
     Evidence,
     TaskDefinition,
 )
+from orca_planner.bounded_context.planning.domain.repositories.i_planning_repository import (
+    IPlanningRepository,
+)
+from orca_planner.bounded_context.planning.domain.services.program_readiness import (
+    cross_blockers_of,
+)
 from orca_planner.bounded_context.planning.domain.services.transitions import transitions
-from orca_planner.exceptions.planning_errors import UnknownPlan
+from orca_planner.exceptions.planning_errors import InvalidPlan, UnknownPlan, WorkflowGate
 from orca_planner.utils import FrozenObject
 
 
@@ -106,6 +112,8 @@ class WorkflowHandler:
             before = deepcopy(plan)
             if not command.apply(plan):
                 return PlanDto.from_plan(plan, "unchanged")
+            if isinstance(command, ClaimTask | ReserveDispatch):
+                await self._check_program(repository, plan.id, command.key, before)
             await repository.save(plan)
             await repository.log(plan.id, transitions(before, plan, getattr(command, "key", None)))
         # After the commit, so a run is never recorded for a change that was not saved.
@@ -129,6 +137,32 @@ class WorkflowHandler:
                     events = [PlanEvent(kind="warning", detail={"message": w}) for w in warnings]
                     await repository.log(plan.id, events)
         return PlanDto.from_plan(plan, "saved", tuple(warnings))
+
+    @staticmethod
+    async def _check_program(
+        repository: IPlanningRepository, plan_id: str, key: str, before: Plan
+    ) -> None:
+        """Refuse a fresh claim whose task waits for another plan of its program.
+
+        `before` is the plan as read: only pending tasks are evaluated, and a replayed claim
+        never gets here.
+        """
+        program = await repository.program_of(plan_id)
+        if program is None:
+            return
+        plans: dict[str, Plan] = {}
+        for other_id in program.plans:
+            if other_id == plan_id:
+                plans[other_id] = before
+            elif (other := await repository.find(other_id)) is None:
+                raise InvalidPlan(f"Program {program.id!r} lists the missing plan {other_id!r}.")
+            else:
+                plans[other_id] = other
+        if blockers := cross_blockers_of(program, plans, plan_id, key):
+            raise WorkflowGate(
+                f"Task {key!r} is waiting on {list(blockers)} in program {program.id!r}.",
+                {"waiting_for": list(blockers), "program": program.id},
+            )
 
 
 class ClaimTask(FrozenObject):

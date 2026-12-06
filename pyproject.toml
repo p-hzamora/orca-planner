@@ -106,3 +106,12 @@ source_modules = [
     "orca_planner.bounded_context.library.application",
 ]
 forbidden_modules = ["typer", "click", "yaml", "orca_planner.bounded_context.planning"]
+
+[[tool.importlinter.contracts]]
+name = "The plan aggregate does not know programs"
+type = "forbidden"
+source_modules = ["orca_planner.bounded_context.planning.domain.entities.plan"]
+forbidden_modules = [
+    "orca_planner.bounded_context.planning.domain.entities.program",
+    "orca_planner.bounded_context.planning.domain.services.program_readiness",
+]
