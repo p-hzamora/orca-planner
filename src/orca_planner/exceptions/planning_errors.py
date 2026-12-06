@@ -1,3 +1,5 @@
+from collections.abc import Mapping, Sequence
+
 from orca_planner.exceptions.base import (
     ApplicationException,
     DomainException,
@@ -73,3 +75,35 @@ class InvalidConclusion(DomainException):
 class MemoryUnavailable(InfrastructureException):
     __error_code__ = "memory_unavailable"
     next_steps = ("Check the [memory] settings in .orca-planner/config.toml.",)
+
+
+class InvalidProgram(DomainException):
+    __error_code__ = "invalid_program"
+    next_steps = ("Fix the listed plans and outputs and compile again; nothing was created.",)
+
+    @classmethod
+    def of(cls, errors: Sequence[Mapping[str, object]]) -> InvalidProgram:
+        """One error carrying every problem; each has plan, node, output, line and message."""
+        parts: list[str] = []
+        for error in errors:
+            plan, node, line = error.get("plan"), error.get("node"), error.get("line")
+            prefix = "" if plan is None else f"{plan}: " if node is None else f"{plan}:{node}: "
+            suffix = f" (line {line})" if line else ""
+            parts.append(f"{prefix}{error['message']}{suffix}")
+        return cls(
+            f"{len(parts)} program error(s): " + "; ".join(parts),
+            {"errors": [dict(error) for error in errors]},
+        )
+
+
+class ProgramExists(ApplicationException):
+    __error_code__ = "program_exists"
+    next_steps = ("Inspect it with 'orca-planner program show PROGRAM_ID' or choose a new ID.",)
+
+
+class UnknownProgram(ApplicationException):
+    __error_code__ = "unknown_program"
+    __http_error__ = 404
+    next_steps = (
+        "Check the program ID and --store path, or run 'orca-planner program compile FILE --yes'.",
+    )

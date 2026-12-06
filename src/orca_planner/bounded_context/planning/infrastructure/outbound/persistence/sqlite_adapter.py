@@ -11,11 +11,25 @@ from pydantic import TypeAdapter, ValidationError
 from orca_planner.bounded_context.planning.application.dtos.brief_dto import BriefDto
 from orca_planner.bounded_context.planning.application.dtos.event_dto import EventDto
 from orca_planner.bounded_context.planning.application.dtos.plan_dto import PlanDto
+from orca_planner.bounded_context.planning.application.dtos.program_dto import (
+    ImportedInputsDto,
+    ProgramDto,
+)
 from orca_planner.bounded_context.planning.domain.entities.event import PlanEvent
 from orca_planner.bounded_context.planning.domain.entities.plan import Plan
-from orca_planner.exceptions.planning_errors import InvalidPlan, StoreError, UnknownPlan
+from orca_planner.bounded_context.planning.domain.entities.program import Program
+from orca_planner.bounded_context.planning.domain.services.program_readiness import (
+    imported_inputs,
+)
+from orca_planner.exceptions.planning_errors import (
+    InvalidPlan,
+    StoreError,
+    UnknownPlan,
+    UnknownProgram,
+)
 
 _DOCUMENT = TypeAdapter(Plan)
+_PROGRAM = TypeAdapter(Program)
 
 
 def now() -> str:
@@ -50,6 +64,51 @@ class PlanRepositoryAdapter:
             [(plan_id, stamp, e.kind, e.node, json.dumps(e.detail)) for e in events],
         )
 
+    async def find_program(self, program_id: str) -> Program | None:
+        try:
+            async with self.db.execute(
+                "SELECT document FROM programs WHERE id = ?", (program_id,)
+            ) as cursor:
+                row = await cursor.fetchone()
+        except sqlite3.OperationalError:
+            return None  # no program was ever saved
+        if row is None:
+            return None
+        try:
+            return _PROGRAM.validate_json(row[0])
+        except ValidationError as error:
+            raise InvalidPlan(f"Cannot read the saved program {program_id!r}.") from error
+
+    async def save_program(self, program: Program) -> None:
+        await self.db.execute(
+            "INSERT INTO programs (id, document) VALUES (?, ?) "
+            "ON CONFLICT(id) DO UPDATE SET document = excluded.document",
+            (program.id, _PROGRAM.dump_json(program).decode()),
+        )
+        await self.db.executemany(
+            "INSERT INTO program_plans (plan_id, program_id) VALUES (?, ?)",
+            [(plan_id, program.id) for plan_id in program.plans],
+        )
+
+    async def program_of(self, plan_id: str) -> Program | None:
+        try:
+            async with self.db.execute(
+                "SELECT program_id FROM program_plans WHERE plan_id = ?", (plan_id,)
+            ) as cursor:
+                row = await cursor.fetchone()
+        except sqlite3.OperationalError:
+            return None
+        return None if row is None else await self.find_program(row[0])
+
+    async def program_plans(self, program: Program) -> dict[str, Plan]:
+        plans: dict[str, Plan] = {}
+        for plan_id in program.plans:
+            plan = await self.find(plan_id)
+            if plan is None:
+                raise InvalidPlan(f"Program {program.id!r} lists the missing plan {plan_id!r}.")
+            plans[plan_id] = plan
+        return plans
+
 
 class SQLitePlanningAdapter:
     """A transaction per write and an independent read connection per query."""
@@ -83,6 +142,13 @@ class SQLitePlanningAdapter:
                 "plan_id TEXT NOT NULL, at TEXT NOT NULL, kind TEXT NOT NULL, node TEXT, "
                 "detail TEXT NOT NULL)"
             )
+            await db.execute(
+                "CREATE TABLE IF NOT EXISTS programs (id TEXT PRIMARY KEY, document TEXT NOT NULL)"
+            )
+            await db.execute(
+                "CREATE TABLE IF NOT EXISTS program_plans "
+                "(plan_id TEXT PRIMARY KEY, program_id TEXT NOT NULL)"
+            )
             yield PlanRepositoryAdapter(db)
             await db.commit()
             # Closing the connection rolls back if the use case raises before commit.
@@ -115,3 +181,31 @@ class SQLitePlanningAdapter:
             EventDto(at=at, kind=kind, node=node, detail=json.loads(detail))
             for at, kind, node, detail in rows
         )
+
+    @asynccontextmanager
+    async def _connect_programs(self) -> AsyncIterator[aiosqlite.Connection]:
+        try:
+            async with self._connect("ro") as db:
+                yield db
+        except UnknownPlan as error:  # no database file: no programs either
+            raise UnknownProgram(f"No programs at {self.path}.") from error
+
+    async def program(self, program_id: str) -> ProgramDto:
+        async with self._connect_programs() as db:
+            repository = PlanRepositoryAdapter(db)
+            program = await repository.find_program(program_id)
+            if program is None:
+                raise UnknownProgram(f"Program {program_id!r} does not exist.")
+            plans = await repository.program_plans(program)
+        return ProgramDto.from_program(program, plans, "current")
+
+    async def imports(self, plan_id: str, task_id: str) -> ImportedInputsDto:
+        async with self._connect("ro") as db:
+            repository = PlanRepositoryAdapter(db)
+            if await repository.find(plan_id) is None:
+                raise UnknownPlan(f"Plan {plan_id!r} does not exist.")
+            program = await repository.program_of(plan_id)
+            if program is None:
+                return ImportedInputsDto(inputs={}, sources={})
+            plans = await repository.program_plans(program)
+        return ImportedInputsDto.of(imported_inputs(program, plans, plan_id, task_id))

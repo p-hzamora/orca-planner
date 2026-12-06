@@ -10,15 +10,24 @@ class StepResponse(Response):
     commands: tuple[str, ...]
     options: dict[str, tuple[str, ...]]
     blocked_by: tuple[str, ...]
+    plan: str | None = None
 
 
 class BlockedResponse(Response):
     node: str
     waiting_for: tuple[str, ...]
+    plan: str | None = None
 
 
 class InstructionsResponse(Response):
     plan_id: str
+    protocol: tuple[str, ...]
+    steps: tuple[StepResponse, ...]
+    blocked: tuple[BlockedResponse, ...]
+
+
+class ProgramInstructionsResponse(Response):
+    program_id: str
     protocol: tuple[str, ...]
     steps: tuple[StepResponse, ...]
     blocked: tuple[BlockedResponse, ...]

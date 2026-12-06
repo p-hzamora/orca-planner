@@ -10,6 +10,8 @@ class BriefDto(FrozenObject):
     upstream_outputs: dict[str, dict[str, str]]
     # Declared step inputs, each taken from the nearest upstream task that produced it.
     inputs: dict[str, str] = {}
+    # Inputs another plan of the program handed over: name -> "plan:task" that produced it.
+    imports: dict[str, str] = {}
     # Earlier conclusions recalled from memory, for the plan step.
     prior_conclusions: tuple[str, ...] = ()
     # The executor brief in the fixed section layout.

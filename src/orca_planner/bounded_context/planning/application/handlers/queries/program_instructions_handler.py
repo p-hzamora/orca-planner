@@ -1,0 +1,68 @@
+from dataclasses import dataclass
+
+from orca_planner.bounded_context.planning.application.dtos.instructions_dto import (
+    BlockedDto,
+    ProgramInstructionsDto,
+    StepDto,
+)
+from orca_planner.bounded_context.planning.application.handlers.queries.instructions_handler import (
+    PROTOCOL,
+    build,
+)
+from orca_planner.bounded_context.planning.application.ports.read_repositories import (
+    IProgramReadRepository,
+)
+from orca_planner.utils import FrozenObject
+
+PROGRAM_PROTOCOL = (
+    *(rule.replace("instructions PLAN", "instructions --program PROGRAM") for rule in PROTOCOL),
+    "Each step names its `plan`, and every command already carries that plan's ID. `plan show`, "
+    "`instructions PLAN` and `task brief` are plan-local and may list a task that `claim` "
+    "refuses; trust this response and `orca-planner program show PROGRAM`.",
+)
+
+
+class ProgramInstructions(FrozenObject):
+    program_id: str
+
+
+@dataclass
+class ProgramInstructionsHandler:
+    repository: IProgramReadRepository
+
+    async def handle(self, query: ProgramInstructions) -> ProgramInstructionsDto:
+        dto = await self.repository.program(query.program_id)
+        steps: list[StepDto] = []
+        blocked: list[BlockedDto] = []
+        for plan_id in dto.order:
+            built = build(dto.plans[plan_id], done=False)
+            steps.extend(s.model_copy(update={"plan": plan_id}) for s in built.steps)
+            blocked.extend(
+                b.model_copy(
+                    update={
+                        "plan": plan_id,
+                        "waiting_for": tuple(
+                            w if ":" in w else f"{plan_id}:{w}" for w in b.waiting_for
+                        ),
+                    }
+                )
+                for b in built.blocked
+            )
+        if not steps and not blocked:
+            steps.append(
+                StepDto(
+                    kind="done",
+                    plan=None,
+                    node=None,
+                    title="Program complete",
+                    commands=(f"orca-planner program show {dto.id} --json",),
+                    options={},
+                    blocked_by=(),
+                )
+            )
+        return ProgramInstructionsDto(
+            program_id=dto.id,
+            protocol=PROGRAM_PROTOCOL,
+            steps=tuple(steps),
+            blocked=tuple(blocked),
+        )

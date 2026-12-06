@@ -41,7 +41,7 @@ class PlanInstructionsHandler:
         return build(await self.repository.show(query.plan_id))
 
 
-def build(plan: PlanDto) -> InstructionsDto:
+def build(plan: PlanDto, *, done: bool = True) -> InstructionsDto:
     if not plan.sealed:
         raise WorkflowGate("Seal the task graph (or compile a harness) before asking for steps.")
     pid = plan.id
@@ -145,7 +145,7 @@ def build(plan: PlanDto) -> InstructionsDto:
                 {"approved": ()},
             )
 
-    if not steps and not blocked:
+    if done and not steps and not blocked:
         step("done", None, "Plan complete", [f"orca-planner plan show {pid} --json"])
     return InstructionsDto(
         plan_id=pid, protocol=PROTOCOL, steps=tuple(steps), blocked=tuple(blocked)
