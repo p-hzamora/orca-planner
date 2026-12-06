@@ -45,6 +45,7 @@ def describe(plan: PlanResponse) -> str:
     for key, gate in plan.gates.items():
         state = "skipped" if gate.skipped else gate.resolution or "open"
         lines.append(f"{key} [{gate.kind}]: {state}")
+    lines += [f"Warning: {w}" for w in plan.warnings]
     return "\n".join(lines)
 
 

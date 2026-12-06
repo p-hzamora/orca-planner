@@ -27,6 +27,9 @@ from orca_planner.bounded_context.library.infrastructure.outbound.yaml_workflows
 from orca_planner.bounded_context.planning.application.handlers.commands.create_plan_handler import (
     CreatePlanHandler,
 )
+from orca_planner.bounded_context.planning.application.handlers.commands.keep_conclusion import (
+    MemoryKeeper,
+)
 from orca_planner.bounded_context.planning.application.handlers.commands.orca_dispatch_handler import (
     OrcaDispatchHandler,
 )
@@ -51,6 +54,12 @@ from orca_planner.bounded_context.planning.infrastructure.inbound.harness_parser
 from orca_planner.bounded_context.planning.infrastructure.outbound.library.library_adapter import (
     LibraryBriefRenderer,
     LibraryCatalog,
+)
+from orca_planner.bounded_context.planning.infrastructure.outbound.memory.memory_adapters import (
+    CommandMemory,
+    FileMemory,
+    LocalArtifacts,
+    NoMemory,
 )
 from orca_planner.bounded_context.planning.infrastructure.outbound.orca.workers_adapter import (
     OrcaWorkersAdapter,
@@ -134,6 +143,34 @@ def build_library() -> StepLibrary:
     )
 
 
+MEMORY_ADAPTERS = ("file", "none", "command")
+
+
+def build_memory() -> MemoryKeeper:
+    """`[memory] adapter` is file (default), none or command; command takes `recall` and
+    `remember` command lines."""
+    table = _project_table("memory")
+    for key, value in table.items():
+        if not isinstance(value, str):
+            raise InvalidSettings(f"[memory] {key} in {CONFIG} must be a string.")
+    adapter = str(table.get("adapter", "file"))
+    store: FileMemory | NoMemory | CommandMemory
+    if adapter == "file":
+        store = FileMemory(CONFIG.parent)
+    elif adapter == "none":
+        store = NoMemory()
+    elif adapter == "command":
+        recall, remember = table.get("recall"), table.get("remember")
+        if not recall and not remember:
+            raise InvalidSettings("[memory] adapter 'command' needs a recall or remember command.")
+        store = CommandMemory(str(recall) if recall else None, str(remember) if remember else None)
+    else:
+        raise InvalidSettings(
+            f"Unknown memory adapter {adapter!r}; use one of {list(MEMORY_ADAPTERS)}."
+        )
+    return MemoryKeeper(store, LocalArtifacts())
+
+
 def make_storage(backend: str, store: Path) -> FilePlanningAdapter | SQLitePlanningAdapter:
     if backend == "sqlite":
         return SQLitePlanningAdapter(store)
@@ -179,8 +216,9 @@ class CliState:
         )
         adapter = make_storage(backend, path)
         catalog = LibraryCatalog(build_workflows())
-        workflow = WorkflowHandler(adapter, catalog)
-        briefs = TaskBriefHandler(adapter, LibraryBriefRenderer())
+        memory = build_memory()
+        workflow = WorkflowHandler(adapter, catalog, memory)
+        briefs = TaskBriefHandler(adapter, LibraryBriefRenderer(), memory)
         return Handlers(
             CreatePlanHandler(adapter, catalog),
             ShowPlanHandler(adapter),

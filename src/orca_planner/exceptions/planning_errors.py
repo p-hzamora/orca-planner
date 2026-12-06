@@ -61,3 +61,15 @@ class OrcaUnavailable(InfrastructureException):
 class InvalidDiagram(ApplicationException):
     __error_code__ = "invalid_diagram"
     next_steps = ("Fix the listed nodes and run 'orca-planner diagram validate FILE'.",)
+
+
+class InvalidConclusion(DomainException):
+    __error_code__ = "invalid_conclusion"
+    next_steps = (
+        "Write the conclusion with the sections Decisions, Gotchas, Do differently and Evidence.",
+    )
+
+
+class MemoryUnavailable(InfrastructureException):
+    __error_code__ = "memory_unavailable"
+    next_steps = ("Check the [memory] settings in .orca-planner/config.toml.",)

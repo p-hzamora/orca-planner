@@ -7,6 +7,9 @@ from orca_planner.bounded_context.planning.application.dtos.task_dto import (
     DefinitionDto,
     EvidenceDto,
 )
+from orca_planner.bounded_context.planning.application.handlers.commands.keep_conclusion import (
+    MemoryKeeper,
+)
 from orca_planner.bounded_context.planning.application.ports.i_library import (
     IWorkflowCatalog,
     RunDto,
@@ -80,6 +83,7 @@ class ResolveDecision(FrozenObject):
 class WorkflowHandler:
     uow: IPlanningUnitOfWork
     catalog: IWorkflowCatalog | None = None
+    memory: MemoryKeeper | None = None
 
     async def handle(self, plan_id: str, command: WorkflowCommand) -> PlanDto:
         async with self.uow.write() as repository:
@@ -98,7 +102,14 @@ class WorkflowHandler:
                 failed_attempts=plan.failed_attempts,
             )
             self.catalog.record_run(plan.workflow.ref, run)
-        return PlanDto.from_plan(plan, "saved")
+        warnings: list[str] = []
+        if (
+            self.memory is not None
+            and isinstance(command, CompleteTask)
+            and plan.tasks[command.key].definition.step_id == "conclude"
+        ):
+            warnings = self.memory.keep(plan, command.key)
+        return PlanDto.from_plan(plan, "saved", tuple(warnings))
 
 
 class ClaimTask(FrozenObject):

@@ -39,6 +39,11 @@ how many plans started, finished and passed verify. Once a run has finished with
 with `orca-planner workflow import FILE --json --yes`; an existing version with different
 content is refused with `bundle_conflict` and nothing is imported.
 
+Memory is pluggable. The brief of a `plan` step lists prior conclusions recalled for the
+request. When a `conclude` task completes, the file named by its `conclusion` output is
+checked for the sections Decisions, Gotchas, Do differently and Evidence and stored. A
+memory failure never blocks the plan; it is reported in `result.warnings`.
+
 Without `--workflow`, a plan starts empty: add tasks with `orca-planner task put` or compile
 a harness with `orca-planner diagram compile`, then `orca-planner plan seal`.
 

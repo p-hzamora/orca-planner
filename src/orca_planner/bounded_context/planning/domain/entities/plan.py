@@ -117,8 +117,7 @@ class Plan:
     def verified(self) -> bool:
         """A task running a library `verify` step completed, with evidence for every check."""
         return any(
-            (t.definition.step or "").partition("@")[0] == "verify"
-            and self.status(k) == "completed"
+            t.definition.step_id == "verify" and self.status(k) == "completed"
             for k, t in self.tasks.items()
         )
 

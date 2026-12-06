@@ -118,5 +118,6 @@ class LibraryBriefRenderer:
             inputs=brief.inputs,
             params=task.params,
             constraints=tuple(constraints),
+            prior_conclusions="\n\n---\n\n".join(n.strip() for n in brief.prior_conclusions),
         )
         return render_brief(step, context, check_params=False)

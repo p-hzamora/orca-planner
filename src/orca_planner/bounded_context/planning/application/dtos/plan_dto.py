@@ -33,9 +33,16 @@ class PlanDto:
     sealed: bool
     ready: tuple[str, ...]
     gates: dict[str, GateDto]
+    # Problems that did not stop the command, such as an unreachable memory store.
+    warnings: tuple[str, ...] = ()
 
     @classmethod
-    def from_plan(cls, plan: Plan, outcome: Literal["saved", "unchanged", "current"]) -> Self:
+    def from_plan(
+        cls,
+        plan: Plan,
+        outcome: Literal["saved", "unchanged", "current"],
+        warnings: tuple[str, ...] = (),
+    ) -> Self:
         return cls(
             plan.id,
             plan.request,
@@ -61,4 +68,5 @@ class PlanDto:
                 k: GateDto(g.kind, g.requires, g.branches, g.resolution, k in plan.skipped, g.label)
                 for k, g in plan.gates.items()
             },
+            warnings,
         )

@@ -78,3 +78,4 @@ class PlanResponse(Response):
     sealed: bool
     ready: tuple[str, ...]
     gates: dict[str, GateResponse] = {}
+    warnings: tuple[str, ...] = ()

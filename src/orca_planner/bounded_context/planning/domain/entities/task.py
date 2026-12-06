@@ -26,6 +26,10 @@ class TaskDefinition:
     # The node this task was split from, when an agent divided a step into several tasks.
     split_from: str | None = None
 
+    @property
+    def step_id(self) -> str | None:
+        return self.step.partition("@")[0] if self.step else None
+
     def validate(self) -> None:
         for name in ("id", "objective", "instructions"):
             if not getattr(self, name).strip():
