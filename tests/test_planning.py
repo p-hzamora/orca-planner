@@ -14,6 +14,7 @@ from orca_planner.bounded_context.planning.application.ports.i_library import (
     GateSpecDto,
     RunDto,
 )
+from orca_planner.bounded_context.planning.domain.entities.event import PlanEvent
 from orca_planner.bounded_context.planning.domain.entities.plan import Plan
 from orca_planner.bounded_context.planning.domain.repositories.i_plan_repository import (
     IPlanRepository,
@@ -24,6 +25,7 @@ from orca_planner.exceptions.planning_errors import PlanExists, WorkflowGate
 class MemoryPlans:
     def __init__(self) -> None:
         self.plans: dict[str, Plan] = {}
+        self.events: list[PlanEvent] = []
 
     @asynccontextmanager
     async def write(self, *, create: bool = False) -> AsyncIterator[IPlanRepository]:
@@ -34,6 +36,9 @@ class MemoryPlans:
 
     async def save(self, plan: Plan) -> None:
         self.plans[plan.id] = plan
+
+    async def log(self, plan_id: str, events: list[PlanEvent]) -> None:
+        self.events.extend(events)
 
 
 def task(key: str, *requires: str) -> DefinitionDto:
