@@ -334,8 +334,9 @@ class WorkflowLibrary:
         workflow, layer = self.resolve(parsed.id, parsed.version)
         return self.entry(workflow, layer, "current")
 
-    def document(self, workflow_id: str) -> str:
-        return self.codec.encode(self.resolve(workflow_id)[0])
+    def document(self, ref: str) -> str:
+        parsed = StepRef.parse(ref)
+        return self.codec.encode(self.resolve(parsed.id, parsed.version)[0])
 
     def list(self) -> tuple[WorkflowEntryDto, ...]:
         return tuple(self.show(i) for i in sorted(self.store.ids()))

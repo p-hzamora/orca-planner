@@ -108,9 +108,16 @@ def show(
 
 
 @workflow_app.command("list")
-def list_workflows(machine: JsonOption = False) -> None:
+def list_workflows(
+    status: Annotated[
+        str | None, typer.Option(help="Only workflows whose latest version has this status.")
+    ] = None,
+    machine: JsonOption = False,
+) -> None:
     """List the latest version of every workflow across the libraries."""
-    entries = build_workflows().list()
+    if status not in (None, "draft", "tested"):
+        raise InvalidUsage("--status must be draft or tested.")
+    entries = [e for e in build_workflows().list() if status in (None, e.workflow.status)]
     emit(
         WorkflowListResponse(
             workflows=tuple(WorkflowEntryResponse.model_validate(e) for e in entries)
@@ -127,9 +134,16 @@ def list_workflows(machine: JsonOption = False) -> None:
 
 
 @workflow_app.command()
-def validate(file: Path, machine: JsonOption = False) -> None:
-    """Check a workflow file against the step library without saving it."""
-    _emit(build_workflows().validate(document(file)))
+def validate(
+    source: Annotated[str, typer.Argument(help="A workflow FILE, or WORKFLOW[@VERSION].")],
+    machine: JsonOption = False,
+) -> None:
+    """Check a workflow file, or a saved workflow, against the step library."""
+    library = build_workflows()
+    if Path(source).is_file():
+        _emit(library.validate(document(Path(source))))
+    else:
+        _emit(library.validate(library.document(source)))
 
 
 @workflow_app.command()
