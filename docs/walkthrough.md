@@ -1,0 +1,422 @@
+# Walkthrough: fixing an issue with orca-planner
+
+This follows one issue from request to finished plan, using the built-in `feature-tdd`
+workflow. Every command and output below comes from a real run of this release (long
+outputs are trimmed where marked). You play the **coordinator**: the person or agent who
+asks orca-planner what to do next, hands tasks to executors, and records what they report.
+
+Here the executor is you, using `task claim`. With Orca, `orca dispatch` replaces
+`task claim` and a worker agent does the work in its own worktree (see the last section).
+Everything else is the same.
+
+For every command and flag, see [cheatsheet.md](cheatsheet.md).
+
+## 0. Setup
+
+```sh
+uv tool install --editable /path/to/plot   # or: uv run orca-planner ... from the checkout
+mkdir issue-42 && cd issue-42              # any project directory; state goes in .orca-planner/
+```
+
+## 1. Write the request
+
+orca-planner never guesses what you want: the request is the source of truth that every
+task brief repeats. Make it concrete. State the expected behaviour, the scope and the test
+cases you want.
+
+```markdown
+# Issue 42: importing an empty CSV crashes
+
+`importer.load("empty.csv")` raises `StopIteration` when the file has no header row.
+
+Expected: an empty file imports 0 rows and returns an empty list.
+A file with only a header also imports 0 rows.
+
+Scope: `src/importer.py` and `tests/test_importer.py`.
+Test cases requested: empty file, header only, one data row.
+```
+
+Save it as `request.md`.
+
+## 2. Create the plan
+
+Two choices are made here, once, before any work starts:
+
+- **`--hitl` or `--no-hitl`.** Is a person available during the run? This flag is
+  required.
+- **Parameters.** `feature-tdd` takes `merge_request` (default `true`). We merge directly.
+
+```console
+$ orca-planner plan create issue-42 request.md --workflow feature-tdd --param merge_request=false
+error [confirmation_required]: This command writes saved data.
+  next: Repeat the command with --yes to apply the change.
+[exit 2]
+
+$ orca-planner plan create issue-42 request.md --workflow feature-tdd --param merge_request=false --yes
+error [invalid_usage]: Missing option '--hitl'.
+[exit 2]
+
+$ orca-planner plan create issue-42 request.md --workflow feature-tdd --no-hitl --param merge_request=false --yes
+Plan issue-42 (saved)
+Built from workflow feature-tdd@1, no human in the loop
+Next step: execution
+...
+Parameters
+merge_request: false
+
+Ready tasks: intake
+intake: Capture the request, its acceptance criteria and requested test cases verbatim. (pending)
+specify: Turn the request into a specification ... (pending, waiting on ['intake'])
+design: Design one test for every requested test case. (pending, waiting on ['specify'])
+plan: Decompose the specification into tasks ... (pending, waiting on ['design'])
+contract: Freeze the interfaces both the tests and the implementation build against. (pending, waiting on ['plan'])
+tests: Write failing tests from the contract and acceptance criteria. (pending, waiting on ['contract'])
+impl: Implement the contract. (pending, waiting on ['contract'])
+integrate: Merge the parallel branches into one integration worktree. (pending, waiting on ['tests', 'impl'])
+verify: Run every check on the integrated result. (pending, waiting on ['integrate'])
+docs: Document the change for users and developers. (pending, waiting on ['approve'])
+conclude: Write the conclusion that future plans recall. (pending, waiting on ['approve'])
+mr: Open a merge request for the integration branch. (skipped)
+merge: Commit and merge the integration branch into the target branch. (pending, waiting on ['deliver'])
+approve [approval]: open
+deliver [decision]: direct
+```
+
+What just happened:
+
+- The workflow became 13 tasks and 2 gates, and the plan is **sealed**: the graph cannot
+  change any more.
+- The plan **pins** `feature-tdd@1`, so editing the workflow later never changes this plan.
+- The `deliver` decision was settled **by its rule** (`mr if params.merge_request else
+  direct`), so `mr` is already `skipped`.
+- Because there is no human in the loop, `approve` will pass on its own once everything
+  before it has completed with evidence.
+
+```mermaid
+flowchart LR
+  intake --> specify --> design --> plan --> contract
+  contract --> tests & impl
+  tests & impl --> integrate --> verify --> approve((approve))
+  approve --> docs & conclude
+  docs & conclude --> deliver{deliver}
+  deliver -->|direct| merge
+  deliver -.->|mr, skipped| mr
+```
+
+## 3. Ask what to do next
+
+`instructions` is the coordinator's only loop. It lists every step you can take now, each
+with the exact commands, and what is blocked and why.
+
+```console
+$ orca-planner instructions issue-42
+# Coordinator instructions for plan issue-42
+
+## Protocol
+1. Run `orca-planner instructions PLAN --json` and act on every step in `steps`, in order.
+...
+6. After recording results, rerun `orca-planner instructions PLAN`. Repeat until the only step is `done`.
+
+## Steps
+
+### 1. dispatch: Dispatch intake: Capture the request, its acceptance criteria and requested test cases verbatim.
+
+orca-planner orca dispatch issue-42 intake intake-1 --run <run-id> --repo <repo> --agent <agent> --yes
+orca-planner task brief issue-42 intake --json
+orca-planner task complete issue-42 intake intake-1 evidence.json --yes
+orca-planner task fail issue-42 intake intake-1 "<reason>" --yes
+
+## Blocked
+- `specify` waits for: intake
+...
+- `approve` waits for: verify
+```
+
+Agents should read `--json`; the text form is for people.
+
+## 4. Read the brief
+
+The brief is everything an executor gets: the step's fixed prompt, the request, its inputs
+(the outputs of earlier tasks), constraints and the checks that define "done". A fresh
+agent can start from it alone.
+
+```console
+$ orca-planner task brief issue-42 intake
+# intake (intake@1): Capture the request, its acceptance criteria and requested test cases verbatim.
+
+## Instructions
+Record the user's request in their own words. Do not summarise or reinterpret it.
+List every acceptance criterion as an observable check, and every test case the user asked for.
+List the paths and modules the work may touch.
+If the request has no acceptance criteria or names no paths, stop and report exactly what is
+missing instead of guessing. With a human in the loop, use the grill-with-context skill to ask.
+
+## Request
+# Issue 42: importing an empty CSV crashes
+...
+
+## Constraints
+- Hand back these outputs by name: request, acceptance_criteria, requested_cases
+
+## Done when
+- every acceptance criterion is observable
+- every requested test case is listed
+- the paths in scope are named
+```
+
+## 5. Claim, do the work, hand back evidence
+
+Each attempt gets its own assignment ID (`intake-1`, then `intake-2` for a retry).
+
+```console
+$ orca-planner task claim issue-42 intake intake-1 --worker agent-intake --yes
+Plan issue-42 (saved)
+...
+intake: ... (claimed)
+```
+
+When the work is done, write the evidence: one entry for **every** declared output and
+**every** done-when check, by exact name.
+
+```json
+{
+  "outputs": {
+    "request": "request.md",
+    "acceptance_criteria": "work/acceptance.md",
+    "requested_cases": "work/cases.md"
+  },
+  "criteria": {
+    "every acceptance criterion is observable": "work/verify.txt",
+    "every requested test case is listed": "work/verify.txt",
+    "the paths in scope are named": "work/verify.txt"
+  }
+}
+```
+
+```console
+$ orca-planner task complete issue-42 intake intake-1 work/evidence-intake.json --yes
+Plan issue-42 (saved)
+...
+Ready tasks: specify
+```
+
+Incomplete evidence is refused, and the task stays claimed:
+
+```console
+$ orca-planner task complete bad intake i1 partial.json --yes
+error [workflow_gate]: Expected output evidence for ['request', 'acceptance_criteria', 'requested_cases'].
+  next: Inspect the current requirements with 'orca-planner plan show PLAN_ID --json'.
+[exit 1]
+```
+
+Output files that exist locally are copied to
+`.orca-planner/plans/issue-42/evidence/intake/intake-1/`, so later tasks read a stable copy
+even after a worker's worktree is gone.
+
+## 6. Loop: run what is ready, in parallel
+
+Repeat *instructions → claim → work → complete*. These are the steps `instructions`
+returned on each round of the real run:
+
+| Round | Steps returned | Note |
+| --- | --- | --- |
+| 1–5 | `intake`, `specify`, `design`, `plan`, `contract` | each needs the one before it |
+| 6 | `tests` **and** `impl` | both need only the contract: run them at the same time |
+| 7 | `integrate` | waits for both branches |
+| 8 | `verify` | it fails: see below |
+| 9 | `verify` again | retried |
+| 10 | `docs` **and** `conclude` | `approve` passed on evidence; both run in parallel |
+| 11 | `merge` | `deliver` chose `direct` at creation |
+| 12 | `done` | |
+
+Claiming `tests` leaves `impl` ready, so two executors can work at once:
+
+```console
+$ orca-planner task claim issue-42 tests tests-1 --worker agent-tests --yes
+...
+Ready tasks: impl
+tests: Write failing tests from the contract and acceptance criteria. (claimed)
+impl: Implement the contract. (pending)
+```
+
+## 7. When a task fails
+
+The executor reports the failure. Dependents stay blocked, and `instructions` offers a
+retry:
+
+```console
+$ orca-planner task fail issue-42 verify verify-1 "two tests fail on header-only files" --yes
+...
+verify: Run every check on the integrated result. (failed)
+
+$ orca-planner instructions issue-42
+## Steps
+### 1. retry: Retry verify, which failed: two tests fail on header-only files
+
+orca-planner task retry issue-42 verify verify-1 --yes
+
+$ orca-planner task retry issue-42 verify verify-1 --yes
+...
+Ready tasks: verify
+
+$ orca-planner task claim issue-42 verify verify-2 --worker agent-verify --yes
+$ orca-planner task complete issue-42 verify verify-2 work/evidence-verify.json --yes
+...
+Ready tasks: docs, conclude
+approve [approval]: approved
+```
+
+A retry runs the same task again as a new attempt. Completed tasks are never reopened, so
+the fix belongs to the retried task: give the new attempt the failure reason. If the fix is
+too big for it, finish this plan and open a follow-up plan.
+
+## 8. Conclude: memory for the next plan
+
+The `conclude` task hands back a `conclusion` file with front matter and four sections:
+
+```markdown
+---
+outcome: delivered
+---
+## Decisions
+Empty and header-only files both return an empty list instead of raising.
+
+## Gotchas
+`next(reader)` raises StopIteration on an empty file; use `next(reader, None)`.
+
+## Do differently
+Ask for the header-only case in intake; it was not in the first draft.
+
+## Evidence
+work/verify.txt: 3 passed.
+```
+
+On completion it is stored in memory (`.orca-planner/memory/` by default), with the plan
+and the workflow added. The next plan's `plan` step recalls it automatically:
+
+```console
+$ orca-planner task brief issue-43 plan
+...
+## Prior conclusions
+
+---
+plan: issue-42
+workflow: feature-tdd@1
+outcome: delivered
+---
+## Decisions
+Empty and header-only files both return an empty list instead of raising.
+## Gotchas
+`next(reader)` raises StopIteration on an empty file; use `next(reader, None)`.
+...
+```
+
+## 9. Finish and review
+
+After `merge` completes, the next step is `review` and `instructions` returns `done`.
+The event log records every transition, including who decided what:
+
+```console
+$ orca-planner plan events issue-42
+Events of plan issue-42
+2026-12-06T15:47:54+00:00 created (hitl=false, workflow=feature-tdd@1, param.merge_request=false)
+2026-12-06T15:47:54+00:00 task_added intake
+...
+2026-12-06T15:47:54+00:00 sealed (tasks=13)
+2026-12-06T15:47:54+00:00 skipped mr
+2026-12-06T15:47:54+00:00 decided deliver (resolution=direct, by=rule)
+2026-12-06T15:47:55+00:00 claimed intake (assignment=intake-1, worker=agent-intake)
+2026-12-06T15:47:56+00:00 completed intake (assignment=intake-1)
+...
+2026-12-06T15:48:01+00:00 claimed tests (assignment=tests-1, worker=agent-tests)
+2026-12-06T15:48:01+00:00 completed tests (assignment=tests-1)
+2026-12-06T15:48:02+00:00 claimed impl (assignment=impl-1, worker=agent-impl)
+2026-12-06T15:48:02+00:00 completed impl (assignment=impl-1)
+...
+2026-12-06T15:48:05+00:00 failed verify (assignment=verify-1, reason=two tests fail on header-only files)
+2026-12-06T15:48:05+00:00 retried verify (generation=2)
+2026-12-06T15:48:06+00:00 claimed verify (assignment=verify-2, worker=agent-verify)
+2026-12-06T15:48:06+00:00 completed verify (assignment=verify-2)
+2026-12-06T15:48:06+00:00 approved approve (resolution=approved, by=evidence)
+...
+2026-12-06T15:48:10+00:00 completed merge (assignment=merge-1)
+```
+
+## 10. Promote the workflow
+
+The finished run counts toward the workflow's statistics. A run that finished and passed
+`verify` lets you mark the version **tested**:
+
+```console
+$ orca-planner workflow show feature-tdd
+feature-tdd@1 [draft] (current, builtin)
+Runs: 1 started, 1 finished, 1 passed verify, 1 failed attempts
+...
+
+$ orca-planner workflow promote feature-tdd@1 --yes
+feature-tdd@1 [tested] (promoted, project)
+Runs: 1 started, 1 finished, 1 passed verify, 1 failed attempts
+```
+
+A built-in workflow is promoted through a project copy in `.orca-planner/workflows/`.
+
+## What is on disk now
+
+```text
+.orca-planner/
+  plans/issue-42/plan.json            the plan: tasks, attempts, gates, pin
+  plans/issue-42/events.jsonl         the transition log above
+  plans/issue-42/evidence/TASK/ATTEMPT/...   archived outputs
+  pins/feature-tdd@1/issue-42         this plan pins that version
+  runs/feature-tdd@1/issue-42.json    run statistics, used by promote
+  memory/index.jsonl, issue-42.md     the conclusion, recalled by later plans
+  workflows/feature-tdd/1.yaml        the promoted (tested) project copy
+```
+
+## Variant: with a person in the loop (`--hitl`)
+
+With `--hitl`, the approval waits for a person. After `verify` completes, `instructions`
+returns an `approve` step instead of moving on:
+
+```console
+$ orca-planner plan create issue-43 request.md --workflow feature-tdd --hitl --yes
+...   (intake through verify completed as above)
+
+$ orca-planner instructions issue-43
+## Steps
+### 1. approve: Approve
+- Option `approved` leads to: nothing further
+
+orca-planner decision resolve issue-43 approve approved --yes
+
+## Blocked
+- `docs` waits for: approve
+- `conclude` waits for: approve
+- `mr` waits for: deliver
+
+$ orca-planner decision resolve issue-43 approve approved --yes
+Ready tasks: docs, conclude
+approve [approval]: approved
+```
+
+Here `merge_request` keeps its default (`true`), so `deliver` chose `mr` and `merge` is the
+skipped branch. A decision without a `resolve` rule would appear as a `decide` step, and
+you would choose a branch with `decision resolve PLAN NODE BRANCH --yes`. Under `--no-hitl`
+such a workflow is refused at `plan create`.
+
+## Variant: Orca workers do the tasks
+
+Replace each `task claim` with a dispatch. orca-planner claims the task, starts one worker
+in a new worktree with the brief, and saves the receipt:
+
+```sh
+orca-dev orchestration run-create --objective "Fix issue 42" --environment local --json   # gives RUN_ID
+orca-dev repo list --json                                                                 # gives REPO_ID
+orca-planner orca dispatch issue-42 tests tests-1 --run RUN_ID --repo id:REPO_ID --agent claude --yes
+orca-planner orca dispatch issue-42 impl  impl-1  --run RUN_ID --repo id:REPO_ID --agent claude --yes
+# Orca wakes the coordinator with worker_done for each; record it:
+orca-planner task complete issue-42 tests tests-1 evidence-tests.json --yes
+```
+
+Repeating a dispatch never starts a second worker. After a coordinator restart,
+`instructions` shows a `wait` step whose `orca reconcile` command reattaches the worker.

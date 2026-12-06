@@ -7,7 +7,8 @@ and orca-planner keeps the state and the rules for advancing it. Its checks run 
 write, including after a handoff or context compaction.
 
 See [docs/cheatsheet.md](docs/cheatsheet.md) for every command, flag and file format, with
-diagrams.
+diagrams, and [docs/walkthrough.md](docs/walkthrough.md) for one issue taken from request to
+finished plan.
 
 ## Start a plan
 

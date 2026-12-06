@@ -1,7 +1,8 @@
 # orca-planner cheatsheet
 
 Every command, flag and file format in this release, with diagrams of how the pieces fit.
-Run `orca-planner COMMAND --help` for the same flags from the installed build.
+Run `orca-planner COMMAND --help` for the same flags from the installed build. For a complete
+run from request to finished plan, see [walkthrough.md](walkthrough.md).
 
 ## How it fits together
 
