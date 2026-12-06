@@ -77,6 +77,43 @@ configure a probe that prints `{"skills": [...], "agents": [...]}`:
 probe = "my-capabilities --json"
 ```
 
+## Reusable workflows
+
+A workflow is a Mermaid decision diagram whose nodes pin step versions. The built-in
+`feature-tdd` workflow runs intake, specification, test design and planning, then writes
+tests and the implementation in parallel against a frozen contract, integrates, verifies,
+asks for approval, writes docs and the conclusion, and delivers through a merge request or
+a direct merge depending on its `merge_request` parameter.
+
+```sh
+uv run orca-planner workflow list
+uv run orca-planner workflow show feature-tdd --mermaid
+uv run orca-planner workflow validate my-workflow.yaml
+uv run orca-planner workflow create my-workflow --from my-workflow.yaml --yes
+```
+
+```yaml
+id: review
+description: Implement, verify and deliver.
+params:
+  merge_request: {type: bool, default: true}
+diagram: |
+  flowchart TD
+    impl[Implement] --> verify[Verify]
+    verify --> deliver{Delivery}
+    deliver -->|mr| mr[Open MR]
+    deliver -->|direct| merge[Merge]
+nodes:
+  impl: {uses: implement@1}
+  verify: {uses: verify@1, with: {runner: make test}}
+  deliver: {uses: delivery-choice@1, resolve: mr if params.merge_request else direct}
+  mr: {uses: merge-request@1}
+  merge: {uses: merge@1}
+```
+
+Shapes give the node kind: `[task]`, `{decision}` and `((approval))`. New and edited
+workflows are drafts; a tested or pinned version is never changed in place.
+
 ## Implementation plan
 
 [PLAN.md](PLAN.md) tracks the milestones. The agreed design for reusable steps,

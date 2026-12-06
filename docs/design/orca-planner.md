@@ -336,6 +336,15 @@ Decisions taken while building, recorded so later milestones follow them.
   a shell, that prints `{"skills": [...], "agents": [...]}`. A bare requirement such as
   `pytest` also matches a namespaced install such as `python-suite:pytest`. Without a probe,
   or when it fails, requirements are reported as unchecked rather than missing.
+- **Workflows (O4).** Workflows use the same layout, `workflows/<id>/<version>.yaml`, and the
+  same diagram subset as harnesses; the parser now lives in `orca_planner.shared.mermaid`.
+  Every node must pin `uses: STEP@VERSION`, its shape must match the step kind, and `with`
+  may only set parameters the step declares. `resolve` accepts
+  `BRANCH if params.NAME else BRANCH` for bool parameters,
+  `BRANCH if params.NAME == 'VALUE' else BRANCH` for str parameters, or a constant `BRANCH`.
+  A decision without `resolve` is reported under `needs_human`. Status belongs to the
+  library: `create` and `edit` always produce a `draft`, and a `tested` or pinned version is
+  never changed in place. Plan pins arrive with O5.
 - **Storage (O2).** Plan IDs are lowercase portable path segments. A `[storage] path` in the
   project config applies only to the backend the project config names (file by default).
 

@@ -81,6 +81,13 @@ Progress:
   the fixed section layout and reject unknown or missing parameters. A configurable probe
   reports missing skills and agents. Fifteen starter steps ship in the wheel. Import
   contracts keep the library core free of Typer, YAML and the planning context.
+- O4 complete. Workflows live in the same layered library as steps. The Mermaid subset moved
+  to `orca_planner.shared.mermaid` and serves both harnesses and workflows. Validation
+  rejects unpinned or unknown step versions, shape and kind mismatches, undeclared `with`
+  parameters and `resolve` rules naming unknown branches or parameters, each with its node
+  name. `workflow create|edit|show|list|validate` work like the step commands; `show
+  --mermaid` renders each node with its step version. The built-in `feature-tdd@1`
+  validates, and steps now report the workflow versions that pin them.
 
 ## Starting P2 from a fresh session
 
