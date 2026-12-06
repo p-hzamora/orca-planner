@@ -7,6 +7,10 @@ from orca_planner.bounded_context.planning.application.dtos.task_dto import (
     DefinitionDto,
     EvidenceDto,
 )
+from orca_planner.bounded_context.planning.application.ports.i_library import (
+    IWorkflowCatalog,
+    RunDto,
+)
 from orca_planner.bounded_context.planning.application.ports.transactions.i_planning_unit_of_work import (
     IPlanningUnitOfWork,
 )
@@ -75,6 +79,7 @@ class ResolveDecision(FrozenObject):
 @dataclass
 class WorkflowHandler:
     uow: IPlanningUnitOfWork
+    catalog: IWorkflowCatalog | None = None
 
     async def handle(self, plan_id: str, command: WorkflowCommand) -> PlanDto:
         async with self.uow.write() as repository:
@@ -84,7 +89,16 @@ class WorkflowHandler:
             if not command.apply(plan):
                 return PlanDto.from_plan(plan, "unchanged")
             await repository.save(plan)
-            return PlanDto.from_plan(plan, "saved")
+        # After the commit, so a run is never recorded for a change that was not saved.
+        if self.catalog is not None and plan.workflow is not None and plan.finished:
+            run = RunDto(
+                plan_id=plan.id,
+                finished=True,
+                verified=plan.verified,
+                failed_attempts=plan.failed_attempts,
+            )
+            self.catalog.record_run(plan.workflow.ref, run)
+        return PlanDto.from_plan(plan, "saved")
 
 
 class ClaimTask(FrozenObject):

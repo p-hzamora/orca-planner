@@ -3,6 +3,7 @@
 from orca_planner.bounded_context.library.application.handlers.workflow_handlers import (
     WorkflowLibrary,
 )
+from orca_planner.bounded_context.library.domain.entities.run import RunRecord
 from orca_planner.bounded_context.library.domain.entities.step import Requirements, Step, StepRef
 from orca_planner.bounded_context.library.domain.services.brief import (
     BriefContext,
@@ -14,6 +15,7 @@ from orca_planner.bounded_context.planning.application.dtos.task_dto import Defi
 from orca_planner.bounded_context.planning.application.ports.i_library import (
     CompiledWorkflowDto,
     GateSpecDto,
+    RunDto,
 )
 from orca_planner.exceptions.library_errors import InvalidParameter
 
@@ -79,6 +81,9 @@ class LibraryCatalog:
 
     def pin(self, ref: str, plan_id: str) -> None:
         self.workflows.pin(ref, plan_id)
+
+    def record_run(self, ref: str, run: RunDto) -> None:
+        self.workflows.record_run(ref, RunRecord(**run.model_dump()))
 
 
 class LibraryBriefRenderer:

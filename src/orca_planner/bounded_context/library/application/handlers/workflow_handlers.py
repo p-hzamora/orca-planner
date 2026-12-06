@@ -1,24 +1,33 @@
 """Use cases for the workflow library: decision diagrams whose nodes pin step versions."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from orca_planner.bounded_context.library.application.dtos.workflow_dto import (
+    BundleDto,
     EdgeDto,
+    RunStatsDto,
     WorkflowDto,
     WorkflowEntryDto,
     WorkflowNodeDto,
     WorkflowParamDto,
 )
 from orca_planner.bounded_context.library.application.handlers.step_handlers import StepLibrary
+from orca_planner.bounded_context.library.application.ports.i_step_store import IVersionedStore
 from orca_planner.bounded_context.library.application.ports.i_workflow_store import (
+    IBundleCodec,
+    IRunLog,
     IWorkflowCodec,
     IWorkflowStore,
     IWorkflowUsage,
 )
+from orca_planner.bounded_context.library.domain.entities.run import RunRecord
 from orca_planner.bounded_context.library.domain.entities.step import Step, StepRef, next_version
 from orca_planner.bounded_context.library.domain.entities.workflow import Workflow
 from orca_planner.exceptions.library_errors import (
+    BundleConflict,
     InvalidWorkflow,
+    PromotionRefused,
     UnknownStep,
     UnknownWorkflow,
     WorkflowExists,
@@ -62,6 +71,8 @@ class WorkflowLibrary:
     codec: IWorkflowCodec
     steps: StepLibrary
     usage: IWorkflowUsage
+    runs: IRunLog
+    bundles: IBundleCodec
 
     def _lookup(self, ref: StepRef) -> Step | None:
         try:
@@ -133,6 +144,7 @@ class WorkflowLibrary:
                 "missing_skills": tuple(skills),
                 "missing_agents": tuple(agents),
                 "warnings": tuple(warnings),
+                "stats": self._stats(workflow),
                 "mermaid": render_mermaid(workflow),
                 "outcome": outcome,
             }
@@ -190,6 +202,132 @@ class WorkflowLibrary:
         if parsed.version is None:
             raise InvalidWorkflow(f"Pin an exact version, not {ref!r}.")
         self.usage.pin(parsed.id, parsed.version, plan_id)
+
+    def _stats(self, workflow: Workflow) -> RunStatsDto:
+        started = [p for p in self.usage.pinned_by(workflow.id, workflow.version)]
+        runs = self.runs.runs(workflow.id, workflow.version)
+        return RunStatsDto(
+            started=len(started),
+            finished=sum(r.finished for r in runs),
+            passed=sum(r.passed for r in runs),
+            failed_attempts=sum(r.failed_attempts for r in runs),
+        )
+
+    def record_run(self, ref: str, run: RunRecord) -> None:
+        parsed = StepRef.parse(ref)
+        if parsed.version is None:
+            raise InvalidWorkflow(f"Record runs against an exact version, not {ref!r}.")
+        self.runs.record(parsed.id, parsed.version, run)
+
+    def promote(self, ref: str) -> WorkflowEntryDto:
+        """Mark a version tested once a plan built from it finished and passed verify.
+
+        Only the status changes. A read-only (built-in) version is promoted by a project
+        copy, which takes precedence over it.
+        """
+        parsed = StepRef.parse(ref)
+        if parsed.version is None:
+            raise InvalidWorkflow(f"Promote an exact version such as {parsed.id}@1.")
+        workflow, layer = self.resolve(parsed.id, parsed.version)
+        if workflow.status == "tested":
+            return self.entry(workflow, layer, "unchanged")
+        runs = self.runs.runs(workflow.id, workflow.version)
+        if not any(r.passed for r in runs):
+            raise PromotionRefused(
+                f"No plan built from {workflow.id}@{workflow.version} has finished and passed "
+                "verify yet.",
+                {
+                    "runs": [r.plan_id for r in runs],
+                    "finished": [r.plan_id for r in runs if r.finished],
+                },
+            )
+        target = layer if self.store.writable(layer) else "project"
+        promoted = workflow.with_version(workflow.version, "tested")
+        self.store.save(promoted, target)
+        return self.entry(promoted, target, "promoted")
+
+    def export(self, ref: str) -> BundleDto:
+        """The workflow version and every step version it pins, in one portable document."""
+        parsed = StepRef.parse(ref)
+        workflow, _ = self.resolve(parsed.id, parsed.version)
+        self.check(workflow)
+        steps: dict[str, Step] = {}
+        for node in workflow.nodes.values():
+            step, _ = self.steps.resolve(node.uses)
+            steps[str(step.ref)] = step
+        content = self.bundles.encode(
+            [self.steps.codec.encode(s) for s in steps.values()], [self.codec.encode(workflow)]
+        )
+        return BundleDto(
+            steps=tuple(steps),
+            workflows=(f"{workflow.id}@{workflow.version}",),
+            outcome="exported",
+            content=content,
+        )
+
+    def import_bundle(self, text: str, layer: str = "project") -> BundleDto:
+        """Add every workflow and step version of a bundle, or nothing.
+
+        A version already present with the same content is skipped; one with different
+        content is a conflict, because a version never changes once shared.
+        """
+        self._writable(layer)
+        step_texts, workflow_texts = self.bundles.decode(text)
+        steps = [self.steps.codec.decode(t) for t in step_texts]
+        workflows = [self.codec.decode(t) for t in workflow_texts]
+        incoming = {(s.id, s.version): s for s in steps}
+        conflicts: list[str] = []
+        new_steps: list[Step] = []
+        for step in steps:
+            if not self.store_has(self.steps.store, step, conflicts, step.same_content):
+                new_steps.append(step)
+        new_workflows: list[Workflow] = []
+        for workflow in workflows:
+            if not self.store_has(self.store, workflow, conflicts, workflow.same_content):
+                new_workflows.append(workflow)
+        if conflicts:
+            raise BundleConflict(
+                "These versions already exist with different content: " + ", ".join(conflicts),
+                {"conflicts": conflicts},
+            )
+
+        def lookup(ref: StepRef) -> Step | None:
+            if ref.version is not None and (ref.id, ref.version) in incoming:
+                return incoming[(ref.id, ref.version)]
+            return self._lookup(ref)
+
+        for workflow in new_workflows:
+            if problems := workflow.problems(lookup):
+                raise InvalidWorkflow(
+                    f"Workflow {workflow.id!r} in the bundle is invalid: "
+                    + "; ".join(f"{n + ': ' if n else ''}{m}" for n, m in problems),
+                )
+        for step in new_steps:
+            self.steps.store.save(step, layer)
+        for workflow in new_workflows:
+            self.store.save(workflow, layer)
+        added = [str(s.ref) for s in new_steps] + [f"{w.id}@{w.version}" for w in new_workflows]
+        return BundleDto(
+            steps=tuple(str(s.ref) for s in steps),
+            workflows=tuple(f"{w.id}@{w.version}" for w in workflows),
+            outcome="imported" if added else "unchanged",
+            added=tuple(added),
+        )
+
+    @staticmethod
+    def store_has[T: (Step, Workflow)](
+        store: IVersionedStore[T],
+        item: T,
+        conflicts: list[str],
+        same: Callable[[T], bool],
+    ) -> bool:
+        """Whether the store already holds this version; a differing copy is a conflict."""
+        for held_layer, version in store.versions(item.id):
+            if version == item.version:
+                if not same(store.load(item.id, version, held_layer)):
+                    conflicts.append(f"{item.id}@{item.version} ({held_layer})")
+                return True
+        return False
 
     def show(self, ref: str) -> WorkflowEntryDto:
         parsed = StepRef.parse(ref)  # workflow refs share the ID@VERSION syntax

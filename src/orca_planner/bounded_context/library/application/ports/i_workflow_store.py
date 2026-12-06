@@ -1,6 +1,7 @@
 from typing import Protocol
 
 from orca_planner.bounded_context.library.application.ports.i_step_store import IVersionedStore
+from orca_planner.bounded_context.library.domain.entities.run import RunRecord
 from orca_planner.bounded_context.library.domain.entities.workflow import Workflow
 
 
@@ -21,3 +22,19 @@ class IWorkflowUsage(Protocol):
         ...
 
     def pin(self, workflow_id: str, version: int, plan_id: str) -> None: ...
+
+
+class IRunLog(Protocol):
+    def record(self, workflow_id: str, version: int, run: RunRecord) -> None: ...
+
+    def runs(self, workflow_id: str, version: int) -> tuple[RunRecord, ...]: ...
+
+
+class IBundleCodec(Protocol):
+    """A portable file holding workflow and step documents."""
+
+    def encode(self, steps: list[str], workflows: list[str]) -> str: ...
+
+    def decode(self, text: str) -> tuple[list[str], list[str]]:
+        """(step documents, workflow documents); raises InvalidBundle."""
+        ...

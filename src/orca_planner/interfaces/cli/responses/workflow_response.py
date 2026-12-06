@@ -34,6 +34,20 @@ class WorkflowResponse(Response):
     edges: tuple[EdgeResponse, ...]
 
 
+class RunStatsResponse(Response):
+    started: int
+    finished: int
+    passed: int
+    failed_attempts: int
+
+
+class BundleResponse(Response):
+    steps: tuple[str, ...]
+    workflows: tuple[str, ...]
+    outcome: Literal["exported", "imported", "unchanged"]
+    added: tuple[str, ...]
+
+
 class WorkflowEntryResponse(Response):
     workflow: WorkflowResponse
     layer: str
@@ -43,8 +57,9 @@ class WorkflowEntryResponse(Response):
     missing_skills: tuple[str, ...]
     missing_agents: tuple[str, ...]
     warnings: tuple[str, ...]
+    stats: RunStatsResponse
     mermaid: str
-    outcome: Literal["created", "saved", "versioned", "unchanged", "current", "valid"]
+    outcome: Literal["created", "saved", "versioned", "unchanged", "current", "valid", "promoted"]
 
 
 class WorkflowListResponse(Response):

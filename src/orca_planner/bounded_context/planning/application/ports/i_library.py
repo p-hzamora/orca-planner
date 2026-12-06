@@ -24,11 +24,22 @@ class CompiledWorkflowDto(FrozenObject):
     gates: dict[str, GateSpecDto]
 
 
+class RunDto(FrozenObject):
+    plan_id: str
+    finished: bool
+    verified: bool
+    failed_attempts: int
+
+
 class IWorkflowCatalog(Protocol):
     def compile(self, ref: str, params: dict[str, str]) -> CompiledWorkflowDto: ...
 
     def pin(self, ref: str, plan_id: str) -> None:
         """Record that a plan uses this exact workflow version, freezing it."""
+        ...
+
+    def record_run(self, ref: str, run: RunDto) -> None:
+        """Record how a plan built from this workflow version ended."""
         ...
 
 

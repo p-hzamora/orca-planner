@@ -10,9 +10,11 @@ from orca_planner.bounded_context.library.application.handlers.workflow_handlers
 from orca_planner.interfaces.cli.bootstrap import build_workflows
 from orca_planner.interfaces.cli.commands.plan_commands import document
 from orca_planner.interfaces.cli.commands.step_commands import FromOption, UserOption, edit_text
+from orca_planner.interfaces.cli.errors import InvalidUsage
 from orca_planner.interfaces.cli.options import JsonOption, YesOption
 from orca_planner.interfaces.cli.output import emit
 from orca_planner.interfaces.cli.responses.workflow_response import (
+    BundleResponse,
     WorkflowEntryResponse,
     WorkflowListResponse,
 )
@@ -46,6 +48,12 @@ def describe(entry: WorkflowEntryResponse) -> str:
     if entry.missing_skills or entry.missing_agents:
         lines.append(
             f"Missing: skills {list(entry.missing_skills)}, agents {list(entry.missing_agents)}"
+        )
+    stats = entry.stats
+    if stats.started:
+        lines.append(
+            f"Runs: {stats.started} started, {stats.finished} finished, {stats.passed} passed "
+            f"verify, {stats.failed_attempts} failed attempts"
         )
     lines += [f"Warning: {w}" for w in entry.warnings]
     return "\n".join(lines)
@@ -122,3 +130,54 @@ def list_workflows(machine: JsonOption = False) -> None:
 def validate(file: Path, machine: JsonOption = False) -> None:
     """Check a workflow file against the step library without saving it."""
     _emit(build_workflows().validate(document(file)))
+
+
+@workflow_app.command()
+def promote(
+    ref: Annotated[str, typer.Argument(help="WORKFLOW_ID@VERSION to mark as tested.")],
+    yes: YesOption = False,
+    machine: JsonOption = False,
+) -> None:
+    """Mark a version tested; needs a plan from it that finished and passed verify."""
+    _emit(build_workflows().promote(ref))
+
+
+def _bundle_text(bundle: BundleResponse) -> str:
+    verb = {"exported": "Exported", "imported": "Imported", "unchanged": "Already present:"}
+    items = [*bundle.workflows, *bundle.steps]
+    lines = [f"{verb[bundle.outcome]} {', '.join(items)}"]
+    if bundle.outcome == "imported":
+        lines.append(f"Added: {', '.join(bundle.added)}")
+    return "\n".join(lines)
+
+
+@workflow_app.command("export")
+def export_bundle(
+    ref: Annotated[str, typer.Argument(help="WORKFLOW_ID or WORKFLOW_ID@VERSION.")],
+    output: Annotated[Path, typer.Option("--output", "-o", help="Bundle file to write.")],
+    yes: YesOption = False,
+    machine: JsonOption = False,
+) -> None:
+    """Write a workflow version and every step version it pins to a bundle file."""
+    bundle = build_workflows().export(ref)
+    try:
+        output.write_text(bundle.content, encoding="utf-8")
+    except OSError as error:
+        raise InvalidUsage(f"Cannot write {output}: {error.strerror}.") from error
+    emit(BundleResponse.model_validate(bundle.model_dump()), _bundle_text)
+
+
+@workflow_app.command("import")
+def import_bundle(
+    file: Path,
+    user: UserOption = False,
+    yes: YesOption = False,
+    machine: JsonOption = False,
+) -> None:
+    """Add a bundle's workflows and steps to the project (or user) library.
+
+    Versions already present with the same content are skipped. If any version exists with
+    different content, nothing is imported.
+    """
+    bundle = build_workflows().import_bundle(document(file), "user" if user else "project")
+    emit(BundleResponse.model_validate(bundle.model_dump()), _bundle_text)

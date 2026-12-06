@@ -19,6 +19,8 @@ from orca_planner.bounded_context.library.infrastructure.outbound.yaml_steps imp
 )
 from orca_planner.bounded_context.library.infrastructure.outbound.yaml_workflows import (
     PinRegistry,
+    RunRegistry,
+    YamlBundleCodec,
     YamlWorkflowCodec,
     workflow_store,
 )
@@ -114,6 +116,8 @@ def build_workflows() -> WorkflowLibrary:
         codec=YamlWorkflowCodec(),
         steps=build_library(),
         usage=PinRegistry(CONFIG.parent),
+        runs=RunRegistry(CONFIG.parent),
+        bundles=YamlBundleCodec(),
     )
 
 
@@ -174,10 +178,11 @@ class CliState:
             or str(project_path or DEFAULT_STORES[backend])
         )
         adapter = make_storage(backend, path)
-        workflow = WorkflowHandler(adapter)
+        catalog = LibraryCatalog(build_workflows())
+        workflow = WorkflowHandler(adapter, catalog)
         briefs = TaskBriefHandler(adapter, LibraryBriefRenderer())
         return Handlers(
-            CreatePlanHandler(adapter, LibraryCatalog(build_workflows())),
+            CreatePlanHandler(adapter, catalog),
             ShowPlanHandler(adapter),
             briefs,
             workflow,

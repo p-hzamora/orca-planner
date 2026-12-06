@@ -33,6 +33,26 @@ class UnknownWorkflow(ApplicationException):
     next_steps = ("Run 'orca-planner workflow list' to see the available workflows.",)
 
 
+class PromotionRefused(ApplicationException):
+    __error_code__ = "promotion_refused"
+    next_steps = (
+        "Finish a plan built from this version whose verify step passes, then promote it.",
+    )
+
+
+class InvalidBundle(DomainException):
+    __error_code__ = "invalid_bundle"
+    next_steps = ("Export the bundle again with 'orca-planner workflow export'.",)
+
+
+class BundleConflict(ApplicationException):
+    __error_code__ = "bundle_conflict"
+    next_steps = (
+        "Versions are immutable once shared: edit the local workflow or step to get a new "
+        "version, or import into a project that does not hold the conflicting versions.",
+    )
+
+
 class WorkflowExists(ApplicationException):
     __error_code__ = "workflow_exists"
     next_steps = ("Change it with 'orca-planner workflow edit WORKFLOW_ID' instead.",)

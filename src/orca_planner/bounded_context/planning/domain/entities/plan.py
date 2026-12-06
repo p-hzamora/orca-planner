@@ -109,6 +109,23 @@ class Plan:
         self.settle()
         return True
 
+    @property
+    def finished(self) -> bool:
+        return self.next_step == "review"
+
+    @property
+    def verified(self) -> bool:
+        """A task running a library `verify` step completed, with evidence for every check."""
+        return any(
+            (t.definition.step or "").partition("@")[0] == "verify"
+            and self.status(k) == "completed"
+            for k, t in self.tasks.items()
+        )
+
+    @property
+    def failed_attempts(self) -> int:
+        return sum(a.failure is not None for t in self.tasks.values() for a in t.attempts)
+
     def settle(self) -> bool:
         """Without a human in the loop, pass every approval whose prerequisites are done.
 

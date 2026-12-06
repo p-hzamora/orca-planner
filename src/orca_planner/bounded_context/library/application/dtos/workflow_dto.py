@@ -34,6 +34,23 @@ class WorkflowDto(FrozenObject):
     edges: tuple[EdgeDto, ...]
 
 
+class RunStatsDto(FrozenObject):
+    """Plans built from this version: started (pinned), finished, and passed verify."""
+
+    started: int
+    finished: int
+    passed: int
+    failed_attempts: int
+
+
+class BundleDto(FrozenObject):
+    steps: tuple[str, ...]
+    workflows: tuple[str, ...]
+    outcome: Literal["exported", "imported", "unchanged"]
+    added: tuple[str, ...] = ()
+    content: str = ""
+
+
 class WorkflowEntryDto(FrozenObject):
     workflow: WorkflowDto
     layer: str
@@ -43,5 +60,6 @@ class WorkflowEntryDto(FrozenObject):
     missing_skills: tuple[str, ...]
     missing_agents: tuple[str, ...]
     warnings: tuple[str, ...]
+    stats: RunStatsDto
     mermaid: str
-    outcome: Literal["created", "saved", "versioned", "unchanged", "current", "valid"]
+    outcome: Literal["created", "saved", "versioned", "unchanged", "current", "valid", "promoted"]

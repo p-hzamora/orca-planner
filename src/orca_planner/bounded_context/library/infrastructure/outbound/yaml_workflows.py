@@ -1,10 +1,15 @@
 """Workflows as YAML: metadata, a Mermaid diagram and the step each node uses."""
 
+import json
+import os
+import tempfile
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any, cast
 
 import yaml
 
+from orca_planner.bounded_context.library.domain.entities.run import RunRecord
 from orca_planner.bounded_context.library.domain.entities.step import StepKind, StepRef
 from orca_planner.bounded_context.library.domain.entities.workflow import (
     Edge,
@@ -21,7 +26,7 @@ from orca_planner.bounded_context.library.infrastructure.outbound.yaml_steps imp
     dump_yaml,
 )
 from orca_planner.exceptions.base import PlannerError
-from orca_planner.exceptions.library_errors import InvalidWorkflow
+from orca_planner.exceptions.library_errors import InvalidBundle, InvalidWorkflow
 from orca_planner.shared.mermaid import (
     Report,
     check_branches,
@@ -191,3 +196,59 @@ class PinRegistry:
         folder = self.root / f"{workflow_id}@{version}"
         folder.mkdir(parents=True, exist_ok=True)
         (folder / plan_id).touch()
+
+
+class RunRegistry:
+    """One JSON file per finished plan: `<project>/runs/<workflow>@<version>/<plan-id>.json`."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root / "runs"
+
+    def record(self, workflow_id: str, version: int, run: RunRecord) -> None:
+        folder = self.root / f"{workflow_id}@{version}"
+        folder.mkdir(parents=True, exist_ok=True)
+        body = json.dumps(asdict(run), indent=2) + "\n"
+        fd, temp = tempfile.mkstemp(dir=folder, prefix=".run-", suffix=".json")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as file:
+                file.write(body)
+            os.replace(temp, folder / f"{run.plan_id}.json")
+        finally:
+            Path(temp).unlink(missing_ok=True)
+
+    def runs(self, workflow_id: str, version: int) -> tuple[RunRecord, ...]:
+        folder = self.root / f"{workflow_id}@{version}"
+        if not folder.is_dir():
+            return ()
+        found: list[RunRecord] = []
+        for path in sorted(folder.glob("*.json")):
+            try:
+                found.append(RunRecord(**json.loads(path.read_text(encoding="utf-8"))))
+            except (OSError, ValueError, TypeError) as error:
+                raise InvalidWorkflow(f"Cannot read the run record {path}.") from error
+        return tuple(found)
+
+
+BUNDLE_FORMAT = 1
+
+
+class YamlBundleCodec:
+    """`format: 1`, then the step and workflow documents as literal text blocks."""
+
+    def encode(self, steps: list[str], workflows: list[str]) -> str:
+        return dump_yaml({"format": BUNDLE_FORMAT, "steps": steps, "workflows": workflows})
+
+    def decode(self, text: str) -> tuple[list[str], list[str]]:
+        try:
+            data = yaml.safe_load(text)
+        except yaml.YAMLError as error:
+            raise InvalidBundle(f"The bundle is not valid YAML: {error}") from error
+        if not isinstance(data, dict) or data.get("format") != BUNDLE_FORMAT:
+            raise InvalidBundle(f"Not an orca-planner bundle (format {BUNDLE_FORMAT}).")
+        found: list[list[str]] = []
+        for key in ("steps", "workflows"):
+            items = data.get(key, [])
+            if not isinstance(items, list) or not all(isinstance(i, str) for i in items):
+                raise InvalidBundle(f"The bundle's {key} must be a list of documents.")
+            found.append(items)
+        return found[0], found[1]

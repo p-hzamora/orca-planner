@@ -31,6 +31,14 @@ into parallel parts, write a JSON list of child definitions, each with its own `
 stay inside its `writes`, and siblings that could run together must write different paths.
 The task completes, with their outputs merged, once every child completes.
 
+When a plan built from a workflow finishes, its run is recorded; `workflow show` reports
+how many plans started, finished and passed verify. Once a run has finished with its
+`verify` step completed, mark the version reusable with
+`orca-planner workflow promote WORKFLOW@VERSION --json --yes`. Share a workflow with
+`orca-planner workflow export WORKFLOW --output FILE --yes` and add it to another project
+with `orca-planner workflow import FILE --json --yes`; an existing version with different
+content is refused with `bundle_conflict` and nothing is imported.
+
 Without `--workflow`, a plan starts empty: add tasks with `orca-planner task put` or compile
 a harness with `orca-planner diagram compile`, then `orca-planner plan seal`.
 
