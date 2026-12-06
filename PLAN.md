@@ -88,6 +88,14 @@ Progress:
   name. `workflow create|edit|show|list|validate` work like the step commands; `show
   --mermaid` renders each node with its step version. The built-in `feature-tdd@1`
   validates, and steps now report the workflow versions that pin them.
+- O5 complete. `plan create ID REQUEST --workflow X[@V] (--hitl|--no-hitl) [--param K=V]`
+  compiles the workflow into tasks and gates through a planning port to the library, records
+  the pin under `.orca-planner/pins/` and seals the plan. The specification and test-case
+  flow is gone: intake, specify and test-design are ordinary library steps. Task
+  definitions carry their step, resolved parameters, write scope and required skills and
+  agents. Without a human, decisions must have a `resolve` rule and approvals pass once
+  their prerequisites complete; a person cannot force such an approval. Briefs render in
+  the library's fixed layout and fill declared inputs from the nearest upstream output.
 
 ## Starting P2 from a fresh session
 

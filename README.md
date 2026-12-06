@@ -11,20 +11,25 @@ With Python 3.14 and uv installed, run the following from this checkout.
 
 ```sh
 uv sync --locked
-echo 'Add CSV import. Cover the empty-file case.' > request.md
-echo 'Import CSV rows. An empty file should import zero rows.' > spec.md
-echo 'Import an empty file and assert that the imported row count is zero.' > empty-case.md
+echo 'Add CSV import in src/importer.py. An empty file imports zero rows.' > request.md
 
-uv run orca-planner plan create csv-import request.md --yes --request-test 'empty file'
-uv run orca-planner plan specify csv-import spec.md --yes
-uv run orca-planner plan show csv-import --json
-uv run orca-planner plan cover csv-import 1 empty-case.md --yes
+uv run orca-planner plan create csv-import request.md --workflow feature-tdd --no-hitl --yes
+uv run orca-planner instructions csv-import
+uv run orca-planner task brief csv-import intake
 ```
 
-After `specify`, `show` reports `test_design` and pending case `1`. After
-`cover`, it reports `decomposition`. Repeat `--request-test` for every case the
-user asks for. Omit it when there are no requested cases and saving the
-specification takes the plan directly to decomposition.
+`plan create` builds the plan from a workflow, pins its exact version (here
+`feature-tdd@1`) and seals it. Choosing `--hitl` or `--no-hitl` is required. With
+`--hitl`, approvals wait for a person and decisions may stay open until run time. With
+`--no-hitl`, an approval passes once the tasks before it complete with evidence for every
+declared output and done-when check, and every decision must be settled up front by the
+workflow's `resolve` rule; otherwise creation is refused and lists the open decisions. Set
+workflow parameters with `--param NAME=VALUE`, for example `--param merge_request=false`
+to merge directly instead of opening a merge request. `task brief` prints the executor's
+brief; each declared input is filled from the nearest earlier task that produced it.
+
+Without `--workflow` a plan starts empty for manual decomposition with `task put` or
+`diagram compile`.
 
 Plans survive process exits. By default they are plain files under `.orca-planner/plans/`
 in the working directory, one `plan.json` per plan. Choose the storage backend and its

@@ -345,6 +345,15 @@ Decisions taken while building, recorded so later milestones follow them.
   A decision without `resolve` is reported under `needs_human`. Status belongs to the
   library: `create` and `edit` always produce a `draft`, and a `tested` or pinned version is
   never changed in place. Plan pins arrive with O5.
+- **Plans from workflows (O5).** Planning reaches the library only through its own ports
+  (`IWorkflowCatalog`, `IBriefRenderer`); the adapters live in planning infrastructure.
+  Decisions with a `resolve` rule are settled when the plan is created, but a gate counts as
+  passed only once its own prerequisites are done, so a pre-settled branch never runs early.
+  Without a human, approvals settle automatically after each completion or resolution and
+  `decision resolve` refuses them. Pins are empty files at
+  `.orca-planner/pins/<workflow>@<version>/<plan-id>`, written before the plan is saved, so
+  a failure leaves at worst a stale pin that only freezes a version. A plan's identity for
+  idempotent retries is its request, HITL policy and workflow pin with parameters.
 - **Storage (O2).** Plan IDs are lowercase portable path segments. A `[storage] path` in the
   project config applies only to the backend the project config names (file by default).
 
