@@ -362,6 +362,13 @@ Decisions taken while building, recorded so later milestones follow them.
   its outputs and done-when checks, require only siblings, and siblings that could run
   together must not overlap. There is no `events.jsonl` yet; the split reason is stored on
   the parent task and shown by `plan show`, which lists children beneath their parent.
+- **Reuse (O7).** A run passes verify when a task running a step with ID `verify` (any
+  version) completed, which already requires evidence for each of its done-when checks. Run
+  records and pins live in the project directory, so statistics are per project. Promotion
+  changes only the status; content comparison for imports ignores status, so importing a
+  tested copy over an identical local draft keeps the local file. A bundle is YAML with
+  `format: 1` and the step and workflow documents as text blocks; its workflows are
+  validated against the incoming steps before anything is written.
 - **Storage (O2).** Plan IDs are lowercase portable path segments. A `[storage] path` in the
   project config applies only to the backend the project config names (file by default).
 

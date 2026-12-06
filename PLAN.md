@@ -102,6 +102,13 @@ Progress:
   step inputs that no ancestor produces; `workflow validate` warns about task-to-task edges
   with no shared data or write paths. `task split` records `split_from` on each child and
   the reason and children on the parent, which completes with their merged outputs.
+- O7 complete. Finishing a plan built from a workflow records a run under
+  `.orca-planner/runs/<workflow>@<version>/`, after the plan is saved. `workflow show`
+  reports started, finished and passed runs and failed attempts. `workflow promote` refuses
+  until a finished run completed a `verify` step; promoting a built-in version writes a
+  tested project copy. `workflow export` bundles the workflow with its pinned steps;
+  `workflow import` writes all new versions or none and reports `bundle_conflict` for a
+  version that exists with different content.
 
 ## Starting P2 from a fresh session
 

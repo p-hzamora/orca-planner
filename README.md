@@ -34,6 +34,13 @@ tasks that share no data and no write paths, and rejects a step whose inputs no 
 produces. A pending task can be divided into tracked child tasks with `task split`; the
 parent completes once all of its children do.
 
+Each finished plan records a run against its workflow version. `workflow show` reports how
+many runs started, finished and passed verify, and `workflow promote ID@VERSION` marks the
+version `tested` only after such a run; a built-in version is promoted by a project copy.
+`workflow export ID --output FILE` writes the workflow and every step version it pins to a
+bundle, and `workflow import FILE` adds them to another project. Identical versions are
+skipped, and a version that exists with different content refuses the whole import.
+
 Without `--workflow` a plan starts empty for manual decomposition with `task put` or
 `diagram compile`.
 
