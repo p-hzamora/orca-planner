@@ -1,9 +1,13 @@
 # orca-planner
 
-orca-planner helps a user and a planning agent turn an idea into a plan that another agent
-can execute from a fresh session. The CLI saves the original request, specification,
-and requested test designs, then reports what the planner must do next. Its checks
-run on every write, including after a handoff or context compaction.
+orca-planner turns a detailed request into a plan built from reusable, versioned steps and
+workflows, runs its tasks in parallel wherever the data allows, and records every result,
+decision and conclusion. The CLI never calls a model: agents and Orca workers do the work,
+and orca-planner keeps the state and the rules for advancing it. Its checks run on every
+write, including after a handoff or context compaction.
+
+See [docs/cheatsheet.md](docs/cheatsheet.md) for every command, flag and file format, with
+diagrams.
 
 ## Start a plan
 

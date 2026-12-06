@@ -1,0 +1,433 @@
+# orca-planner cheatsheet
+
+Every command, flag and file format in this release, with diagrams of how the pieces fit.
+Run `orca-planner COMMAND --help` for the same flags from the installed build.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  subgraph Library["Library (YAML files, versioned)"]
+    direction TB
+    S["Steps<br/>steps/ID/V.yaml<br/>prompt, inputs, outputs,<br/>writes, requires, done_when"]
+    W["Workflows<br/>workflows/ID/V.yaml<br/>Mermaid diagram,<br/>node uses STEP@V"]
+    S -->|pinned by| W
+  end
+
+  R["request.md<br/>(detailed request)"]
+  W -->|"plan create --workflow ID[@V]<br/>--hitl | --no-hitl  --param k=v"| P
+  R --> P
+  H["harness.yaml<br/>(manual diagram)"] -->|diagram compile| P
+  T["task.json"] -->|"task put + plan seal"| P
+
+  subgraph Plan["Plan (.orca-planner/plans/ID/)"]
+    direction TB
+    P["plan.json<br/>tasks + gates, policy, pin"]
+    E["events.jsonl<br/>transition log"]
+    V["evidence/<br/>archived outputs"]
+  end
+
+  P -->|instructions| C{{"Coordinator<br/>(you or an agent)"}}
+  C -->|"orca dispatch"| O["Orca worker<br/>new worktree"]
+  C -->|"task claim"| X["Any executor"]
+  O -->|"worker_done"| C
+  X --> C
+  C -->|"task complete / fail / retry<br/>decision resolve"| P
+  P -->|"finished run"| ST["runs/WF@V/<br/>run statistics"]
+  ST -->|"workflow promote"| W
+  P -->|"conclude step"| M[("Memory<br/>file | none | command")]
+  M -->|"prior conclusions<br/>in the plan step brief"| P
+```
+
+## The coordinator loop
+
+```mermaid
+flowchart TD
+  A["orca-planner instructions PLAN --json"] --> B{step kind}
+  B -->|dispatch| D["orca-planner orca dispatch PLAN TASK ASSIGNMENT<br/>--run RUN --repo REPO --agent AGENT --yes"]
+  B -->|wait| W["Wait for Orca to wake you<br/>(orca reconcile after a restart)"]
+  B -->|retry| RT["orca-planner task retry PLAN TASK ASSIGNMENT --yes"]
+  B -->|decide| DE["orca-planner decision resolve PLAN NODE BRANCH --yes"]
+  B -->|approve| AP["Ask the user, then<br/>decision resolve PLAN NODE approved --yes"]
+  B -->|done| F["Plan reached review"]
+  D --> R["Worker reports"]
+  W --> R
+  R -->|success| CO["orca-planner task complete PLAN TASK ASSIGNMENT evidence.json --yes"]
+  R -->|failure| FA["orca-planner task fail PLAN TASK ASSIGNMENT REASON --yes"]
+  CO --> A
+  FA --> A
+  RT --> A
+  DE --> A
+  AP --> A
+```
+
+## Task lifecycle
+
+```mermaid
+stateDiagram-v2
+  [*] --> pending: put / compile / plan create
+  pending --> claimed: task claim / orca dispatch
+  claimed --> completed: task complete (every output and check)
+  claimed --> failed: task fail
+  failed --> pending: task retry (new generation, new assignment)
+  pending --> split: task split
+  split --> completed: every child completed
+  pending --> skipped: a decision chose another branch
+  completed --> [*]
+  skipped --> [*]
+```
+
+A task is **ready** when it is pending, not skipped, not split, and nothing blocks it.
+It waits only on:
+
+1. unfinished prerequisites (`requires`, including a decision or an approval);
+2. an earlier task, in dependency order, whose `writes` overlap its own.
+
+A gate (decision or approval) counts as passed only after it is resolved and everything
+before it is done.
+
+## Human in the loop
+
+| Node | `--hitl` | `--no-hitl` |
+| --- | --- | --- |
+| approval `((Name))` | waits for `decision resolve PLAN NODE approved` | passes on its own once every task before it completes; `decision resolve` is refused |
+| decision `{Name}` | a `resolve` rule settles it at creation, or a person runs `decision resolve` | must have a `resolve` rule; otherwise `plan create` fails with `error.metadata.decisions` |
+
+The flag is required: leaving it out exits with code 2.
+
+## Built-in workflow: `feature-tdd@1`
+
+```mermaid
+flowchart TD
+  intake["Intake<br/>intake@1"] --> specify["Specify<br/>specify@1"]
+  specify --> design["Design tests<br/>test-design@1"]
+  design --> plan["Plan<br/>plan@1"]
+  plan --> contract["Contract<br/>contract@1"]
+  contract --> tests["Write tests<br/>write-tests@1"]
+  contract --> impl["Implement<br/>implement@1"]
+  tests --> integrate["Integrate<br/>integrate@1"]
+  impl --> integrate
+  integrate --> verify["Verify<br/>verify@1"]
+  verify --> approve(("Approve<br/>approve@1"))
+  approve --> docs["Write docs<br/>write-docs@1"]
+  approve --> conclude["Conclude<br/>conclude@1"]
+  docs --> deliver{"Delivery<br/>delivery-choice@1"}
+  conclude --> deliver
+  deliver -->|mr| mr["Open merge request<br/>merge-request@1"]
+  deliver -->|direct| merge["Merge<br/>merge@1"]
+```
+
+Parameter: `merge_request` (bool, default `true`). The rule
+`mr if params.merge_request else direct` settles `deliver`; pass
+`--param merge_request=false` to merge directly. `tests` and `impl` run in parallel, and
+so do `docs` and `conclude`.
+
+## Global options
+
+Put these **before** the command: `orca-planner --backend sqlite plan show csv`.
+
+| Option | Meaning |
+| --- | --- |
+| `--store PATH` | Plan store: a directory (file backend) or a database file (sqlite). |
+| `--backend file\|sqlite` | Storage backend. Default `file`. |
+| `--env-file PATH` | Settings file (`KEY=VALUE`) for this run. Env: `ORCA_PLANNER_ENV_FILE`. |
+| `--json` | One JSON envelope: `{"ok": true, "result": ...}` or `{"ok": false, "error": ...}`. Also accepted after the command. |
+| `--version` | Print the version. |
+| `--install-completion`, `--show-completion` | Shell completion. |
+
+Every command that writes needs `--yes` (`-y`). Without it, nothing is written and the
+command fails with `confirmation_required` (exit 2). Repeating a write with the same input
+reports `unchanged`.
+
+Where settings come from (first match wins):
+
+| Setting | Option | Environment | Settings file | `.orca-planner/config.toml` | Default |
+| --- | --- | --- | --- | --- | --- |
+| backend | `--backend` | `ORCA_PLANNER_BACKEND` | `ORCA_PLANNER_BACKEND` | `[storage] backend` | `file` |
+| store | `--store` | `ORCA_PLANNER_STORE` | `ORCA_PLANNER_STORE` | `[storage] path` (only for that backend) | `.orca-planner` or `.orca-planner/plans.sqlite3` |
+| user library | — | `ORCA_PLANNER_HOME` | — | — | `~/.orca-planner` |
+
+## Commands
+
+### `plan`: create and inspect plans
+
+| Command | Arguments | Flags | What it does |
+| --- | --- | --- | --- |
+| `plan create` | `PLAN_ID REQUEST_FILE` | `--hitl`/`--no-hitl` (required), `--workflow ID[@V]`, `--param NAME=VALUE` (repeatable), `--yes` | Saves the request. With `--workflow` it builds the tasks and gates, pins the version, settles rule-based decisions and seals. Without it the plan starts empty. |
+| `plan show` | `PLAN_ID` | — | Policy, workflow, parameters, ready tasks, the task tree (split children indented), gates and warnings. |
+| `plan events` | `PLAN_ID` | — | Transition log, oldest first. |
+| `plan seal` | `PLAN_ID` | `--yes` | Manual plans only: checks prerequisites, cycles, step inputs and open decisions, then freezes the graph. |
+
+Plan IDs: lowercase `[a-z0-9][a-z0-9._-]{0,63}`.
+
+### `instructions`: what to do next
+
+| Command | Arguments | What it does |
+| --- | --- | --- |
+| `instructions` | `PLAN_ID` | The coordinator playbook: dispatch, wait, retry, decide, approve or done steps, each with exact commands, plus what is blocked and why. The output is byte-identical for the same state. |
+
+### `task`: run work
+
+| Command | Arguments | Flags | What it does |
+| --- | --- | --- | --- |
+| `task put` | `PLAN_ID FILE` | `--yes` | Adds or replaces a task in an unsealed plan (task JSON below). |
+| `task split` | `PLAN_ID TASK_ID FILE` | `--reason TEXT` (required), `--yes` | Splits a pending task into the children listed in FILE (a JSON list). The children together must cover the parent's outputs and checks and stay inside its `writes`. |
+| `task brief` | `PLAN_ID TASK_ID` | — | The executor brief. Text mode prints the Markdown; `--json` adds `inputs`, `upstream_outputs`, `prior_conclusions` and `warnings`. |
+| `task claim` | `PLAN_ID TASK_ID ASSIGNMENT` | `--worker NAME` (required), `--yes` | Claims a ready task. Exactly one of two racing claims wins. Use a new assignment ID for every attempt. |
+| `task complete` | `PLAN_ID TASK_ID ASSIGNMENT FILE` | `--yes` | Settles the attempt with evidence JSON. Refused unless every declared output, done-when check and GUI check is present. |
+| `task fail` | `PLAN_ID TASK_ID ASSIGNMENT REASON` | `--yes` | Records a failed attempt; dependents stay blocked. |
+| `task retry` | `PLAN_ID TASK_ID ASSIGNMENT` | `--yes` | Releases a failed attempt; claim again with a new assignment ID. |
+
+### `decision`: gates
+
+| Command | Arguments | Flags | What it does |
+| --- | --- | --- | --- |
+| `decision resolve` | `PLAN_ID NODE BRANCH` | `--yes` | Chooses a decision branch (the other branch is skipped) or records `approved`. Refused while the gate's prerequisites are unfinished. |
+
+### `diagram`: manual plans from a harness
+
+| Command | Arguments | Flags | What it does |
+| --- | --- | --- | --- |
+| `diagram validate` | `FILE` | — | Reports every structural error (with line numbers); writes nothing. |
+| `diagram compile` | `PLAN_ID FILE` | `--yes` | Creates the tasks, prerequisites, decisions and approvals from the harness, then seals. |
+
+### `orca`: Orca workers
+
+| Command | Arguments | Flags | What it does |
+| --- | --- | --- | --- |
+| `orca dispatch` | `PLAN_ID TASK_ID ASSIGNMENT` | `--run RUN_ID`, `--repo SELECTOR`, `--agent AGENT` (all required), `--base REF`, `--yes` | Claims the task, saves the dispatch intent, starts one Orca worker in a new worktree with the brief, and saves the receipt. Repeating it starts no second worker. |
+| `orca reconcile` | `PLAN_ID TASK_ID ASSIGNMENT` | `--yes` | Finds a worker whose receipt was lost and attaches it without starting another. |
+
+The Orca executable is `ORCA_CLI_COMMAND` if set, otherwise `orca-dev` in an Orca dev
+checkout, `orca-ide` on Linux, `orca` elsewhere. Create a Run first with
+`orca-dev orchestration run-create --objective "..." --environment local --json`.
+
+### `step`: reusable steps
+
+| Command | Arguments | Flags | What it does |
+| --- | --- | --- | --- |
+| `step create` | `STEP_ID` | `--from FILE`, `--user`, `--yes` | Adds version 1 to the project library (or the user library with `--user`). Without `--from` it opens `$EDITOR` on a skeleton. |
+| `step edit` | `STEP_ID` | `--from FILE`, `--user`, `--yes` | Edits in place only when the version is in the same layer and nothing pins it; otherwise writes the next version. |
+| `step show` | `ID[@V]` | — | The step, its layer, versions, who pins it, and missing skills or agents. |
+| `step list` | — | — | The latest version of every step across the layers. |
+| `step validate` | `FILE` | — | Checks a step file without saving it. |
+| `step brief` | `ID[@V]` | `--request FILE`, `--input NAME=FILE` (repeatable), `--param NAME=VALUE` (repeatable), `--prior FILE` | Previews the brief a task running this step would get. |
+
+### `workflow`: reusable workflows
+
+| Command | Arguments | Flags | What it does |
+| --- | --- | --- | --- |
+| `workflow create` | `WORKFLOW_ID` | `--from FILE`, `--user`, `--yes` | Adds draft version 1. |
+| `workflow edit` | `WORKFLOW_ID` | `--from FILE`, `--user`, `--yes` | A draft that is unpinned and in the same layer changes in place; a tested or pinned version gets a new draft version. |
+| `workflow show` | `ID[@V]` | `--mermaid` | Nodes, decisions needing a person, missing tools, run statistics, warnings and the Mermaid diagram (just the diagram with `--mermaid`). |
+| `workflow list` | — | `--status draft\|tested` | The latest version of every workflow. |
+| `workflow validate` | `FILE` or `ID[@V]` | — | Checks it against the step library: pinned versions, shapes, parameters, `resolve` rules, and inputs nothing produces. Warns about edges that serialize tasks for no reason. |
+| `workflow promote` | `ID@V` | `--yes` | Marks the version `tested`. Refused until a plan from it finished with its `verify` step completed. A built-in version is promoted through a project copy. |
+| `workflow export` | `ID[@V]` | `--output/-o FILE` (required), `--yes` | Writes the workflow and every step version it pins to a bundle. |
+| `workflow import` | `FILE` | `--user`, `--yes` | Adds the bundle's new versions. All or nothing: a version that exists with different content is refused with `bundle_conflict`. |
+
+### `skills`: agent guides
+
+| Command | Arguments | What it does |
+| --- | --- | --- |
+| `skills list` | — | Guides shipped with this release. |
+| `skills get` | `NAME` | Prints a guide, such as `orca-planner`. |
+
+## File formats
+
+### Step (`steps/ID/V.yaml`)
+
+```yaml
+id: verify                 # [a-z][a-z0-9-]*
+version: 1
+kind: task                 # task | decision | approval
+description: Run every check on the integrated result.
+inputs: [integration_branch, acceptance_criteria]   # outputs of earlier steps, or request
+outputs: [verification_report]
+writes: [src/**]           # paths or globs it may change (optional)
+reads_forbidden: []        # optional
+requires:
+  skills: [pytest]
+  agents: [python-suite:ddd-auditor]
+params:
+  runner: {default: uv run pytest, description: Command that runs the tests.}
+prompt: |                  # fixed text; no templating ({{ or {% is rejected)
+  Run the full test suite with the runner parameter...
+done_when:
+  - every test passes
+```
+
+### Workflow (`workflows/ID/V.yaml`)
+
+```yaml
+id: review
+description: Build, check and deliver.
+params:
+  merge_request: {type: bool, default: true}   # type bool | str
+diagram: |
+  flowchart TD
+    build[Build] --> check[Check]
+    check --> ok((Approve))
+    ok --> deliver{Delivery}
+    deliver -->|mr| mr[Open MR]
+    deliver -->|direct| merge[Merge]
+nodes:
+  build:   {uses: implement@1}
+  check:   {uses: verify@1, with: {runner: make test}}
+  ok:      {uses: approve@1}
+  deliver: {uses: delivery-choice@1, resolve: mr if params.merge_request else direct}
+  mr:      {uses: merge-request@1}
+  merge:   {uses: merge@1}
+```
+
+Shapes: `[task]`, `{decision}`, `((approval))`. Decision edges need `-->|label|`. The
+`resolve` forms are `B if params.X else C` (bool), `B if params.X == 'v' else C` (str), and
+a constant `B`.
+
+### Harness (`diagram compile`)
+
+```yaml
+version: 1
+diagram: |
+  flowchart TD
+    parser[Parser] --> import[Import]
+    fixtures[Fixtures] --> import
+tasks:
+  parser:   {objective: ..., instructions: ..., inputs: [request], constraints: [], outputs: [parser], criteria: [imports cleanly]}
+  fixtures: {objective: ..., instructions: ..., inputs: [request], constraints: [], outputs: [fixtures], criteria: [files exist]}
+  import:   {objective: ..., instructions: ..., inputs: [parser, fixtures], constraints: [], outputs: [report], criteria: [counts match]}
+```
+
+### Task definition (`task put`, and each child in a `task split` list)
+
+```json
+{
+  "id": "parser",
+  "objective": "Write a CSV parser module.",
+  "instructions": "Create src/importer/parser.py ...",
+  "inputs": ["request"],
+  "constraints": ["Standard library only"],
+  "outputs": ["parser"],
+  "criteria": ["the module imports without errors"],
+  "requires": [],
+  "writes": ["src/importer/parser.py"],
+  "gui_checks": []
+}
+```
+
+Optional fields: `step`, `params`, `reads_forbidden`, `skills`, `agents`. A split child
+inherits `step`, `params`, `skills`, `agents` and the parent's prerequisites, and `requires`
+may name only siblings.
+
+### Evidence (`task complete`)
+
+```json
+{
+  "outputs":  {"parser": "/abs/path/parser.py"},
+  "criteria": {"the module imports without errors": "logs/import.txt"},
+  "gui":      {}
+}
+```
+
+Keys must match the task's `outputs`, `criteria` and `gui_checks` exactly. Outputs that are
+local files or directories are copied to `plans/ID/evidence/TASK/ASSIGNMENT/`, and the plan
+keeps the copy.
+
+### Conclusion (handed back by the `conclude` step as `conclusion`)
+
+```markdown
+---
+outcome: delivered        # delivered | abandoned | failed (plan and workflow are added)
+---
+## Decisions
+## Gotchas
+## Do differently
+## Evidence
+```
+
+### Project config (`.orca-planner/config.toml`)
+
+```toml
+[storage]
+backend = "file"                        # file | sqlite
+path = ".orca-planner"                  # used only when backend matches
+
+[capabilities]
+probe = "my-probe --json"               # prints {"skills": [...], "agents": [...]}
+
+[memory]
+adapter = "command"                     # file (default) | none | command
+recall = "noesis search --json {query}" # {query}, {limit}
+remember = "noesis remember --file {path}"
+```
+
+## Where things live
+
+```text
+.orca-planner/                   project (this directory)
+  config.toml
+  steps/ID/V.yaml                project library (wins over the user and built-in libraries)
+  workflows/ID/V.yaml
+  plans/ID/plan.json             file backend
+  plans/ID/events.jsonl
+  plans/ID/evidence/...          archived outputs (both backends)
+  plans.sqlite3                  sqlite backend
+  pins/WF@V/PLAN                 which plans pin which workflow version
+  runs/WF@V/PLAN.json            finished runs, for statistics and promotion
+  memory/index.jsonl, PLAN.md    file memory
+~/.orca-planner/                 user library (ORCA_PLANNER_HOME)
+<package>/library/               built-in steps and feature-tdd
+```
+
+## Exit codes and errors
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | success |
+| 1 | failure (`error.code` says which) |
+| 2 | usage: a missing flag, `confirmation_required`, `invalid_usage` or `invalid_settings` |
+| 130 | interrupted |
+
+| Error code | Usual cause and fix |
+| --- | --- |
+| `workflow_gate` | The plan's rules refused the change: not ready, a missing output, an open decision without `--hitl`, a write conflict in a split. Read `message` and `metadata`. |
+| `plan_exists` | The same ID was created with different inputs. |
+| `unknown_plan`, `unknown_step`, `unknown_workflow` | Check the ID, the store (`--store`, `--backend`) and the library layer. |
+| `invalid_parameter` | A `--param` name or value the workflow does not declare. |
+| `invalid_workflow`, `invalid_step`, `invalid_diagram` | `metadata.errors` lists each node, line and problem. |
+| `promotion_refused` | No finished run passed verify; `metadata` lists the runs. |
+| `bundle_conflict` | A version already exists with different content; nothing was imported. |
+| `orca_unavailable` | Orca failed or timed out; run `orca reconcile` before retrying. |
+| `store_error`, `invalid_plan` | The store is unreadable or not where expected. |
+| `CMN-500` | Unexpected error; details are in `${XDG_STATE_HOME:-~/.local/state}/orca-planner/errors.log`. |
+
+## Try it without Orca
+
+```sh
+mkdir -p /tmp/op && cd /tmp/op
+echo 'Add CSV import in src/importer.py. Empty files import 0 rows.' > request.md
+orca-planner plan create csv request.md --workflow feature-tdd --no-hitl --yes
+orca-planner instructions csv                 # next steps
+orca-planner task brief csv intake            # what the executor gets
+orca-planner task claim csv intake a1 --worker me --yes
+cat > evidence.json <<'EOF'
+{"outputs": {"request": "request.md", "acceptance_criteria": "request.md",
+             "requested_cases": "none"},
+ "criteria": {"every acceptance criterion is observable": "ok",
+              "every requested test case is listed": "ok",
+              "the paths in scope are named": "ok"}}
+EOF
+orca-planner task complete csv intake a1 evidence.json --yes
+orca-planner plan show csv
+orca-planner plan events csv
+```
+
+## Try it with Orca workers
+
+```sh
+orca-dev orchestration run-create --objective "Try orca-planner" --environment local --json
+orca-dev repo list --json                     # pick the repo id
+orca-planner orca dispatch csv intake i1 --run RUN_ID --repo id:REPO_ID --agent claude --yes
+# Orca wakes the coordinator with worker_done; record it:
+orca-planner task complete csv intake i1 evidence.json --yes
+```
