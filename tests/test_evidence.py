@@ -1,0 +1,72 @@
+"""Outputs are archived with the plan, and library commands accept saved workflows."""
+
+import json
+import shutil
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from orca_planner.interfaces.cli.app import run
+
+
+@pytest.fixture(autouse=True)
+def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ORCA_PLANNER_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("ORCA_PLANNER_STORE", raising=False)
+    Path("request.md").write_text("Add CSV import.")
+
+
+def call(capsys: pytest.CaptureFixture[str], *args: str, code: int = 0) -> Any:
+    status = run([*args, "--json"])
+    out = json.loads(capsys.readouterr().out)
+    assert status == code, out
+    return out["result" if code == 0 else "error"]
+
+
+def test_outputs_outlive_the_worktree(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    call(capsys, "plan", "create", "csv", "request.md", "--workflow", "feature-tdd",
+         "--no-hitl", "--yes")  # fmt: skip
+    worktree = tmp_path / "worktree"
+    (worktree / "notes").mkdir(parents=True)
+    (worktree / "request.md").write_text("Add CSV import, verbatim.")
+    (worktree / "notes" / "criteria.md").write_text("Empty files import 0 rows.")
+    evidence = {
+        "outputs": {
+            "request": str(worktree / "request.md"),
+            "acceptance_criteria": str(worktree / "notes"),
+            "requested_cases": "none requested",
+        },
+        "criteria": {
+            "every acceptance criterion is observable": "review",
+            "every requested test case is listed": "review",
+            "the paths in scope are named": "review",
+        },
+    }
+    Path("evidence.json").write_text(json.dumps(evidence))
+    call(capsys, "task", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
+    args = ("task", "complete", "csv", "intake", "a1", "evidence.json", "--yes")
+    done = call(capsys, *args)
+    outputs = done["tasks"]["intake"]["attempts"][-1]["evidence"]["outputs"]
+    # Both backends keep the archive under .orca-planner/plans/<id>/evidence/.
+    archive = tmp_path / ".orca-planner/plans/csv/evidence/intake/a1"
+    assert outputs["request"] == str(archive / "request/request.md")
+    assert outputs["acceptance_criteria"] == str(archive / "acceptance_criteria/notes")
+    assert outputs["requested_cases"] == "none requested"
+    shutil.rmtree(worktree)
+    assert call(capsys, *args)["outcome"] == "unchanged"
+    brief = call(capsys, "task", "brief", "csv", "specify")
+    assert brief["inputs"]["request"] == str(archive / "request/request.md")
+    assert Path(brief["inputs"]["request"]).read_text() == "Add CSV import, verbatim."
+
+
+def test_saved_workflows_validate_and_filter_by_status(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert call(capsys, "workflow", "validate", "feature-tdd@1")["workflow"]["id"] == "feature-tdd"
+    assert call(capsys, "workflow", "validate", "nope", code=1)["code"] == "unknown_workflow"
+    assert call(capsys, "workflow", "list", "--status", "tested")["workflows"] == []
+    drafts = call(capsys, "workflow", "list", "--status", "draft")["workflows"]
+    assert [w["workflow"]["id"] for w in drafts] == ["feature-tdd"]
+    assert call(capsys, "workflow", "list", "--status", "odd", code=2)["code"] == "invalid_usage"
