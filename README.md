@@ -41,6 +41,23 @@ version `tested` only after such a run; a built-in version is promoted by a proj
 bundle, and `workflow import FILE` adds them to another project. Identical versions are
 skipped, and a version that exists with different content refuses the whole import.
 
+Memory is pluggable and never required. The `plan` step's brief gets a "Prior
+conclusions" section recalled for the request, and completing a `conclude` task stores the
+conclusion it hands back: Markdown with the sections Decisions, Gotchas, Do differently and
+Evidence, plus optional front matter giving the outcome. Configure the adapter in
+`.orca-planner/config.toml`:
+
+```toml
+[memory]
+adapter = "command"            # file (default), none or command
+recall = "noesis search --json {query}"
+remember = "noesis remember --file {path}"
+```
+
+The file adapter keeps `.orca-planner/memory/index.jsonl` and recalls by keyword. Commands
+run without a shell; `{query}`, `{limit}` and `{path}` are replaced inside single
+arguments. A failing adapter only adds a warning to the command's result.
+
 Without `--workflow` a plan starts empty for manual decomposition with `task put` or
 `diagram compile`.
 

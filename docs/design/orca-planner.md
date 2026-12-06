@@ -369,6 +369,13 @@ Decisions taken while building, recorded so later milestones follow them.
   tested copy over an identical local draft keeps the local file. A bundle is YAML with
   `format: 1` and the step and workflow documents as text blocks; its workflows are
   validated against the incoming steps before anything is written.
+- **Memory (O8).** The port lives in planning, where recall and remember happen; adapters
+  are in planning infrastructure. Recall runs for steps with ID `plan` and remember after a
+  task with step ID `conclude` completes, after the plan is saved. The conclusion's `plan`
+  and `workflow` always come from the plan; front matter may set `outcome` (default
+  `delivered`). Without an event log, memory failures are returned as `warnings` in the
+  command result rather than stored. The command adapter splits its template with shell
+  rules but never runs a shell, and gives up after 60 seconds.
 - **Storage (O2).** Plan IDs are lowercase portable path segments. A `[storage] path` in the
   project config applies only to the backend the project config names (file by default).
 

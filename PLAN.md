@@ -109,6 +109,12 @@ Progress:
   tested project copy. `workflow export` bundles the workflow with its pinned steps;
   `workflow import` writes all new versions or none and reports `bundle_conflict` for a
   version that exists with different content.
+- O8 complete. Planning owns a memory port with file, none and command adapters chosen by
+  `[memory]` in the project config. The brief of a `plan` step recalls up to five
+  conclusions for the request. Completing a `conclude` task reads the file named by its
+  `conclusion` output, checks the four sections and outcome, and remembers the normalised
+  Markdown with the plan and workflow in its front matter. Failures, including a malformed
+  conclusion, become `warnings` in the result and never block the plan.
 
 ## Starting P2 from a fresh session
 
