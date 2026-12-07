@@ -56,6 +56,7 @@ is never changed from any project: an edit writes the next version.
 | `unknown_plan`, `unknown_program`, `unknown_step`, `unknown_workflow`, `unknown_guide` | Check the ID, `--store`, `--backend`, library layer. |
 | `invalid_parameter` | A `--param` the workflow does not declare. |
 | `invalid_program`, `invalid_workflow`, `invalid_step`, `invalid_diagram` | `metadata.errors` lists each problem. |
+| `in_use` | A delete hit a version still used (`metadata.pinned_by`). |
 | `promotion_refused` | No finished run passed verify. |
 | `bundle_conflict` | A version exists with different content; nothing imported. |
 | `orca_unavailable` | Orca failed or timed out; `orca reconcile` before retrying. |

@@ -96,7 +96,11 @@ before it is done.
 
 The flag is required: leaving it out exits with code 2.
 
-## Built-in workflow: `feature-tdd@1`
+## Example workflow: `feature-tdd@1`
+
+Nothing is built in. Add this example to your user library with
+`examples/feature-tdd/install.sh`; [its README](../examples/feature-tdd/README.md) shows
+how it is decomposed into steps.
 
 ```mermaid
 flowchart TD
@@ -223,6 +227,7 @@ checkout, `orca-ide` on Linux, `orca` elsewhere. Create a Run first with
 | --- | --- | --- | --- |
 | `step create` | `STEP_ID` | `--from FILE`, `--user`, `--yes` | Adds version 1 to the project library (or the user library with `--user`). Without `--from` it opens `$EDITOR` on a skeleton. |
 | `step edit` | `STEP_ID` | `--from FILE`, `--user`, `--yes` | Edits in place only when the version is in the same layer and nothing pins it; otherwise writes the next version. |
+| `step delete` | `ID[@V]` | `--user`, `--yes` | Deletes one version, or every version in that layer. Refused with `in_use` while a workflow uses it. |
 | `step show` | `ID[@V]` | — | The step, its layer, versions, who pins it, and missing skills or agents. |
 | `step list` | — | — | The latest version of every step across the layers. |
 | `step validate` | `FILE` | — | Checks a step file without saving it. |
@@ -237,8 +242,9 @@ checkout, `orca-ide` on Linux, `orca` elsewhere. Create a Run first with
 | `workflow show` | `ID[@V]` | `--mermaid` | Nodes, decisions needing a person, missing tools, run statistics, warnings and the Mermaid diagram (just the diagram with `--mermaid`). |
 | `workflow list` | — | `--status draft\|tested` | The latest version of every workflow. |
 | `workflow validate` | `FILE` or `ID[@V]` | — | Checks it against the step library: pinned versions, shapes, parameters, `resolve` rules, and inputs nothing produces. Warns about edges that serialize tasks for no reason. |
-| `workflow promote` | `ID@V` | `--yes` | Marks the version `tested`. Refused until a plan from it finished with its `verify` step completed. A built-in version is promoted through a project copy. |
+| `workflow promote` | `ID@V` | `--yes` | Marks the version `tested`. Refused until a plan from it finished with its `verify` step completed. |
 | `workflow export` | `ID[@V]` | `--output/-o FILE` (required), `--yes` | Writes the workflow and every step version it pins to a bundle. |
+| `workflow delete` | `ID[@V]` | `--user`, `--force`, `--yes` | Deletes one version, or every version in that layer. Refused with `in_use` while plans pin it; `--force` deletes anyway (plans keep their tasks) and drops its pins and runs. |
 | `workflow import` | `FILE` | `--user`, `--yes` | Adds the bundle's new versions. All or nothing: a version that exists with different content is refused with `bundle_conflict`. |
 
 ### `skills`: agent guides
@@ -407,20 +413,19 @@ remember = "noesis remember --file {path}"
 ```text
 .orca-planner/                   project (this directory)
   config.toml
-  steps/ID/V.yaml                project library (wins over the user and built-in libraries)
+  steps/ID/V.yaml                project library (wins over the user library)
   workflows/ID/V.yaml
   plans/ID/plan.json             file backend
   plans/ID/events.jsonl
   plans/ID/evidence/...          archived outputs (both backends)
   programs/ID/program.json       programs (file backend; sqlite keeps them in plans.sqlite3)
   plans.sqlite3                  sqlite backend
-  pins/WF@V/PLAN                 which plans pin a project or built-in workflow version
+  pins/WF@V/PLAN                 which plans pin a project workflow version
   runs/WF@V/PLAN.json            finished runs of those versions, for statistics and promotion
   memory/index.jsonl, PLAN.md    file memory
 ~/.orca-planner/                 user library (ORCA_PLANNER_HOME), shared by every project
   steps/ID/V.yaml, workflows/ID/V.yaml   written with --user
   pins/, runs/                   pins and runs of user workflows, from every project
-<package>/library/               built-in steps and feature-tdd
 <package>/skill_guides/          agent guides (skill_guides/ in the repo)
 ```
 
@@ -443,6 +448,7 @@ remember = "noesis remember --file {path}"
 | `unknown_plan`, `unknown_step`, `unknown_workflow` | Check the ID, the store (`--store`, `--backend`) and the library layer. |
 | `invalid_parameter` | A `--param` name or value the workflow does not declare. |
 | `invalid_workflow`, `invalid_step`, `invalid_diagram` | `metadata.errors` lists each node, line and problem. |
+| `in_use` | A delete hit a version still used: a step by a workflow, a workflow by plans (`metadata.pinned_by`). |
 | `promotion_refused` | No finished run passed verify; `metadata` lists the runs. |
 | `bundle_conflict` | A version already exists with different content; nothing was imported. |
 | `orca_unavailable` | Orca failed or timed out; run `orca reconcile` before retrying. |
@@ -453,6 +459,7 @@ remember = "noesis remember --file {path}"
 
 ```sh
 mkdir -p /tmp/op && cd /tmp/op
+/path/to/plot/examples/feature-tdd/install.sh   # once: adds feature-tdd to ~/.orca-planner
 echo 'Add CSV import in src/importer.py. Empty files import 0 rows.' > request.md
 orca-planner plan create csv request.md --workflow feature-tdd --no-hitl --yes
 orca-planner instructions csv                 # next steps

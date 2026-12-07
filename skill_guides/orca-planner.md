@@ -27,7 +27,8 @@ Run `orca-planner COMMAND --help` for anything it does not cover.
 2. Ask whether a person stays in the loop; the flag is required. `--hitl`: approvals wait for
    the user, decisions may stay open. `--no-hitl`: approvals pass on evidence, every decision
    must have a workflow `resolve` rule.
-3. Create the plan from a workflow:
+3. Pick a workflow from the library (`workflow list --json`; the user writes their own, see
+   reference `workflows`) and create the plan from it:
    `orca-planner plan create ID REQUEST_FILE --workflow feature-tdd --no-hitl --json --yes`
    (`--param NAME=VALUE` for workflow parameters). It is sealed at once.
 4. Loop on `orca-planner instructions ID --json`. Act on every entry of `result.steps`, in

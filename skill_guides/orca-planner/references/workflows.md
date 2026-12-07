@@ -9,7 +9,11 @@ orca-planner workflow edit ID [--from FILE] [--user] --yes
 orca-planner workflow promote ID@V --yes
 orca-planner workflow export ID[@V] --output FILE --yes
 orca-planner workflow import FILE [--user] --yes
+orca-planner workflow delete ID[@V] [--user] [--force] --yes
 ```
+
+Nothing is built in: users write their own workflows. `examples/feature-tdd/` in the
+orca-planner repo is a worked example (steps, workflow, `install.sh`).
 
 - `show` returns nodes with their pinned step versions, `needs_human` (decisions without a
   `resolve` rule: only `--hitl` plans can run them), missing tools, run statistics (plans
@@ -19,10 +23,13 @@ orca-planner workflow import FILE [--user] --yes
 - `create` writes draft version 1. `edit` changes an unpinned draft in place; a tested or pinned
   version gets a new draft.
 - `promote` marks a version `tested`; refused with `promotion_refused` until a plan from it
-  finished with its `verify` step completed. A built-in version is promoted through a project copy.
+  finished with its `verify` step completed.
 - `export` writes the workflow and every step version it pins to one bundle. `import` adds the
   bundle's new versions, all or nothing: a version present with different content is refused with
   `bundle_conflict`.
+- `delete` removes one version, or every version in the chosen layer (project, or `--user`).
+  Refused with `in_use` (`metadata.pinned_by`) while plans pin it. Plans copy their tasks at
+  creation, so `--force` is safe for them: it deletes the version and drops its pins and runs.
 
 ## Workflow file (`workflows/ID/V.yaml`)
 

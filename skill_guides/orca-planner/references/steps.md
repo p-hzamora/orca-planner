@@ -6,15 +6,18 @@ orca-planner step show ID[@V]
 orca-planner step create ID [--from FILE] [--user] --yes
 orca-planner step edit ID [--from FILE] [--user] --yes
 orca-planner step validate FILE
+orca-planner step delete ID[@V] [--user] --yes
 orca-planner step brief ID[@V] [--request FILE] [--input NAME=FILE]... [--param NAME=VALUE]... [--prior FILE]
 ```
 
 - Libraries are layered: project (`.orca-planner/steps/`) wins over user
-  (`~/.orca-planner/steps/`, `--user`) wins over built-in.
+  (`~/.orca-planner/steps/`, `--user`), which every project shares. Nothing is built in.
 - `show` returns the step, its layer, versions, what pins it, and missing skills or agents.
 - `create` writes version 1; without `--from` it opens `$EDITOR` on a skeleton. `edit` changes a
   version in place only when it is in the same layer and nothing pins it; otherwise it writes the
   next version and reports `versioned`.
+- `delete` removes one version, or every version in the chosen layer. Refused with `in_use`
+  while any workflow uses it: edit or delete that workflow first.
 - `brief` previews exactly what a task running this step receives.
 
 ## Step file (`steps/ID/V.yaml`)

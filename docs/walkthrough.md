@@ -1,7 +1,7 @@
 # Walkthrough: fixing an issue with orca-planner
 
-This follows one issue from request to finished plan, using the built-in `feature-tdd`
-workflow. Every command and output below comes from a real run of this release (long
+This follows one issue from request to finished plan, using the example `feature-tdd`
+workflow, added to the user library first with `examples/feature-tdd/install.sh`. Every command and output below comes from a real run of this release (long
 outputs are trimmed where marked). You play the **coordinator**: the person or agent who
 asks orca-planner what to do next, hands tasks to executors, and records what they report.
 
@@ -349,16 +349,17 @@ The finished run counts toward the workflow's statistics. A run that finished an
 
 ```console
 $ orca-planner workflow show feature-tdd
-feature-tdd@1 [draft] (current, builtin)
+feature-tdd@1 [draft] (current, user)
 Runs: 1 started, 1 finished, 1 passed verify, 1 failed attempts
 ...
 
 $ orca-planner workflow promote feature-tdd@1 --yes
-feature-tdd@1 [tested] (promoted, project)
+feature-tdd@1 [tested] (promoted, user)
 Runs: 1 started, 1 finished, 1 passed verify, 1 failed attempts
 ```
 
-A built-in workflow is promoted through a project copy in `.orca-planner/workflows/`.
+The version is promoted where it lives, in `~/.orca-planner/workflows/`, so every project
+sees it as tested.
 
 ## What is on disk now
 
@@ -367,10 +368,11 @@ A built-in workflow is promoted through a project copy in `.orca-planner/workflo
   plans/issue-42/plan.json            the plan: tasks, attempts, gates, pin
   plans/issue-42/events.jsonl         the transition log above
   plans/issue-42/evidence/TASK/ATTEMPT/...   archived outputs
-  pins/feature-tdd@1/issue-42         this plan pins that version
-  runs/feature-tdd@1/issue-42.json    run statistics, used by promote
   memory/index.jsonl, issue-42.md     the conclusion, recalled by later plans
-  workflows/feature-tdd/1.yaml        the promoted (tested) project copy
+~/.orca-planner/
+  steps/, workflows/feature-tdd/1.yaml   the user library (now marked tested)
+  pins/feature-tdd@1/issue-42~TAG     this plan pins that version (TAG names the project)
+  runs/feature-tdd@1/issue-42~TAG.json   run statistics, used by promote
 ```
 
 ## Variant: with a person in the loop (`--hitl`)

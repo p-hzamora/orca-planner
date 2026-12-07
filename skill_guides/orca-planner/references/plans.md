@@ -33,7 +33,9 @@ orca-planner decision resolve PLAN_ID NODE BRANCH --yes
 refused while the gate's prerequisites are unfinished. A gate counts as passed only once it is
 resolved and everything before it is done.
 
-## Built-in workflow `feature-tdd@1`
+## Example workflow `feature-tdd@1`
+
+Not built in: add it with `examples/feature-tdd/install.sh` from the orca-planner repo.
 
 intake → specify → design → plan → contract → (tests ∥ impl) → integrate → verify → approve →
 (docs ∥ conclude) → deliver → mr | merge.

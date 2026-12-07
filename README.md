@@ -16,6 +16,7 @@ With Python 3.14 and uv installed, run the following from this checkout.
 
 ```sh
 uv sync --locked
+ORCA_PLANNER="uv run orca-planner" examples/feature-tdd/install.sh   # add the example workflow
 echo 'Add CSV import in src/importer.py. An empty file imports zero rows.' > request.md
 
 uv run orca-planner plan create csv-import request.md --workflow feature-tdd --no-hitl --yes
@@ -23,7 +24,10 @@ uv run orca-planner instructions csv-import
 uv run orca-planner task brief csv-import intake
 ```
 
-`plan create` builds the plan from a workflow, pins its exact version (here
+orca-planner ships no workflows: you write your own and keep them in your library.
+`install.sh` adds the `feature-tdd` example to `~/.orca-planner` with `step create` and
+`workflow create`; [examples/feature-tdd](examples/feature-tdd/README.md) shows how it is
+decomposed. `plan create` builds the plan from a workflow, pins its exact version (here
 `feature-tdd@1`) and seals it. Choosing `--hitl` or `--no-hitl` is required. With
 `--hitl`, approvals wait for a person and decisions may stay open until run time. With
 `--no-hitl`, an approval passes once the tasks before it complete with evidence for every
@@ -41,7 +45,7 @@ parent completes once all of its children do.
 
 Each finished plan records a run against its workflow version. `workflow show` reports how
 many runs started, finished and passed verify, and `workflow promote ID@VERSION` marks the
-version `tested` only after such a run; a built-in version is promoted by a project copy.
+version `tested` only after such a run.
 `workflow export ID --output FILE` writes the workflow and every step version it pins to a
 bundle, and `workflow import FILE` adds them to another project. Identical versions are
 skipped, and a version that exists with different content refuses the whole import.
@@ -131,7 +135,11 @@ probe = "my-capabilities --json"
 
 ## Reusable workflows
 
-A workflow is a Mermaid decision diagram whose nodes pin step versions. The built-in
+A workflow is a Mermaid decision diagram whose nodes pin step versions. Steps and workflows
+live in layered libraries: the project's `.orca-planner/` wins over your user library
+`~/.orca-planner/` (`--user`), which every project shares. Create, edit and delete them with
+`step create|edit|delete` and `workflow create|edit|delete`; a version a plan pins is never
+changed, and deleting one is refused unless you pass `--force`. The example
 `feature-tdd` workflow runs intake, specification, test design and planning, then writes
 tests and the implementation in parallel against a frozen contract, integrates, verifies,
 asks for approval, writes docs and the conclusion, and delivers through a merge request or
@@ -141,7 +149,8 @@ a direct merge depending on its `merge_request` parameter.
 uv run orca-planner workflow list
 uv run orca-planner workflow show feature-tdd --mermaid
 uv run orca-planner workflow validate my-workflow.yaml
-uv run orca-planner workflow create my-workflow --from my-workflow.yaml --yes
+uv run orca-planner workflow create my-workflow --from my-workflow.yaml --user --yes
+uv run orca-planner workflow delete my-workflow --user --yes
 ```
 
 ```yaml
