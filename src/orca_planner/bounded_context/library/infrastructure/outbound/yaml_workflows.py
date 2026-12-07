@@ -1,5 +1,6 @@
 """Workflows as YAML: metadata, a Mermaid diagram and the step each node uses."""
 
+import hashlib
 import json
 import os
 import tempfile
@@ -177,55 +178,96 @@ def workflow_store(layers: list[Layer]) -> YamlVersionedStore[Workflow]:
     return YamlVersionedStore(layers, "workflows", YamlWorkflowCodec(), InvalidWorkflow)
 
 
-class PinRegistry:
-    """One empty file per pin: `<project>/pins/<workflow>@<version>/<plan-id>`.
+class _LayeredRecords:
+    """Where pins and run records of a workflow version live.
+
+    They go to the root of the writable layer that holds the version, so a workflow in the
+    user library (`~/.orca-planner`) keeps one record set that every project sees. Versions
+    only the built-in library holds are recorded in the project. Reads merge every writable
+    root. A record in a shared root is tagged with the project that wrote it, so plans with
+    the same ID in different projects do not collide.
+    """
+
+    def __init__(self, layers: list[Layer], folder: str) -> None:
+        self.layers = [layer for layer in layers if layer.writable]
+        self.project = self.layers[0].root
+        self.folder = folder
+        self.origin = str(self.project.resolve())
+        self.tag = hashlib.sha1(self.origin.encode()).hexdigest()[:8]
+
+    def owner(self, workflow_id: str, version: int) -> Path:
+        for layer in self.layers:
+            if (layer.root / "workflows" / workflow_id / f"{version}.yaml").is_file():
+                return layer.root
+        return self.project
+
+    def name(self, root: Path, plan_id: str) -> str:
+        return plan_id if root == self.project else f"{plan_id}~{self.tag}"
+
+    def folders(self, workflow_id: str, version: int) -> list[tuple[Path, Path]]:
+        roots = list(dict.fromkeys(layer.root for layer in self.layers))
+        found = ((root, root / self.folder / f"{workflow_id}@{version}") for root in roots)
+        return [(root, folder) for root, folder in found if folder.is_dir()]
+
+
+class PinRegistry(_LayeredRecords):
+    """One file per pin: `<root>/pins/<workflow>@<version>/<plan-id>`, holding the project path.
 
     Creating a file is atomic and needs no lock, and pins are only ever added.
     """
 
-    def __init__(self, root: Path) -> None:
-        self.root = root / "pins"
+    def __init__(self, layers: list[Layer]) -> None:
+        super().__init__(layers, "pins")
 
     def pinned_by(self, workflow_id: str, version: int) -> tuple[str, ...]:
-        folder = self.root / f"{workflow_id}@{version}"
-        if not folder.is_dir():
-            return ()
-        return tuple(sorted(f"plan:{p.name}" for p in folder.iterdir() if p.is_file()))
+        found: dict[str, None] = {}
+        for root, folder in self.folders(workflow_id, version):
+            for path in sorted(p for p in folder.iterdir() if p.is_file()):
+                if root == self.project:
+                    found[f"plan:{path.name}"] = None
+                    continue
+                plan_id = path.name.split("~")[0]
+                origin = path.read_text(encoding="utf-8").strip()
+                local = origin in ("", self.origin)
+                found[f"plan:{plan_id}" if local else f"plan:{plan_id} ({origin})"] = None
+        return tuple(found)
 
     def pin(self, workflow_id: str, version: int, plan_id: str) -> None:
-        folder = self.root / f"{workflow_id}@{version}"
+        root = self.owner(workflow_id, version)
+        folder = root / self.folder / f"{workflow_id}@{version}"
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / plan_id).touch()
+        path = folder / self.name(root, plan_id)
+        if not path.exists():
+            path.write_text(self.origin + "\n", encoding="utf-8")
 
 
-class RunRegistry:
-    """One JSON file per finished plan: `<project>/runs/<workflow>@<version>/<plan-id>.json`."""
+class RunRegistry(_LayeredRecords):
+    """One JSON file per finished plan: `<root>/runs/<workflow>@<version>/<plan-id>.json`."""
 
-    def __init__(self, root: Path) -> None:
-        self.root = root / "runs"
+    def __init__(self, layers: list[Layer]) -> None:
+        super().__init__(layers, "runs")
 
     def record(self, workflow_id: str, version: int, run: RunRecord) -> None:
-        folder = self.root / f"{workflow_id}@{version}"
+        root = self.owner(workflow_id, version)
+        folder = root / self.folder / f"{workflow_id}@{version}"
         folder.mkdir(parents=True, exist_ok=True)
         body = json.dumps(asdict(run), indent=2) + "\n"
         fd, temp = tempfile.mkstemp(dir=folder, prefix=".run-", suffix=".json")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as file:
                 file.write(body)
-            os.replace(temp, folder / f"{run.plan_id}.json")
+            os.replace(temp, folder / f"{self.name(root, run.plan_id)}.json")
         finally:
             Path(temp).unlink(missing_ok=True)
 
     def runs(self, workflow_id: str, version: int) -> tuple[RunRecord, ...]:
-        folder = self.root / f"{workflow_id}@{version}"
-        if not folder.is_dir():
-            return ()
         found: list[RunRecord] = []
-        for path in sorted(folder.glob("*.json")):
-            try:
-                found.append(RunRecord(**json.loads(path.read_text(encoding="utf-8"))))
-            except (OSError, ValueError, TypeError) as error:
-                raise InvalidWorkflow(f"Cannot read the run record {path}.") from error
+        for _, folder in self.folders(workflow_id, version):
+            for path in sorted(folder.glob("*.json")):
+                try:
+                    found.append(RunRecord(**json.loads(path.read_text(encoding="utf-8"))))
+                except (OSError, ValueError, TypeError) as error:
+                    raise InvalidWorkflow(f"Cannot read the run record {path}.") from error
         return tuple(found)
 
 

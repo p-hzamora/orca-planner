@@ -146,8 +146,8 @@ def build_workflows() -> WorkflowLibrary:
         store=workflow_store(layers),
         codec=YamlWorkflowCodec(),
         steps=build_library(),
-        usage=PinRegistry(CONFIG.parent),
-        runs=RunRegistry(CONFIG.parent),
+        usage=PinRegistry(layers),
+        runs=RunRegistry(layers),
         bundles=YamlBundleCodec(),
     )
 

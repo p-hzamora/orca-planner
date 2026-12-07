@@ -185,3 +185,44 @@ def test_editing_the_builtin_workflow_starts_a_project_draft(
 def test_unknown_workflow(capsys: pytest.CaptureFixture[str]) -> None:
     assert call(capsys, "workflow", "show", "nothing", code=1)["code"] == "unknown_workflow"
     assert call(capsys, "workflow", "show", "feature-tdd@7", code=1)["code"] == "unknown_workflow"
+
+
+SHARED = """id: shared
+description: Capture a request.
+diagram: |
+  flowchart TD
+    intake[Intake]
+nodes:
+  intake: {uses: intake@1}
+"""
+
+
+def test_user_workflow_pins_are_seen_from_every_project(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Project A creates a user-library workflow and pins it with a plan.
+    first, second = tmp_path / "a", tmp_path / "b"
+    first.mkdir()
+    second.mkdir()
+    monkeypatch.chdir(first)
+    Path("shared.yaml").write_text(SHARED)
+    Path("request.md").write_text("Capture it.")
+    call(capsys, "workflow", "create", "shared", "--from", "shared.yaml", "--user", "--yes")
+    call(capsys, "plan", "create", "p1", "request.md", "--workflow", "shared", "--no-hitl", "--yes")
+    assert call(capsys, "workflow", "show", "shared@1")["pinned_by"] == ["plan:p1"]
+
+    # Project B sees the pin, so its edit writes version 2 and leaves version 1 intact.
+    monkeypatch.chdir(second)
+    origin = str((first / ".orca-planner").resolve())
+    assert call(capsys, "workflow", "show", "shared@1")["pinned_by"] == [f"plan:p1 ({origin})"]
+    Path("edit.yaml").write_text(SHARED.replace("Capture a request.", "Changed from B."))
+    edited = call(capsys, "workflow", "edit", "shared", "--from", "edit.yaml", "--user", "--yes")
+    assert (edited["outcome"], edited["workflow"]["version"]) == ("versioned", 2)
+    original = tmp_path / "home/workflows/shared/1.yaml"
+    assert "Capture a request." in original.read_text()
+
+    # A plan with the same ID in project B is a separate pin.
+    Path("request.md").write_text("Capture it too.")
+    call(capsys, "plan", "create", "p1", "request.md", "--workflow", "shared@1", "--no-hitl", "--yes")
+    assert len(call(capsys, "workflow", "show", "shared@1")["pinned_by"]) == 2
+    assert call(capsys, "workflow", "show", "shared@1")["stats"]["started"] == 2
