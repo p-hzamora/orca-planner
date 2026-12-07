@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import shutil
 import tempfile
 from dataclasses import asdict
 from pathlib import Path
@@ -208,6 +209,10 @@ class _LayeredRecords:
         roots = list(dict.fromkeys(layer.root for layer in self.layers))
         found = ((root, root / self.folder / f"{workflow_id}@{version}") for root in roots)
         return [(root, folder) for root, folder in found if folder.is_dir()]
+
+    def forget(self, workflow_id: str, version: int) -> None:
+        for _, folder in self.folders(workflow_id, version):
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 class PinRegistry(_LayeredRecords):

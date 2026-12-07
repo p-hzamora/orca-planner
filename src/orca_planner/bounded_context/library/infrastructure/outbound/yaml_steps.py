@@ -247,6 +247,12 @@ class YamlVersionedStore[T: _Item]:
         finally:
             Path(temp).unlink(missing_ok=True)
 
+    def delete(self, item_id: str, version: int, layer: str) -> None:
+        folder = self._dir(layer, item_id)
+        (folder / f"{version}.yaml").unlink(missing_ok=True)
+        if folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
+
 
 def step_store(layers: list[Layer]) -> YamlVersionedStore[Step]:
     return YamlVersionedStore(layers, "steps", YamlStepCodec(), InvalidStep)

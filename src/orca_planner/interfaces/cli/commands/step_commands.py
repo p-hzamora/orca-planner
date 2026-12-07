@@ -6,6 +6,7 @@ import typer
 
 from orca_planner.bounded_context.library.application.handlers.step_handlers import (
     CreateStep,
+    DeleteStep,
     EditStep,
     RenderBrief,
 )
@@ -16,8 +17,10 @@ from orca_planner.interfaces.cli.options import JsonOption, YesOption
 from orca_planner.interfaces.cli.output import emit
 from orca_planner.interfaces.cli.responses.step_response import (
     BriefTextResponse,
+    DeletedResponse,
     StepEntryResponse,
     StepListResponse,
+    describe_deleted,
 )
 
 step_app = typer.Typer(no_args_is_help=True)
@@ -120,6 +123,33 @@ def edit(
     text = document(source) if source is not None else edit_text(None, library.document(step_id))
     entry = library.edit(EditStep(step_id, text, "user" if user else "project"))
     emit(StepEntryResponse.model_validate(entry), describe)
+
+
+LayerOption = Annotated[
+    bool, typer.Option("--user", help="Delete from the user library instead of the project.")
+]
+
+
+def split_ref(ref: str) -> tuple[str, int | None]:
+    """`ID` or `ID@VERSION`."""
+    item_id, _, version = ref.partition("@")
+    if version and not version.isdigit():
+        raise InvalidUsage(f"{ref!r} is not ID or ID@VERSION.")
+    return item_id, int(version) if version else None
+
+
+@step_app.command()
+def delete(
+    ref: Annotated[str, typer.Argument(help="STEP_ID (every version) or STEP_ID@VERSION.")],
+    user: LayerOption = False,
+    yes: YesOption = False,
+    machine: JsonOption = False,
+) -> None:
+    """Delete a step from the project (or user) library. Refused while a workflow uses it."""
+    step_id, version = split_ref(ref)
+    layer = "user" if user else "project"
+    deleted = build_library().delete(DeleteStep(step_id, version, layer))
+    emit(DeletedResponse.model_validate(deleted), describe_deleted)
 
 
 @step_app.command()

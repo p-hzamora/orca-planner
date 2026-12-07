@@ -5,14 +5,22 @@ import typer
 
 from orca_planner.bounded_context.library.application.handlers.workflow_handlers import (
     CreateWorkflow,
+    DeleteWorkflow,
     EditWorkflow,
 )
 from orca_planner.interfaces.cli.bootstrap import build_workflows
 from orca_planner.interfaces.cli.commands.plan_commands import document
-from orca_planner.interfaces.cli.commands.step_commands import FromOption, UserOption, edit_text
+from orca_planner.interfaces.cli.commands.step_commands import (
+    FromOption,
+    LayerOption,
+    UserOption,
+    edit_text,
+    split_ref,
+)
 from orca_planner.interfaces.cli.errors import InvalidUsage
 from orca_planner.interfaces.cli.options import JsonOption, YesOption
 from orca_planner.interfaces.cli.output import emit
+from orca_planner.interfaces.cli.responses.step_response import DeletedResponse, describe_deleted
 from orca_planner.interfaces.cli.responses.workflow_response import (
     BundleResponse,
     WorkflowEntryResponse,
@@ -21,15 +29,16 @@ from orca_planner.interfaces.cli.responses.workflow_response import (
 
 workflow_app = typer.Typer(no_args_is_help=True)
 
-SKELETON = """id: {workflow_id}
+SKELETON = """# Every node runs a step from your library: add them first with `orca-planner step create`.
+id: {workflow_id}
 description: One line saying what this workflow delivers.
 params: {{}}
 diagram: |
   flowchart TD
-    intake[Intake] --> specify[Specify]
+    first[First step] --> second[Second step]
 nodes:
-  intake: {{uses: intake@1}}
-  specify: {{uses: specify@1}}
+  first: {{uses: first-step@1}}
+  second: {{uses: second-step@1}}
 """
 
 
@@ -89,6 +98,26 @@ def edit(
     library = build_workflows()
     text = document(source) if source else edit_text(None, library.document(workflow_id))
     _emit(library.edit(EditWorkflow(workflow_id, text, "user" if user else "project")))
+
+
+@workflow_app.command()
+def delete(
+    ref: Annotated[str, typer.Argument(help="WORKFLOW_ID (every version) or WORKFLOW_ID@VERSION.")],
+    user: LayerOption = False,
+    force: Annotated[
+        bool,
+        typer.Option(
+            "--force", help="Delete even if plans pin it; they keep their own copy of the tasks."
+        ),
+    ] = False,
+    yes: YesOption = False,
+    machine: JsonOption = False,
+) -> None:
+    """Delete a workflow from the project (or user) library. Refused while plans pin it."""
+    workflow_id, version = split_ref(ref)
+    layer = "user" if user else "project"
+    deleted = build_workflows().delete(DeleteWorkflow(workflow_id, version, layer, force))
+    emit(DeletedResponse.model_validate(deleted), describe_deleted)
 
 
 @workflow_app.command()

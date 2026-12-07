@@ -1,5 +1,4 @@
 id: write-tests
-version: 1
 kind: task
 description: Write failing tests from the contract and acceptance criteria.
 inputs:

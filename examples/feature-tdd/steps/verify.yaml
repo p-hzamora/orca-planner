@@ -1,5 +1,4 @@
 id: verify
-version: 1
 kind: task
 description: Run every check on the integrated result.
 inputs:

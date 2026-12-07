@@ -23,11 +23,19 @@ class IWorkflowUsage(Protocol):
 
     def pin(self, workflow_id: str, version: int, plan_id: str) -> None: ...
 
+    def forget(self, workflow_id: str, version: int) -> None:
+        """Drop every pin of a deleted version."""
+        ...
+
 
 class IRunLog(Protocol):
     def record(self, workflow_id: str, version: int, run: RunRecord) -> None: ...
 
     def runs(self, workflow_id: str, version: int) -> tuple[RunRecord, ...]: ...
+
+    def forget(self, workflow_id: str, version: int) -> None:
+        """Drop every run record of a deleted version."""
+        ...
 
 
 class IBundleCodec(Protocol):

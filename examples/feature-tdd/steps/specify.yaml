@@ -1,5 +1,4 @@
 id: specify
-version: 1
 kind: task
 description: Turn the request into a specification with constraints and acceptance criteria.
 inputs:

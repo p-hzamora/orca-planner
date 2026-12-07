@@ -1,5 +1,4 @@
 id: merge
-version: 1
 kind: task
 description: Commit and merge the integration branch into the target branch.
 inputs:

@@ -7,6 +7,7 @@ from typing import Any
 
 import click
 import pytest
+from conftest import install_feature_tdd
 
 from orca_planner.interfaces.cli.app import run
 
@@ -31,6 +32,7 @@ done_when:
 def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("ORCA_PLANNER_HOME", str(tmp_path / "home"))
+    install_feature_tdd()
     # Any accidental editor launch fails at once instead of waiting for a person.
     monkeypatch.setenv("EDITOR", "false")
     monkeypatch.setenv("VISUAL", "false")
@@ -48,10 +50,12 @@ def write(name: str, text: str) -> str:
     return name
 
 
-def test_builtin_starter_steps_are_listed(capsys: pytest.CaptureFixture[str]) -> None:
+def test_example_steps_are_listed_from_the_user_library(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     steps = {e["step"]["id"]: e for e in call(capsys, "step", "list")["steps"]}
     assert {"intake", "contract", "write-tests", "implement", "verify", "conclude"} <= set(steps)
-    assert {e["layer"] for e in steps.values()} == {"builtin"}
+    assert {e["layer"] for e in steps.values()} == {"user"}
 
 
 def test_create_is_idempotent_and_refuses_existing_ids(
@@ -74,7 +78,7 @@ def test_create_is_idempotent_and_refuses_existing_ids(
     builtin = write("verify.yaml", STEP.replace("id: lint", "id: verify"))
     assert call(capsys, "step", "create", "verify", "--from", builtin, "--yes", code=1)[
         "metadata"
-    ] == {"layer": "builtin", "version": 1}
+    ] == {"layer": "user", "version": 1}
 
 
 @pytest.mark.parametrize(
@@ -117,7 +121,7 @@ def test_editing_keeps_pinned_versions_immutable(capsys: pytest.CaptureFixture[s
     assert call(capsys, "step", "show", "lint@1")["step"]["description"] == "Lint the code base."
 
 
-def test_editing_a_builtin_step_overrides_it_in_the_project(
+def test_editing_a_user_step_from_the_project_overrides_it_there(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     text = call(capsys, "step", "show", "verify")["step"]
@@ -128,7 +132,7 @@ def test_editing_a_builtin_step_overrides_it_in_the_project(
         "project",
         2,
     )
-    assert call(capsys, "step", "show", "verify@1")["layer"] == "builtin"
+    assert call(capsys, "step", "show", "verify@1")["layer"] == "user"
     assert call(capsys, "step", "show", "verify@1")["step"] == text
 
 

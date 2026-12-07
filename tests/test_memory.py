@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from conftest import install_feature_tdd
 
 from orca_planner.bounded_context.planning.domain.entities.conclusion import Conclusion
 from orca_planner.exceptions.planning_errors import InvalidConclusion
@@ -45,6 +46,7 @@ else:
 def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("ORCA_PLANNER_HOME", str(tmp_path / "home"))
+    install_feature_tdd()
     monkeypatch.delenv("ORCA_PLANNER_STORE", raising=False)
     Path("request.md").write_text("Add CSV import with empty file handling.")
     Path("conclusion.md").write_text(CONCLUSION)

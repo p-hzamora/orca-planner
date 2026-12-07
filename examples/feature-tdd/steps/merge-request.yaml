@@ -1,5 +1,4 @@
 id: merge-request
-version: 1
 kind: task
 description: Open a merge request for the integration branch.
 inputs:

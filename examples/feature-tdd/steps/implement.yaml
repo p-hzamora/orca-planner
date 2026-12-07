@@ -1,5 +1,4 @@
 id: implement
-version: 1
 kind: task
 description: Implement the contract.
 inputs:

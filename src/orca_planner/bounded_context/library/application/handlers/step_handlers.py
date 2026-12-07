@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from orca_planner.bounded_context.library.application.dtos.step_dto import (
     BriefTextDto,
     CapabilityReportDto,
+    DeletedDto,
     StepDto,
     StepEntryDto,
 )
@@ -17,7 +18,12 @@ from orca_planner.bounded_context.library.application.ports.i_step_store import 
 )
 from orca_planner.bounded_context.library.domain.entities.step import Step, StepRef, next_version
 from orca_planner.bounded_context.library.domain.services.brief import BriefContext, render_brief
-from orca_planner.exceptions.library_errors import InvalidStep, StepExists, UnknownStep
+from orca_planner.exceptions.library_errors import (
+    InvalidStep,
+    LibraryItemInUse,
+    StepExists,
+    UnknownStep,
+)
 
 
 @dataclass(frozen=True)
@@ -35,12 +41,26 @@ class EditStep:
 
 
 @dataclass(frozen=True)
+class DeleteStep:
+    """Delete one version, or with `version` None every version, from one layer."""
+
+    step_id: str
+    version: int | None = None
+    layer: str = "project"
+
+
+@dataclass(frozen=True)
 class RenderBrief:
     ref: str
     request: str = ""
     inputs: Mapping[str, str] = field(default_factory=dict)
     prior_conclusions: str = ""
     params: Mapping[str, str] = field(default_factory=dict)
+
+
+def targets(found: list[tuple[str, int]], layer: str, version: int | None) -> tuple[int, ...]:
+    """The versions a delete removes: one, or every version the layer holds."""
+    return tuple(v for name, v in found if name == layer and version in (None, v))
 
 
 def _installed(name: str, available: frozenset[str]) -> bool:
@@ -130,6 +150,23 @@ class StepLibrary:
         return self.entry(
             step, command.layer, "saved" if version == current.version else "versioned"
         )
+
+    def delete(self, command: DeleteStep) -> DeletedDto:
+        """Refused while any workflow uses a version: that workflow would stop validating."""
+        self._writable(command.layer)
+        versions = targets(self.store.versions(command.step_id), command.layer, command.version)
+        if not versions:
+            name = command.step_id + (f"@{command.version}" if command.version else "")
+            raise UnknownStep(f"No step {name!r} in the {command.layer} library.")
+        users = {v: self.usage.pinned_by(command.step_id, v) for v in versions}
+        if busy := {f"{command.step_id}@{v}": list(u) for v, u in users.items() if u}:
+            raise LibraryItemInUse(
+                f"Step {command.step_id!r} is used by {sorted({u for us in busy.values() for u in us})}.",
+                {"pinned_by": busy},
+            )
+        for version in versions:
+            self.store.delete(command.step_id, version, command.layer)
+        return DeletedDto(id=command.step_id, layer=command.layer, versions=versions)
 
     def show(self, ref: str) -> StepEntryDto:
         step, layer = self.resolve(StepRef.parse(ref))

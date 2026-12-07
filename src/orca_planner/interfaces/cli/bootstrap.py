@@ -1,7 +1,6 @@
 import os
 import tomllib
 from dataclasses import dataclass
-from importlib.resources import files
 from pathlib import Path
 
 from dotenv import dotenv_values
@@ -130,13 +129,12 @@ def _project_storage() -> dict[str, object]:
 
 
 def library_layers() -> list[Layer]:
-    """Project first, then the user library, then the steps shipped with the package."""
+    """Project first, then the user library shared by every project. Nothing is built in:
+    users add their own steps and workflows (examples/ shows how)."""
     user = Path(os.getenv("ORCA_PLANNER_HOME") or Path.home() / ".orca-planner")
-    builtin = Path(str(files("orca_planner").joinpath("library")))
     return [
         Layer("project", CONFIG.parent, writable=True),
         Layer("user", user, writable=True),
-        Layer("builtin", builtin, writable=False),
     ]
 
 

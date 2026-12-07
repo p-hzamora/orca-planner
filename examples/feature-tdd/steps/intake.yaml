@@ -1,5 +1,4 @@
 id: intake
-version: 1
 kind: task
 description: Capture the request, its acceptance criteria and requested test cases verbatim.
 outputs:

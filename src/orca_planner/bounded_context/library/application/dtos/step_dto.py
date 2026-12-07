@@ -47,3 +47,12 @@ class StepEntryDto(FrozenObject):
 class BriefTextDto(FrozenObject):
     ref: str
     content: str
+
+
+class DeletedDto(FrozenObject):
+    """What a delete removed: the versions of one item in one library layer."""
+
+    id: str
+    layer: str
+    versions: tuple[int, ...]
+    forgotten_pins: tuple[str, ...] = ()

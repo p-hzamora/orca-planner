@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from conftest import install_feature_tdd
 
 from orca_planner.interfaces.cli.app import run
 
@@ -43,6 +44,7 @@ nodes:
 def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("ORCA_PLANNER_HOME", str(tmp_path / "home"))
+    install_feature_tdd()
     monkeypatch.delenv("ORCA_PLANNER_STORE", raising=False)
     Path("request.md").write_text("Add CSV import.")
 
@@ -119,7 +121,7 @@ def test_a_run_without_verify_does_not_promote(capsys: pytest.CaptureFixture[str
     assert call(capsys, "workflow", "show", "unchecked")["stats"]["passed"] == 0
 
 
-def test_a_builtin_workflow_is_promoted_by_a_project_copy(
+def test_a_user_workflow_is_promoted_in_the_user_library(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     create(capsys, "csv", "feature-tdd")
@@ -130,8 +132,9 @@ def test_a_builtin_workflow_is_promoted_by_a_project_copy(
         plan = finish(capsys, "csv", key)
     assert plan["next_step"] == "review"
     promoted = call(capsys, "workflow", "promote", "feature-tdd@1", "--yes")
-    assert (promoted["layer"], promoted["workflow"]["status"]) == ("project", "tested")
-    assert Path(".orca-planner/workflows/feature-tdd/1.yaml").is_file()
+    assert (promoted["layer"], promoted["workflow"]["status"]) == ("user", "tested")
+    assert Path("home/workflows/feature-tdd/1.yaml").read_text().count("status: tested") == 1
+    assert not Path(".orca-planner/workflows").exists()
     assert call(capsys, "workflow", "show", "feature-tdd")["workflow"]["status"] == "tested"
 
 
@@ -149,7 +152,9 @@ def test_bundles_move_workflows_between_projects(
     monkeypatch.setenv("ORCA_PLANNER_HOME", str(other / "home"))
     Path("in.bundle").write_text(bundle)
     imported = call(capsys, "workflow", "import", "in.bundle", "--yes")
-    assert (imported["outcome"], imported["added"]) == ("imported", ["prepare@1", "checked@1"])
+    # The other machine's library is empty, so the bundle brings every step the workflow pins.
+    added = ["prepare@1", "verify@1", "checked@1"]
+    assert (imported["outcome"], imported["added"]) == ("imported", added)
     assert call(capsys, "workflow", "show", "checked@1")["layer"] == "project"
     again = call(capsys, "workflow", "import", "in.bundle", "--yes")
     assert (again["outcome"], again["added"]) == ("unchanged", [])

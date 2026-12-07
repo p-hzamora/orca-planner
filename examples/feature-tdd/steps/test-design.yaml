@@ -1,5 +1,4 @@
 id: test-design
-version: 1
 kind: task
 description: Design one test for every requested test case.
 inputs:

@@ -1,5 +1,4 @@
 id: delivery-choice
-version: 1
 kind: decision
 description: Deliver through a merge request or by merging directly.
 prompt: |

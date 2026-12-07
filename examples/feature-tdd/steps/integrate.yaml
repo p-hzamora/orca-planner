@@ -1,5 +1,4 @@
 id: integrate
-version: 1
 kind: task
 description: Merge the parallel branches into one integration worktree.
 inputs:

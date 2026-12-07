@@ -51,3 +51,18 @@ class StepListResponse(Response):
 class BriefTextResponse(Response):
     ref: str
     content: str
+
+
+class DeletedResponse(Response):
+    id: str
+    layer: str
+    versions: tuple[int, ...]
+    forgotten_pins: tuple[str, ...]
+
+
+def describe_deleted(response: DeletedResponse) -> str:
+    versions = ", ".join(f"{response.id}@{v}" for v in response.versions)
+    text = f"Deleted {versions} from the {response.layer} library."
+    if response.forgotten_pins:
+        text += f" Plans that pinned it keep their tasks: {', '.join(response.forgotten_pins)}."
+    return text

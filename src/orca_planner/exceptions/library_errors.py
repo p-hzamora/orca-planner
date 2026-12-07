@@ -56,3 +56,11 @@ class BundleConflict(ApplicationException):
 class WorkflowExists(ApplicationException):
     __error_code__ = "workflow_exists"
     next_steps = ("Change it with 'orca-planner workflow edit WORKFLOW_ID' instead.",)
+
+
+class LibraryItemInUse(ApplicationException):
+    __error_code__ = "in_use"
+    next_steps = (
+        "Run 'orca-planner workflow show' or 'step show' to see what uses it; "
+        "delete or edit that first.",
+    )

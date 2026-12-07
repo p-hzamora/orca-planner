@@ -1,5 +1,4 @@
 id: conclude
-version: 1
 kind: task
 description: Write the conclusion that future plans recall.
 inputs:

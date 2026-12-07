@@ -1,6 +1,4 @@
 id: feature-tdd
-version: 1
-status: draft
 description: Deliver a feature test-first, with tests and implementation built in parallel.
 params:
   merge_request:

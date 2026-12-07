@@ -1,5 +1,4 @@
 id: write-docs
-version: 1
 kind: task
 description: Document the change for users and developers.
 inputs:

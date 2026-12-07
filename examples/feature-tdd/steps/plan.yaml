@@ -1,5 +1,4 @@
 id: plan
-version: 1
 kind: task
 description: Decompose the specification into tasks that run in parallel wherever possible.
 inputs:

@@ -1,5 +1,4 @@
 id: contract
-version: 1
 kind: task
 description: Freeze the interfaces both the tests and the implementation build against.
 inputs:

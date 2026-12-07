@@ -1,5 +1,4 @@
 id: approve
-version: 1
 kind: approval
 description: A person approves the result before the plan continues.
 prompt: |

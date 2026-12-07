@@ -5,10 +5,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from conftest import install_feature_tdd
 
 from orca_planner.interfaces.cli.app import run
 
-BUILTIN = Path(__file__).parents[1] / "src/orca_planner/library/workflows/feature-tdd/1.yaml"
+EXAMPLE = Path(__file__).parents[1] / "examples/feature-tdd/feature-tdd.yaml"
 
 WORKFLOW = """id: review
 description: Implement, verify and deliver.
@@ -45,6 +46,7 @@ done_when: [all gathered]
 def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("ORCA_PLANNER_HOME", str(tmp_path / "home"))
+    install_feature_tdd()
     monkeypatch.setenv("EDITOR", "false")
     monkeypatch.setenv("VISUAL", "false")
     # Supplies every artifact the built-in steps below consume.
@@ -70,10 +72,10 @@ def errors(capsys: pytest.CaptureFixture[str], text: str) -> list[tuple[str | No
     return [(e["node"], e["message"]) for e in error["metadata"]["errors"]]
 
 
-def test_builtin_feature_tdd_validates_and_renders(capsys: pytest.CaptureFixture[str]) -> None:
+def test_example_feature_tdd_validates_and_renders(capsys: pytest.CaptureFixture[str]) -> None:
     listed = call(capsys, "workflow", "list")["workflows"]
-    assert [(w["workflow"]["id"], w["layer"]) for w in listed] == [("feature-tdd", "builtin")]
-    entry = call(capsys, "workflow", "validate", str(BUILTIN))
+    assert [(w["workflow"]["id"], w["layer"]) for w in listed] == [("feature-tdd", "user")]
+    entry = call(capsys, "workflow", "validate", str(EXAMPLE))
     assert entry["needs_human"] == []
     assert len(entry["workflow"]["nodes"]) == 15
     run(["workflow", "show", "feature-tdd", "--mermaid"])
@@ -173,13 +175,13 @@ def test_create_edit_and_freeze(capsys: pytest.CaptureFixture[str]) -> None:
     assert clash["code"] == "workflow_exists"
 
 
-def test_editing_the_builtin_workflow_starts_a_project_draft(
+def test_editing_a_user_workflow_from_the_project_starts_a_project_draft(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    text = BUILTIN.read_text().replace("test-first", "test first")
+    text = EXAMPLE.read_text().replace("test-first", "test first")
     entry = call(capsys, "workflow", "edit", "feature-tdd", "--from", write(text), "--yes")
     assert (entry["layer"], entry["workflow"]["version"]) == ("project", 2)
-    assert call(capsys, "workflow", "show", "feature-tdd@1")["layer"] == "builtin"
+    assert call(capsys, "workflow", "show", "feature-tdd@1")["layer"] == "user"
 
 
 def test_unknown_workflow(capsys: pytest.CaptureFixture[str]) -> None:
@@ -223,6 +225,68 @@ def test_user_workflow_pins_are_seen_from_every_project(
 
     # A plan with the same ID in project B is a separate pin.
     Path("request.md").write_text("Capture it too.")
-    call(capsys, "plan", "create", "p1", "request.md", "--workflow", "shared@1", "--no-hitl", "--yes")
+    call(
+        capsys, "plan", "create", "p1", "request.md", "--workflow", "shared@1", "--no-hitl", "--yes"
+    )
     assert len(call(capsys, "workflow", "show", "shared@1")["pinned_by"]) == 2
     assert call(capsys, "workflow", "show", "shared@1")["stats"]["started"] == 2
+
+
+def test_delete_respects_what_uses_a_version(capsys: pytest.CaptureFixture[str]) -> None:
+    Path("request.md").write_text("Capture it.")
+    call(
+        capsys,
+        "plan",
+        "create",
+        "p1",
+        "request.md",
+        "--workflow",
+        "feature-tdd",
+        "--no-hitl",
+        "--yes",
+    )
+
+    # A step a workflow uses cannot go: the workflow would stop validating.
+    error = call(capsys, "step", "delete", "verify", "--user", "--yes", code=1)
+    assert (error["code"], error["metadata"]["pinned_by"]) == (
+        "in_use",
+        {"verify@1": ["workflow:feature-tdd@1"]},
+    )
+    # A workflow a plan pins needs --force; the plan keeps its own tasks.
+    error = call(capsys, "workflow", "delete", "feature-tdd", "--user", "--yes", code=1)
+    assert error["metadata"]["pinned_by"] == {"feature-tdd@1": ["plan:p1"]}
+    deleted = call(capsys, "workflow", "delete", "feature-tdd@1", "--user", "--force", "--yes")
+    assert (deleted["versions"], deleted["forgotten_pins"]) == ([1], ["plan:p1"])
+    assert not Path("home/workflows/feature-tdd").exists()
+    assert call(capsys, "workflow", "show", "feature-tdd", code=1)["code"] == "unknown_workflow"
+    assert call(capsys, "task", "brief", "p1", "intake")["task"]["step"] == "intake@1"
+    assert call(capsys, "plan", "show", "p1")["workflow"] == "feature-tdd@1"
+
+    # Nothing uses the step now, so it goes; deleting it again names what is missing.
+    assert call(capsys, "step", "delete", "verify", "--user", "--yes")["versions"] == [1]
+    assert call(capsys, "step", "delete", "verify", "--user", "--yes", code=1)["code"] == (
+        "unknown_step"
+    )
+    # A delete only touches the layer it names.
+    assert call(capsys, "step", "delete", "intake", "--yes", code=1)["code"] == "unknown_step"
+    assert run(["step", "delete", "intake", "--user", "--json"]) == 2  # needs --yes
+    capsys.readouterr()
+
+
+def test_recreating_a_deleted_workflow_starts_clean(capsys: pytest.CaptureFixture[str]) -> None:
+    Path("request.md").write_text("Capture it.")
+    call(
+        capsys,
+        "plan",
+        "create",
+        "p1",
+        "request.md",
+        "--workflow",
+        "feature-tdd",
+        "--no-hitl",
+        "--yes",
+    )
+    call(capsys, "workflow", "delete", "feature-tdd", "--user", "--force", "--yes")
+    call(capsys, "workflow", "create", "feature-tdd", "--from", str(EXAMPLE), "--user", "--yes")
+    entry = call(capsys, "workflow", "show", "feature-tdd@1")
+    assert (entry["pinned_by"], entry["stats"]["started"]) == ([], 0)

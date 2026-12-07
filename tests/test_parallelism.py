@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from conftest import install_feature_tdd
 
 from orca_planner.interfaces.cli.app import run
 from orca_planner.shared.paths import overlaps, within
@@ -14,6 +15,7 @@ from orca_planner.shared.paths import overlaps, within
 def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("ORCA_PLANNER_HOME", str(tmp_path / "home"))
+    install_feature_tdd()
     monkeypatch.delenv("ORCA_PLANNER_STORE", raising=False)
     Path("request.md").write_text("Add CSV import.")
 
@@ -229,4 +231,4 @@ def test_validate_reports_unnecessary_serialization(capsys: pytest.CaptureFixtur
 
 
 def _builtin() -> Path:
-    return Path(__file__).parents[1] / "src/orca_planner/library/workflows/feature-tdd/1.yaml"
+    return Path(__file__).parents[1] / "examples/feature-tdd/feature-tdd.yaml"

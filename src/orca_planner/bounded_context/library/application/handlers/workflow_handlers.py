@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from orca_planner.bounded_context.library.application.dtos.step_dto import DeletedDto
 from orca_planner.bounded_context.library.application.dtos.workflow_dto import (
     BundleDto,
     EdgeDto,
@@ -12,7 +13,10 @@ from orca_planner.bounded_context.library.application.dtos.workflow_dto import (
     WorkflowNodeDto,
     WorkflowParamDto,
 )
-from orca_planner.bounded_context.library.application.handlers.step_handlers import StepLibrary
+from orca_planner.bounded_context.library.application.handlers.step_handlers import (
+    StepLibrary,
+    targets,
+)
 from orca_planner.bounded_context.library.application.ports.i_step_store import IVersionedStore
 from orca_planner.bounded_context.library.application.ports.i_workflow_store import (
     IBundleCodec,
@@ -27,6 +31,7 @@ from orca_planner.bounded_context.library.domain.entities.workflow import Workfl
 from orca_planner.exceptions.library_errors import (
     BundleConflict,
     InvalidWorkflow,
+    LibraryItemInUse,
     PromotionRefused,
     UnknownStep,
     UnknownWorkflow,
@@ -63,6 +68,16 @@ class EditWorkflow:
     workflow_id: str
     text: str
     layer: str = "project"
+
+
+@dataclass(frozen=True)
+class DeleteWorkflow:
+    """Delete one version, or with `version` None every version, from one layer."""
+
+    workflow_id: str
+    version: int | None = None
+    layer: str = "project"
+    force: bool = False
 
 
 @dataclass
@@ -196,6 +211,39 @@ class WorkflowLibrary:
         self.store.save(workflow, command.layer)
         outcome = "saved" if version == current.version else "versioned"
         return self.entry(workflow, command.layer, outcome)
+
+    def delete(self, command: DeleteWorkflow) -> DeletedDto:
+        """Refused while plans pin a version, unless forced.
+
+        Plans copy their tasks when they are created, so a forced delete never changes a plan;
+        it only drops the version's pins and run statistics.
+        """
+        self._writable(command.layer)
+        found = self.store.versions(command.workflow_id)
+        versions = targets(found, command.layer, command.version)
+        if not versions:
+            name = command.workflow_id + (f"@{command.version}" if command.version else "")
+            raise UnknownWorkflow(f"No workflow {name!r} in the {command.layer} library.")
+        pins = {v: self.usage.pinned_by(command.workflow_id, v) for v in versions}
+        busy = {f"{command.workflow_id}@{v}": list(p) for v, p in pins.items() if p}
+        if busy and not command.force:
+            raise LibraryItemInUse(
+                f"Workflow {command.workflow_id!r} is pinned by plans; plans keep their own "
+                "copy, so pass --force to delete it anyway.",
+                {"pinned_by": busy},
+            )
+        for version in versions:
+            self.store.delete(command.workflow_id, version, command.layer)
+            # Another layer may still hold the same version; its records stay.
+            if not any(v == version for _, v in self.store.versions(command.workflow_id)):
+                self.usage.forget(command.workflow_id, version)
+                self.runs.forget(command.workflow_id, version)
+        return DeletedDto(
+            id=command.workflow_id,
+            layer=command.layer,
+            versions=versions,
+            forgotten_pins=tuple(p for ps in pins.values() for p in ps),
+        )
 
     def pin(self, ref: str, plan_id: str) -> None:
         parsed = StepRef.parse(ref)

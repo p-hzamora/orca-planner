@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from conftest import install_feature_tdd
 
 from orca_planner.interfaces.cli.app import run
 
@@ -13,6 +14,7 @@ from orca_planner.interfaces.cli.app import run
 def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("ORCA_PLANNER_HOME", str(tmp_path / "home"))
+    install_feature_tdd()
     monkeypatch.delenv("ORCA_PLANNER_STORE", raising=False)
     Path("request.md").write_text("Add CSV import.")
 
