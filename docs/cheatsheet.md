@@ -414,10 +414,12 @@ remember = "noesis remember --file {path}"
   plans/ID/evidence/...          archived outputs (both backends)
   programs/ID/program.json       programs (file backend; sqlite keeps them in plans.sqlite3)
   plans.sqlite3                  sqlite backend
-  pins/WF@V/PLAN                 which plans pin which workflow version
-  runs/WF@V/PLAN.json            finished runs, for statistics and promotion
+  pins/WF@V/PLAN                 which plans pin a project or built-in workflow version
+  runs/WF@V/PLAN.json            finished runs of those versions, for statistics and promotion
   memory/index.jsonl, PLAN.md    file memory
-~/.orca-planner/                 user library (ORCA_PLANNER_HOME)
+~/.orca-planner/                 user library (ORCA_PLANNER_HOME), shared by every project
+  steps/ID/V.yaml, workflows/ID/V.yaml   written with --user
+  pins/, runs/                   pins and runs of user workflows, from every project
 <package>/library/               built-in steps and feature-tdd
 <package>/skill_guides/          agent guides (skill_guides/ in the repo)
 ```

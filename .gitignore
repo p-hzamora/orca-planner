@@ -6,3 +6,6 @@ dist/
 .orca-planner/*.sqlite3*
 .orca-planner/plans/
 .orca-planner/.lock
+.orca-planner/pins/
+.orca-planner/runs/
+.orca-planner/memory/

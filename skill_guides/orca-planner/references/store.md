@@ -35,7 +35,15 @@ probe = "my-probe --json"    # prints {"skills": [...], "agents": [...]}
   pins/WF@V/PLAN                         which plans pin a workflow version
   runs/WF@V/PLAN.json                    finished runs, for promotion
   memory/                                file memory
+~/.orca-planner/                         user library, shared by every project
+  steps/, workflows/                     written with --user
+  pins/, runs/                           pins and runs of user workflows, from every project
 ```
+
+Only `steps/` and `workflows/` of a project belong in git; the rest is runtime state. Keep
+reusable workflows (a DDD build, a k8s deploy, a test run for one language) in the user library
+with `--user`, and share them with `workflow export` / `workflow import`. A pinned user version
+is never changed from any project: an edit writes the next version.
 
 ## Error codes
 
