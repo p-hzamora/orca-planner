@@ -1,0 +1,55 @@
+# Store, settings and errors
+
+## Global options (before the command)
+
+| Option | Meaning |
+|---|---|
+| `--store PATH` | A directory (file backend) or a database file (sqlite). |
+| `--backend file\|sqlite` | Default `file`. |
+| `--env-file PATH` | `KEY=VALUE` settings for this run (env `ORCA_PLANNER_ENV_FILE`). |
+| `--json` | One JSON envelope; also accepted after the command. |
+
+Settings, first match wins: option, environment (`ORCA_PLANNER_BACKEND`, `ORCA_PLANNER_STORE`),
+settings file, `.orca-planner/config.toml` (`[storage] backend`, `path`), default
+(`.orca-planner` or `.orca-planner/plans.sqlite3`). User library: `ORCA_PLANNER_HOME`, default
+`~/.orca-planner`.
+
+```toml
+[storage]
+backend = "file"
+path = ".orca-planner"
+[capabilities]
+probe = "my-probe --json"    # prints {"skills": [...], "agents": [...]}
+```
+
+## Where things live
+
+```text
+.orca-planner/
+  config.toml
+  steps/ID/V.yaml, workflows/ID/V.yaml   project library
+  plans/ID/plan.json, events.jsonl       file backend
+  plans/ID/evidence/TASK/ASSIGNMENT/     archived outputs (both backends)
+  programs/ID/program.json               file backend
+  plans.sqlite3                          sqlite backend (plans and programs)
+  pins/WF@V/PLAN                         which plans pin a workflow version
+  runs/WF@V/PLAN.json                    finished runs, for promotion
+  memory/                                file memory
+```
+
+## Error codes
+
+| Code | Cause and fix |
+|---|---|
+| `confirmation_required` | Add `--yes` (exit 2). |
+| `invalid_usage`, `invalid_settings` | Read the command's `--help` (exit 2). |
+| `workflow_gate` | The plan's rules refused it: not ready, missing evidence key, open decision, write conflict, cross-plan wait (`metadata.waiting_for`). |
+| `plan_exists`, `program_exists` | Same ID, different inputs. |
+| `unknown_plan`, `unknown_program`, `unknown_step`, `unknown_workflow`, `unknown_guide` | Check the ID, `--store`, `--backend`, library layer. |
+| `invalid_parameter` | A `--param` the workflow does not declare. |
+| `invalid_program`, `invalid_workflow`, `invalid_step`, `invalid_diagram` | `metadata.errors` lists each problem. |
+| `promotion_refused` | No finished run passed verify. |
+| `bundle_conflict` | A version exists with different content; nothing imported. |
+| `orca_unavailable` | Orca failed or timed out; `orca reconcile` before retrying. |
+| `store_error`, `invalid_plan` | The store is unreadable or not where expected. |
+| `CMN-500` | Unexpected; see `${XDG_STATE_HOME:-~/.local/state}/orca-planner/errors.log`. |

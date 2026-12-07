@@ -29,6 +29,12 @@ dev = [
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
+[tool.hatch.build.targets.wheel]
+packages = ["src/orca_planner"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"skill_guides" = "orca_planner/skill_guides"  # `orca-planner skills get` serves them after installation
+
 [tool.mypy]
 strict = true
 packages = ["orca_planner"]

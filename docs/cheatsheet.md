@@ -245,8 +245,8 @@ checkout, `orca-ide` on Linux, `orca` elsewhere. Create a Run first with
 
 | Command | Arguments | What it does |
 | --- | --- | --- |
-| `skills list` | — | Guides shipped with this release. |
-| `skills get` | `NAME` | Prints a guide, such as `orca-planner`. |
+| `skills list` | — | Guides shipped with this release, with their references. |
+| `skills get` | `NAME` `[--reference REF]` | Prints a guide, such as `orca-planner`, or one of its references (`plans`, `tasks`, `instructions`, `orca`, `programs`, `diagrams`, `steps`, `workflows`, `memory`, `store`). |
 
 ## File formats
 
@@ -419,6 +419,7 @@ remember = "noesis remember --file {path}"
   memory/index.jsonl, PLAN.md    file memory
 ~/.orca-planner/                 user library (ORCA_PLANNER_HOME)
 <package>/library/               built-in steps and feature-tdd
+<package>/skill_guides/          agent guides (skill_guides/ in the repo)
 ```
 
 ## Exit codes and errors

@@ -1,0 +1,48 @@
+# Tasks: claim, brief, complete, fail, retry, split
+
+```text
+orca-planner task claim PLAN TASK ASSIGNMENT --worker NAME --yes
+orca-planner task brief PLAN TASK
+orca-planner task complete PLAN TASK ASSIGNMENT EVIDENCE_FILE --yes
+orca-planner task fail PLAN TASK ASSIGNMENT REASON --yes
+orca-planner task retry PLAN TASK ASSIGNMENT --yes
+orca-planner task split PLAN TASK CHILDREN_FILE --reason TEXT --yes
+orca-planner task put PLAN FILE --yes          # unsealed plans only; see reference `diagrams`
+```
+
+## Lifecycle
+
+pending → claimed (`claim` or `orca dispatch`) → completed (`complete`) or failed (`fail`);
+failed → pending (`retry`, then claim with a new assignment). pending → split (children run;
+the task completes when all of them do). A task on a branch a decision did not choose is skipped.
+
+- `claim`: exactly one of two racing claims wins. The assignment ID is retry-safe: the same
+  claim again reports `unchanged`. Completing an assignment you did not claim is refused
+  ("Assignment is stale or belongs to a different worker").
+- `brief`: the self-contained executor brief. Text mode prints Markdown; `--json` returns
+  `plan_id`, `request`, `task`, `content` (the brief), `inputs` (outputs of earlier tasks it
+  consumes, pointing at archived copies), `upstream_outputs`, `imports` (outputs from other plans
+  of a program), `prior_conclusions`, `warnings`. Hand `content` to the executor.
+- `fail` keeps dependents blocked. `retry` releases the failed assignment.
+
+## Evidence (`task complete`)
+
+```json
+{
+  "outputs":  {"parser": "/abs/path/parser.py"},
+  "criteria": {"the module imports without errors": "uv run python -c 'import parser' passed"},
+  "gui":      {}
+}
+```
+
+Keys must match the task's `outputs`, done-when `criteria` and `gui_checks` exactly; anything
+missing is refused with `workflow_gate`. Local file or directory outputs are copied to
+`plans/PLAN/evidence/TASK/ASSIGNMENT/`. Non-path outputs (a branch name, `none`) are kept as text.
+
+## Split
+
+CHILDREN_FILE is a JSON list of task definitions (shape in reference `diagrams`). Children start
+after the parent's prerequisites, may `require` only siblings, and inherit `step`, `params`,
+`skills` and `agents`. Together they must produce every parent output and cover every done-when
+check, stay inside the parent's `writes`, and siblings that may run at once must write different
+paths. `--reason` is kept with the plan.

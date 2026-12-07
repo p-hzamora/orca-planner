@@ -1,0 +1,44 @@
+# Plans and gates
+
+```text
+orca-planner plan create PLAN_ID REQUEST_FILE (--hitl | --no-hitl) [--workflow ID[@V]] [--param NAME=VALUE]... --yes
+orca-planner plan show PLAN_ID
+orca-planner plan events PLAN_ID
+orca-planner plan seal PLAN_ID --yes
+orca-planner decision resolve PLAN_ID NODE BRANCH --yes
+```
+
+- Plan IDs: lowercase `[a-z0-9][a-z0-9._-]{0,63}`.
+- `plan create` saves the request. With `--workflow` it builds tasks and gates from the workflow,
+  pins the exact version (`feature-tdd@1`), settles rule-based decisions and seals. Without it the
+  plan starts empty: add tasks (reference `diagrams`) and `plan seal`.
+- `--param` only accepts parameters the workflow declares (`invalid_parameter` otherwise).
+  `feature-tdd` has `merge_request` (bool, default `true`): `--param merge_request=false` merges
+  directly instead of opening a merge request.
+- `plan show` returns `id`, `request`, `hitl`, `workflow`, `params`, `next_step`, `outcome`,
+  `tasks` (split children nested), `sealed`, `ready`, `gates`, `warnings`.
+- `plan events` is the append-only transition log, oldest first. Use it to explain what happened
+  after a restart.
+- `plan seal` (manual plans only) checks prerequisites, cycles, step inputs and open decisions,
+  then freezes the graph.
+
+## Human in the loop
+
+| Node | `--hitl` | `--no-hitl` |
+|---|---|---|
+| approval `((Name))` | waits for `decision resolve PLAN NODE approved` | passes once every task before it completes; `decision resolve` is refused |
+| decision `{Name}` | a `resolve` rule settles it at creation, or a person runs `decision resolve` | must have a `resolve` rule, else `plan create` fails with `error.metadata.decisions` |
+
+`decision resolve` picks a branch (the other branches are skipped) or records `approved`. It is
+refused while the gate's prerequisites are unfinished. A gate counts as passed only once it is
+resolved and everything before it is done.
+
+## Built-in workflow `feature-tdd@1`
+
+intake → specify → design → plan → contract → (tests ∥ impl) → integrate → verify → approve →
+(docs ∥ conclude) → deliver → mr | merge.
+
+## Errors
+
+`plan_exists` (same ID, different inputs), `unknown_plan` (check the ID, `--store`, `--backend`),
+`invalid_parameter`, `workflow_gate` (read `message` and `metadata`).

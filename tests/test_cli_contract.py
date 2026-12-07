@@ -77,6 +77,25 @@ def test_guide_lookup(capsys: pytest.CaptureFixture[str]) -> None:
     }
 
 
+def test_guide_references(capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(["skills", "list", "--json"]) == 0
+    (guide,) = json.loads(capsys.readouterr().out)["result"]["guides"]
+    names = [ref["name"] for ref in guide["references"]]
+    assert {"plans", "tasks", "instructions", "programs", "store"} <= set(names)
+
+    # Every reference the guide's table names exists, and each one is served.
+    assert run(["skills", "get", "orca-planner", "--json"]) == 0
+    content = json.loads(capsys.readouterr().out)["result"]["content"]
+    for name in names:
+        assert f"| `{name}` |" in content
+        assert run(["skills", "get", "orca-planner", "--reference", name, "--json"]) == 0
+        result = json.loads(capsys.readouterr().out)["result"]
+        assert result["reference"] == name and result["content"].startswith("# ")
+
+    assert run(["skills", "get", "orca-planner", "--reference", "nope", "--json"]) == 2
+    assert "tasks" in json.loads(capsys.readouterr().out)["error"]["metadata"]["available"]
+
+
 @pytest.mark.parametrize("args", [["plan", "seal", "csv"], ["task", "put", "csv", "task.json"]])
 def test_unconfirmed_writes_skip_bootstrap(
     args: list[str], capsys: pytest.CaptureFixture[str]

@@ -1,0 +1,51 @@
+# Workflows: decision diagrams of steps
+
+```text
+orca-planner workflow list [--status draft|tested]
+orca-planner workflow show ID[@V] [--mermaid]
+orca-planner workflow validate FILE|ID[@V]
+orca-planner workflow create ID [--from FILE] [--user] --yes
+orca-planner workflow edit ID [--from FILE] [--user] --yes
+orca-planner workflow promote ID@V --yes
+orca-planner workflow export ID[@V] --output FILE --yes
+orca-planner workflow import FILE [--user] --yes
+```
+
+- `show` returns nodes with their pinned step versions, `needs_human` (decisions without a
+  `resolve` rule: only `--hitl` plans can run them), missing tools, run statistics (plans
+  started, finished, passed verify), warnings and the Mermaid diagram.
+- `validate` checks against the step library: pinned versions, shapes, parameters, `resolve`
+  rules, inputs nothing produces. It warns about edges that serialize tasks for no reason.
+- `create` writes draft version 1. `edit` changes an unpinned draft in place; a tested or pinned
+  version gets a new draft.
+- `promote` marks a version `tested`; refused with `promotion_refused` until a plan from it
+  finished with its `verify` step completed. A built-in version is promoted through a project copy.
+- `export` writes the workflow and every step version it pins to one bundle. `import` adds the
+  bundle's new versions, all or nothing: a version present with different content is refused with
+  `bundle_conflict`.
+
+## Workflow file (`workflows/ID/V.yaml`)
+
+```yaml
+id: review
+description: Build, check and deliver.
+params:
+  merge_request: {type: bool, default: true}   # bool | str
+diagram: |
+  flowchart TD
+    build[Build] --> check[Check]
+    check --> ok((Approve))
+    ok --> deliver{Delivery}
+    deliver -->|mr| mr[Open MR]
+    deliver -->|direct| merge[Merge]
+nodes:
+  build:   {uses: implement@1}
+  check:   {uses: verify@1, with: {runner: make test}}
+  ok:      {uses: approve@1}
+  deliver: {uses: delivery-choice@1, resolve: mr if params.merge_request else direct}
+  mr:      {uses: merge-request@1}
+  merge:   {uses: merge@1}
+```
+
+`resolve` forms: `B if params.X else C` (bool), `B if params.X == 'v' else C` (str), constant `B`.
+Errors: `invalid_workflow` (`metadata.errors`), `unknown_workflow`.
