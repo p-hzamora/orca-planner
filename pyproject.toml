@@ -34,6 +34,7 @@ packages = ["src/orca_planner"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "skill_guides" = "orca_planner/skill_guides"  # `orca-planner skills get` serves them after installation
+"skills" = "orca_planner/skills"  # `orca-planner skills install` copies the stub after installation
 
 [tool.mypy]
 strict = true

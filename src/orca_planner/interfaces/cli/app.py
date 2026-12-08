@@ -41,7 +41,11 @@ app.add_typer(diagram_app, name="diagram", help="Validate and compile a decision
 app.add_typer(decision_app, name="decision", help="Resolve decisions and approvals.")
 app.add_typer(step_app, name="step", help="Create, edit and inspect reusable steps.")
 app.add_typer(workflow_app, name="workflow", help="Create, edit and inspect reusable workflows.")
-app.add_typer(skills_app, name="skills", help="Read version-matched agent instructions.")
+app.add_typer(
+    skills_app,
+    name="skills",
+    help="Install the agent skill stub and read the version-matched guides it loads.",
+)
 
 
 def print_version(value: bool) -> None:

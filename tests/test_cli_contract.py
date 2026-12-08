@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -117,3 +118,32 @@ def test_unexpected_error_is_logged(
     assert json.loads(output.out)["error"]["code"] == "CMN-500"
     assert "internal detail" not in output.out
     assert "internal detail" in Path("state/orca-planner/errors.log").read_text()
+
+
+def test_skill_stub_install_status_uninstall(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    folder = str(tmp_path / "skills")
+
+    def skills(*args: str, code: int = 0) -> Any:
+        assert run(["skills", *args, "--dir", folder, "--json"]) == code
+        return json.loads(capsys.readouterr().out)
+
+    assert skills("status")["result"]["skills"][0]["status"] == "missing"
+    assert skills("install", code=2)["error"]["code"] == "confirmation_required"
+    (stub,) = skills("install", "--yes")["result"]["skills"]
+    assert (stub["name"], stub["status"]) == ("orca-planner", "created")
+    text = Path(stub["path"]).read_text()
+    assert "name: orca-planner" in text and "skills get orca-planner" in text
+    assert skills("install", "--yes")["result"]["skills"][0]["status"] == "unchanged"
+    Path(stub["path"]).write_text("old")
+    assert skills("status")["result"]["skills"][0]["status"] == "stale"
+    assert skills("install", "--yes")["result"]["skills"][0]["status"] == "updated"
+    assert skills("uninstall", "--yes")["result"]["skills"][0]["status"] == "removed"
+    assert not (tmp_path / "skills/orca-planner").exists()
+    assert skills("uninstall", "--yes")["result"]["skills"][0]["status"] == "absent"
+
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (tmp_path / "skills/orca-planner").symlink_to(elsewhere)
+    assert skills("install", "--yes", code=2)["error"]["code"] == "skill_path_is_link"

@@ -104,7 +104,10 @@ saved work intact. Version 0.3 renamed the tool from Plot and does not read Plot
 databases. Plan commands live only under `orca-planner plan`. Exit codes are 0 for success, 1 for workflow or storage failures,
 2 for usage or unreadable input, and 130 for interruption.
 
-Run `orca-planner skills get orca-planner` for the agent guide packaged with the installed version,
+Run `orca-planner skills install --yes` once so agents find the tool: it writes the
+`orca-planner` skill stub to `$CLAUDE_CONFIG_DIR/skills` (or `~/.claude/skills`, or `--dir`),
+and `skills status` reports whether it matches the installed version. Run
+`orca-planner skills get orca-planner` for the agent guide packaged with the installed version,
 and `orca-planner skills get orca-planner --reference NAME` for one command area in depth
 (`skills list` names them). The guides live in [`skill_guides/`](skill_guides/) and ship in the wheel.
 

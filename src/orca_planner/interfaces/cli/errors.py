@@ -26,5 +26,10 @@ class UnknownGuide(InterfaceException):
     next_steps = ("Run 'orca-planner skills list'.",)
 
 
+class SkillPathIsLink(InterfaceException):
+    __error_code__ = "skill_path_is_link"
+    next_steps = ("Remove the link and run the command again, or pass --dir with another folder.",)
+
+
 class UnexpectedFailure(PlannerError):
     __error_code__ = "CMN-500"

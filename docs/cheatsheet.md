@@ -251,6 +251,9 @@ checkout, `orca-ide` on Linux, `orca` elsewhere. Create a Run first with
 
 | Command | Arguments | What it does |
 | --- | --- | --- |
+| `skills install` | — | Writes the `orca-planner` skill stub to `--dir`, `$CLAUDE_CONFIG_DIR/skills` or `~/.claude/skills` (`--yes`). Safe to re-run; run again after upgrading. |
+| `skills status` | — | `current`, `stale` or `missing` for the installed stub. |
+| `skills uninstall` | — | Removes the stub `install` wrote (`--yes`). |
 | `skills list` | — | Guides shipped with this release, with their references. |
 | `skills get` | `NAME` `[--reference REF]` | Prints a guide, such as `orca-planner`, or one of its references (`plans`, `tasks`, `instructions`, `orca`, `programs`, `diagrams`, `steps`, `workflows`, `memory`, `store`). |
 
