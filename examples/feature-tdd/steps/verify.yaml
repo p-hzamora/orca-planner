@@ -1,5 +1,6 @@
 id: verify
 kind: task
+profile: verify
 description: Run every check on the integrated result.
 inputs:
 - integration_branch
