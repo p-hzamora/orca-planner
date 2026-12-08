@@ -1,3 +1,4 @@
+from collections import Counter
 from dataclasses import dataclass
 from typing import Literal, Self
 
@@ -70,3 +71,37 @@ class PlanDto:
             },
             warnings,
         )
+
+
+@dataclass(frozen=True)
+class PlanSummaryDto:
+    """One line of the plan list: enough to pick a plan and see what it waits for."""
+
+    id: str
+    request: str
+    hitl: bool
+    workflow: str | None
+    next_step: str
+    sealed: bool
+    statuses: dict[str, int]
+    ready: tuple[str, ...]
+    waiting: tuple[str, ...]
+
+    @classmethod
+    def from_plan(cls, plan: Plan) -> Self:
+        return cls(
+            plan.id,
+            plan.request,
+            plan.hitl,
+            plan.workflow.ref if plan.workflow else None,
+            plan.next_step,
+            plan.sealed,
+            dict(sorted(Counter(plan.status(k) for k in plan.tasks).items())),
+            plan.ready,
+            plan.waiting,
+        )
+
+
+@dataclass(frozen=True)
+class PlanListDto:
+    plans: tuple[PlanSummaryDto, ...]

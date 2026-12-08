@@ -259,6 +259,22 @@ def test_a_person_approves_and_settles_open_decisions(capsys: pytest.CaptureFixt
     assert resolved["ready"] == ["merge"]
 
 
+def test_plan_list_shows_progress_and_waiting_gates(capsys: pytest.CaptureFixture[str]) -> None:
+    assert call(capsys, "plan", "list") == {"plans": []}
+    Path("w.yaml").write_text(REVIEW)
+    call(capsys, "workflow", "create", "review", "--from", "w.yaml", "--yes")
+    create(capsys, "--workflow", "review", "--hitl")
+    finish(capsys, "impl")
+    finish(capsys, "verify")
+    [plan] = call(capsys, "plan", "list")["plans"]
+    assert (plan["id"], plan["workflow"], plan["hitl"]) == ("csv", "review@1", True)
+    assert plan["statuses"] == {"completed": 2, "pending": 1, "skipped": 1}
+    assert (plan["ready"], plan["waiting"]) == ([], ["ok"])
+    call(capsys, "decision", "resolve", "csv", "ok", "approved", "--yes")
+    [plan] = call(capsys, "plan", "list")["plans"]
+    assert (plan["ready"], plan["waiting"]) == (["mr"], [])
+
+
 def test_approvals_cannot_be_forced_without_a_human(capsys: pytest.CaptureFixture[str]) -> None:
     Path("w.yaml").write_text(REVIEW)
     call(capsys, "workflow", "create", "review", "--from", "w.yaml", "--yes")

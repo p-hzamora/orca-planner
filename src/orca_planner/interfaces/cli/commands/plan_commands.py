@@ -7,6 +7,9 @@ import typer
 from orca_planner.bounded_context.planning.application.handlers.commands.create_plan_handler import (
     CreatePlan,
 )
+from orca_planner.bounded_context.planning.application.handlers.queries.list_plans_handler import (
+    ListPlans,
+)
 from orca_planner.bounded_context.planning.application.handlers.queries.plan_events_handler import (
     PlanEvents,
 )
@@ -18,7 +21,10 @@ from orca_planner.interfaces.cli.errors import InvalidUsage, UnreadableDocument
 from orca_planner.interfaces.cli.options import JsonOption, YesOption
 from orca_planner.interfaces.cli.output import emit
 from orca_planner.interfaces.cli.responses.event_response import EventLogResponse
-from orca_planner.interfaces.cli.responses.plan_response import PlanResponse
+from orca_planner.interfaces.cli.responses.plan_response import (
+    PlanListResponse,
+    PlanResponse,
+)
 
 plan_app = typer.Typer(no_args_is_help=True)
 
@@ -110,6 +116,30 @@ def show(ctx: typer.Context, plan_id: str, machine: JsonOption = False) -> None:
     """Show the plan: policy, workflow, parameters, tasks, gates and the next step."""
     dto = asyncio.run(cast(CliState, ctx.obj).build().show.handle(ShowPlan(plan_id)))
     emit(PlanResponse.model_validate(dto), describe)
+
+
+def _list_text(listing: PlanListResponse) -> str:
+    if not listing.plans:
+        return "No plans yet. Create one with 'orca-planner plan create'."
+    lines = []
+    for plan in listing.plans:
+        done = plan.statuses.get("completed", 0) + plan.statuses.get("skipped", 0)
+        total = sum(plan.statuses.values())
+        notes = [f"{done}/{total} done"]
+        if plan.statuses.get("failed"):
+            notes.append(f"{plan.statuses['failed']} failed")
+        if plan.waiting:
+            notes.append("waiting: " + ", ".join(plan.waiting))
+        source = plan.workflow or "manual"
+        lines.append(f"{plan.id}  {source}  {plan.next_step}  " + ", ".join(notes))
+    return "\n".join(lines)
+
+
+@plan_app.command(name="list")
+def list_plans(ctx: typer.Context, machine: JsonOption = False) -> None:
+    """List every plan with its progress, ready tasks and the gates waiting for a person."""
+    dto = asyncio.run(cast(CliState, ctx.obj).build().list_plans.handle(ListPlans()))
+    emit(PlanListResponse.model_validate(dto), _list_text)
 
 
 def _events_text(log: EventLogResponse) -> str:

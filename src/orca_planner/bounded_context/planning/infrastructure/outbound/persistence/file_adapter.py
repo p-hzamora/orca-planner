@@ -15,7 +15,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from orca_planner.bounded_context.planning.application.dtos.brief_dto import BriefDto
 from orca_planner.bounded_context.planning.application.dtos.event_dto import EventDto
-from orca_planner.bounded_context.planning.application.dtos.plan_dto import PlanDto
+from orca_planner.bounded_context.planning.application.dtos.plan_dto import PlanDto, PlanSummaryDto
 from orca_planner.bounded_context.planning.application.dtos.program_dto import (
     ImportedInputsDto,
     ProgramDto,
@@ -232,6 +232,18 @@ class FilePlanningAdapter:
 
     async def show(self, plan_id: str) -> PlanDto:
         return PlanDto.from_plan(await self._read(plan_id), "current")
+
+    async def summaries(self) -> tuple[PlanSummaryDto, ...]:
+        self._check_root()
+        if not self.plans.is_dir():
+            return ()
+        reader = FilePlanRepository(self.plans, self.programs)
+        try:
+            ids = sorted(p.parent.name for p in self.plans.glob("*/plan.json"))
+            plans = [await reader.find(plan_id) for plan_id in ids]
+        except OSError as error:
+            raise StoreError(f"Cannot read the plan store at {self.root}.") from error
+        return tuple(PlanSummaryDto.from_plan(plan) for plan in plans if plan is not None)
 
     async def brief(self, plan_id: str, task_id: str) -> BriefDto:
         return BriefDto.from_plan(await self._read(plan_id), task_id)

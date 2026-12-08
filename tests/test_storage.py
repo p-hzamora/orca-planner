@@ -31,6 +31,18 @@ def test_round_trip(tmp_path: Path, backend: str) -> None:
     assert (shown.id, shown.request, shown.next_step) == ("csv", "Import CSV", "decomposition")
 
 
+def test_summaries_list_every_plan_by_id(tmp_path: Path, backend: str) -> None:
+    store = store_path(tmp_path, backend)
+    storage = make_storage(backend, store)
+    assert asyncio.run(storage.summaries()) == ()
+    assert not store.exists()
+    asyncio.run(create(backend, store, "zeta"))
+    asyncio.run(create(backend, store, "alpha"))
+    summaries = asyncio.run(storage.summaries())
+    assert [s.id for s in summaries] == ["alpha", "zeta"]
+    assert (summaries[0].next_step, summaries[0].statuses) == ("decomposition", {})
+
+
 def test_missing_store_and_plan_are_unknown(tmp_path: Path, backend: str) -> None:
     store = store_path(tmp_path, backend)
     storage = make_storage(backend, store)

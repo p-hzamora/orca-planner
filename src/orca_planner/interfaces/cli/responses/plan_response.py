@@ -79,3 +79,19 @@ class PlanResponse(Response):
     ready: tuple[str, ...]
     gates: dict[str, GateResponse] = {}
     warnings: tuple[str, ...] = ()
+
+
+class PlanSummaryResponse(Response):
+    id: str
+    request: str
+    hitl: bool
+    workflow: str | None
+    next_step: str
+    sealed: bool
+    statuses: dict[str, int]
+    ready: tuple[str, ...]
+    waiting: tuple[str, ...]
+
+
+class PlanListResponse(Response):
+    plans: tuple[PlanSummaryResponse, ...]

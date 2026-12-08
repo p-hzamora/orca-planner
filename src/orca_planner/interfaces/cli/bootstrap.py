@@ -23,6 +23,9 @@ from orca_planner.bounded_context.planning.application.handlers.commands.workflo
 from orca_planner.bounded_context.planning.application.handlers.queries.instructions_handler import (
     PlanInstructionsHandler,
 )
+from orca_planner.bounded_context.planning.application.handlers.queries.list_plans_handler import (
+    ListPlansHandler,
+)
 from orca_planner.bounded_context.planning.application.handlers.queries.parse_harness_handler import (
     ParseHarnessHandler,
 )
@@ -96,6 +99,7 @@ from orca_planner.interfaces.cli.errors import InvalidSettings
 class Handlers:
     create: CreatePlanHandler
     show: ShowPlanHandler
+    list_plans: ListPlansHandler
     brief: TaskBriefHandler
     workflow: WorkflowHandler
     dispatch: OrcaDispatchHandler
@@ -246,6 +250,7 @@ class CliState:
         return Handlers(
             CreatePlanHandler(adapter, catalog),
             ShowPlanHandler(adapter),
+            ListPlansHandler(adapter),
             briefs,
             workflow,
             OrcaDispatchHandler(workflow, adapter, OrcaWorkersAdapter(), briefs),

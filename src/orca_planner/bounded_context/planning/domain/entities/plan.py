@@ -326,6 +326,19 @@ class Plan:
         return self._unfinished(waits)
 
     @property
+    def waiting(self) -> tuple[str, ...]:
+        """Open gates whose prerequisites are done: they wait for a resolution."""
+        skipped = self.skipped
+        return tuple(
+            key
+            for key, gate in self.gates.items()
+            if self.sealed
+            and gate.resolution is None
+            and key not in skipped
+            and not self._unfinished(gate.requires)
+        )
+
+    @property
     def ready(self) -> tuple[str, ...]:
         skipped = self.skipped
         return tuple(

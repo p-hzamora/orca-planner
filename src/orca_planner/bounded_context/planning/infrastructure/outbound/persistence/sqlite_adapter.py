@@ -10,7 +10,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from orca_planner.bounded_context.planning.application.dtos.brief_dto import BriefDto
 from orca_planner.bounded_context.planning.application.dtos.event_dto import EventDto
-from orca_planner.bounded_context.planning.application.dtos.plan_dto import PlanDto
+from orca_planner.bounded_context.planning.application.dtos.plan_dto import PlanDto, PlanSummaryDto
 from orca_planner.bounded_context.planning.application.dtos.program_dto import (
     ImportedInputsDto,
     ProgramDto,
@@ -165,6 +165,19 @@ class SQLitePlanningAdapter:
 
     async def brief(self, plan_id: str, task_id: str) -> BriefDto:
         return BriefDto.from_plan(await self._read(plan_id), task_id)
+
+    async def summaries(self) -> tuple[PlanSummaryDto, ...]:
+        if not self.path.exists():
+            return ()
+        async with self._connect("ro") as db:
+            try:
+                cursor = await db.execute("SELECT id FROM plans ORDER BY id")
+            except sqlite3.OperationalError:
+                return ()  # no plan was ever written
+            ids = [row[0] for row in await cursor.fetchall()]
+            reader = PlanRepositoryAdapter(db)
+            plans = [await reader.find(plan_id) for plan_id in ids]
+        return tuple(PlanSummaryDto.from_plan(plan) for plan in plans if plan is not None)
 
     async def events(self, plan_id: str) -> tuple[EventDto, ...]:
         await self._read(plan_id)
