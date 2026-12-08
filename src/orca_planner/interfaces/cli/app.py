@@ -32,19 +32,50 @@ app = typer.Typer(
     pretty_exceptions_enable=False,
     context_settings={"help_option_names": ["-h", "--help"]},
 )
-app.add_typer(plan_app, name="plan", help="Create, decompose and resume plans.")
-app.command()(instructions)
-app.add_typer(program_app, name="program", help="Compile and inspect programs of linked plans.")
-app.add_typer(orca_app, name="orca")
-app.add_typer(task_app, name="task")
-app.add_typer(diagram_app, name="diagram", help="Validate and compile a decision diagram.")
-app.add_typer(decision_app, name="decision", help="Resolve decisions and approvals.")
-app.add_typer(step_app, name="step", help="Create, edit and inspect reusable steps.")
-app.add_typer(workflow_app, name="workflow", help="Create, edit and inspect reusable workflows.")
+WORKFLOWS = "Workflows: write, store and share reusable steps and workflows"
+PLANS = "Plans: turn a request into tasks and drive them to the end"
+AGENTS = "Agents"
+
+app.add_typer(
+    step_app,
+    name="step",
+    help="Create, edit, delete and inspect reusable steps.",
+    rich_help_panel=WORKFLOWS,
+)
+app.add_typer(
+    workflow_app,
+    name="workflow",
+    help="Create, edit, delete, promote and share reusable workflows.",
+    rich_help_panel=WORKFLOWS,
+)
+app.add_typer(
+    plan_app, name="plan", help="Create, decompose and resume plans.", rich_help_panel=PLANS
+)
+app.command(rich_help_panel=PLANS)(instructions)
+app.add_typer(
+    task_app, name="task", help="Claim, brief, complete and retry tasks.", rich_help_panel=PLANS
+)
+app.add_typer(
+    decision_app, name="decision", help="Resolve decisions and approvals.", rich_help_panel=PLANS
+)
+app.add_typer(
+    program_app,
+    name="program",
+    help="Compile and inspect programs of linked plans.",
+    rich_help_panel=PLANS,
+)
+app.add_typer(
+    diagram_app,
+    name="diagram",
+    help="Validate and compile a one-off decision diagram into a plan.",
+    rich_help_panel=PLANS,
+)
+app.add_typer(orca_app, name="orca", help="Run tasks as Orca workers.", rich_help_panel=PLANS)
 app.add_typer(
     skills_app,
     name="skills",
     help="Install the agent skill stub and read the version-matched guides it loads.",
+    rich_help_panel=AGENTS,
 )
 
 
