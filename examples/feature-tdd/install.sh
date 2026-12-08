@@ -1,8 +1,8 @@
 #!/bin/sh
-# Add the feature-tdd workflow and the 15 steps it uses to your library, with the public
+# Add the feature-tdd workflow and the 15 steps it uses to your workflow store, with the public
 # commands only. Steps go first: a workflow is checked against the steps it names.
 #
-#   examples/feature-tdd/install.sh            # user library (~/.orca-planner), every project
+#   examples/feature-tdd/install.sh            # user workflow store (~/.orca-planner), every project
 #   examples/feature-tdd/install.sh --project  # this project's .orca-planner only
 #
 # Set ORCA_PLANNER to run another build, e.g. ORCA_PLANNER="uv run orca-planner".

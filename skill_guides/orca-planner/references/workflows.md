@@ -18,7 +18,7 @@ orca-planner repo is a worked example (steps, workflow, `install.sh`).
 - `show` returns nodes with their pinned step versions, `needs_human` (decisions without a
   `resolve` rule: only `--hitl` plans can run them), missing tools, run statistics (plans
   started, finished, passed verify), warnings and the Mermaid diagram.
-- `validate` checks against the step library: pinned versions, shapes, parameters, `resolve`
+- `validate` checks against the steps in the workflow store: pinned versions, shapes, parameters, `resolve`
   rules, inputs nothing produces. It warns about edges that serialize tasks for no reason.
 - `create` writes draft version 1. `edit` changes an unpinned draft in place; a tested or pinned
   version gets a new draft.

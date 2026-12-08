@@ -1,7 +1,7 @@
 # Walkthrough: fixing an issue with orca-planner
 
 This follows one issue from request to finished plan, using the example `feature-tdd`
-workflow, added to the user library first with `examples/feature-tdd/install.sh`. Every command and output below comes from a real run of this release (long
+workflow, added to the user workflow store first with `examples/feature-tdd/install.sh`. Every command and output below comes from a real run of this release (long
 outputs are trimmed where marked). You play the **coordinator**: the person or agent who
 asks orca-planner what to do next, hands tasks to executors, and records what they report.
 
@@ -370,7 +370,7 @@ sees it as tested.
   plans/issue-42/evidence/TASK/ATTEMPT/...   archived outputs
   memory/index.jsonl, issue-42.md     the conclusion, recalled by later plans
 ~/.orca-planner/
-  steps/, workflows/feature-tdd/1.yaml   the user library (now marked tested)
+  steps/, workflows/feature-tdd/1.yaml   the user workflow store (now marked tested)
   pins/feature-tdd@1/issue-42~TAG     this plan pins that version (TAG names the project)
   runs/feature-tdd@1/issue-42~TAG.json   run statistics, used by promote
 ```

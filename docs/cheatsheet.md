@@ -8,7 +8,7 @@ run from request to finished plan, see [walkthrough.md](walkthrough.md).
 
 ```mermaid
 flowchart LR
-  subgraph Library["Library (YAML files, versioned)"]
+  subgraph Store["Workflow store (YAML files, versioned)"]
     direction TB
     S["Steps<br/>steps/ID/V.yaml<br/>prompt, inputs, outputs,<br/>writes, requires, done_when"]
     W["Workflows<br/>workflows/ID/V.yaml<br/>Mermaid diagram,<br/>node uses STEP@V"]
@@ -98,7 +98,7 @@ The flag is required: leaving it out exits with code 2.
 
 ## Example workflow: `feature-tdd@1`
 
-Nothing is built in. Add this example to your user library with
+Nothing is built in. Add this example to your user workflow store with
 `examples/feature-tdd/install.sh`; [its README](../examples/feature-tdd/README.md) shows
 how it is decomposed into steps.
 
@@ -150,7 +150,7 @@ Where settings come from (first match wins):
 | --- | --- | --- | --- | --- | --- |
 | backend | `--backend` | `ORCA_PLANNER_BACKEND` | `ORCA_PLANNER_BACKEND` | `[storage] backend` | `file` |
 | store | `--store` | `ORCA_PLANNER_STORE` | `ORCA_PLANNER_STORE` | `[storage] path` (only for that backend) | `.orca-planner` or `.orca-planner/plans.sqlite3` |
-| user library | — | `ORCA_PLANNER_HOME` | — | — | `~/.orca-planner` |
+| user workflow store | — | `ORCA_PLANNER_HOME` | — | — | `~/.orca-planner` |
 
 ## Commands
 
@@ -225,7 +225,7 @@ checkout, `orca-ide` on Linux, `orca` elsewhere. Create a Run first with
 
 | Command | Arguments | Flags | What it does |
 | --- | --- | --- | --- |
-| `step create` | `STEP_ID` | `--from FILE`, `--user`, `--yes` | Adds version 1 to the project library (or the user library with `--user`). Without `--from` it opens `$EDITOR` on a skeleton. |
+| `step create` | `STEP_ID` | `--from FILE`, `--user`, `--yes` | Adds version 1 to the project workflow store (or the user store with `--user`). Without `--from` it opens `$EDITOR` on a skeleton. |
 | `step edit` | `STEP_ID` | `--from FILE`, `--user`, `--yes` | Edits in place only when the version is in the same layer and nothing pins it; otherwise writes the next version. |
 | `step delete` | `ID[@V]` | `--user`, `--yes` | Deletes one version, or every version in that layer. Refused with `in_use` while a workflow uses it. |
 | `step show` | `ID[@V]` | — | The step, its layer, versions, who pins it, and missing skills or agents. |
@@ -241,7 +241,7 @@ checkout, `orca-ide` on Linux, `orca` elsewhere. Create a Run first with
 | `workflow edit` | `WORKFLOW_ID` | `--from FILE`, `--user`, `--yes` | A draft that is unpinned and in the same layer changes in place; a tested or pinned version gets a new draft version. |
 | `workflow show` | `ID[@V]` | `--mermaid` | Nodes, decisions needing a person, missing tools, run statistics, warnings and the Mermaid diagram (just the diagram with `--mermaid`). |
 | `workflow list` | — | `--status draft\|tested` | The latest version of every workflow. |
-| `workflow validate` | `FILE` or `ID[@V]` | — | Checks it against the step library: pinned versions, shapes, parameters, `resolve` rules, and inputs nothing produces. Warns about edges that serialize tasks for no reason. |
+| `workflow validate` | `FILE` or `ID[@V]` | — | Checks it against the steps in the workflow store: pinned versions, shapes, parameters, `resolve` rules, and inputs nothing produces. Warns about edges that serialize tasks for no reason. |
 | `workflow promote` | `ID@V` | `--yes` | Marks the version `tested`. Refused until a plan from it finished with its `verify` step completed. |
 | `workflow export` | `ID[@V]` | `--output/-o FILE` (required), `--yes` | Writes the workflow and every step version it pins to a bundle. |
 | `workflow delete` | `ID[@V]` | `--user`, `--force`, `--yes` | Deletes one version, or every version in that layer. Refused with `in_use` while plans pin it; `--force` deletes anyway (plans keep their tasks) and drops its pins and runs. |
@@ -324,7 +324,7 @@ diagram: |
 plans:
   api:
     request: requests/api.md     # relative to the program file
-    workflow: producer@1         # NAME or NAME@VERSION; library workflows only
+    workflow: producer@1         # NAME or NAME@VERSION; stored workflows only
     params: {}                   # optional, string values
 ```
 
@@ -416,7 +416,7 @@ remember = "noesis remember --file {path}"
 ```text
 .orca-planner/                   project (this directory)
   config.toml
-  steps/ID/V.yaml                project library (wins over the user library)
+  steps/ID/V.yaml                project workflow store (wins over the user store)
   workflows/ID/V.yaml
   plans/ID/plan.json             file backend
   plans/ID/events.jsonl
@@ -426,7 +426,7 @@ remember = "noesis remember --file {path}"
   pins/WF@V/PLAN                 which plans pin a project workflow version
   runs/WF@V/PLAN.json            finished runs of those versions, for statistics and promotion
   memory/index.jsonl, PLAN.md    file memory
-~/.orca-planner/                 user library (ORCA_PLANNER_HOME), shared by every project
+~/.orca-planner/                 user workflow store (ORCA_PLANNER_HOME), shared by every project
   steps/ID/V.yaml, workflows/ID/V.yaml   written with --user
   pins/, runs/                   pins and runs of user workflows, from every project
 <package>/skill_guides/          agent guides (skill_guides/ in the repo)
@@ -448,7 +448,7 @@ remember = "noesis remember --file {path}"
 | `invalid_program` | The program file has problems; `metadata.errors` lists each with `plan`, `node`, `output`, `line` and `message`. Nothing was created. |
 | `program_exists` | The program ID was compiled from a different file. |
 | `unknown_program` | Check the program ID and the store. |
-| `unknown_plan`, `unknown_step`, `unknown_workflow` | Check the ID, the store (`--store`, `--backend`) and the library layer. |
+| `unknown_plan`, `unknown_step`, `unknown_workflow` | Check the ID, the plan store (`--store`, `--backend`) and the workflow store layer (project or `--user`). |
 | `invalid_parameter` | A `--param` name or value the workflow does not declare. |
 | `invalid_workflow`, `invalid_step`, `invalid_diagram` | `metadata.errors` lists each node, line and problem. |
 | `in_use` | A delete hit a version still used: a step by a workflow, a workflow by plans (`metadata.pinned_by`). |

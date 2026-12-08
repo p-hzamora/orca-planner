@@ -11,7 +11,7 @@
 
 Settings, first match wins: option, environment (`ORCA_PLANNER_BACKEND`, `ORCA_PLANNER_STORE`),
 settings file, `.orca-planner/config.toml` (`[storage] backend`, `path`), default
-(`.orca-planner` or `.orca-planner/plans.sqlite3`). User library: `ORCA_PLANNER_HOME`, default
+(`.orca-planner` or `.orca-planner/plans.sqlite3`). User workflow store: `ORCA_PLANNER_HOME`, default
 `~/.orca-planner`.
 
 ```toml
@@ -27,7 +27,7 @@ probe = "my-probe --json"    # prints {"skills": [...], "agents": [...]}
 ```text
 .orca-planner/
   config.toml
-  steps/ID/V.yaml, workflows/ID/V.yaml   project library
+  steps/ID/V.yaml, workflows/ID/V.yaml   project workflow store
   plans/ID/plan.json, events.jsonl       file backend
   plans/ID/evidence/TASK/ASSIGNMENT/     archived outputs (both backends)
   programs/ID/program.json               file backend
@@ -35,13 +35,13 @@ probe = "my-probe --json"    # prints {"skills": [...], "agents": [...]}
   pins/WF@V/PLAN                         which plans pin a workflow version
   runs/WF@V/PLAN.json                    finished runs, for promotion
   memory/                                file memory
-~/.orca-planner/                         user library, shared by every project
+~/.orca-planner/                         user workflow store, shared by every project
   steps/, workflows/                     written with --user
   pins/, runs/                           pins and runs of user workflows, from every project
 ```
 
 Only `steps/` and `workflows/` of a project belong in git; the rest is runtime state. Keep
-reusable workflows (a DDD build, a k8s deploy, a test run for one language) in the user library
+reusable workflows (a DDD build, a k8s deploy, a test run for one language) in the user workflow store
 with `--user`, and share them with `workflow export` / `workflow import`. A pinned user version
 is never changed from any project: an edit writes the next version.
 
@@ -53,7 +53,7 @@ is never changed from any project: an edit writes the next version.
 | `invalid_usage`, `invalid_settings` | Read the command's `--help` (exit 2). |
 | `workflow_gate` | The plan's rules refused it: not ready, missing evidence key, open decision, write conflict, cross-plan wait (`metadata.waiting_for`). |
 | `plan_exists`, `program_exists` | Same ID, different inputs. |
-| `unknown_plan`, `unknown_program`, `unknown_step`, `unknown_workflow`, `unknown_guide` | Check the ID, `--store`, `--backend`, library layer. |
+| `unknown_plan`, `unknown_program`, `unknown_step`, `unknown_workflow`, `unknown_guide` | Check the ID; for plans `--store` and `--backend`, for steps and workflows the store layer (project or `--user`). |
 | `invalid_parameter` | A `--param` the workflow does not declare. |
 | `invalid_program`, `invalid_workflow`, `invalid_step`, `invalid_diagram` | `metadata.errors` lists each problem. |
 | `in_use` | A delete hit a version still used (`metadata.pinned_by`). |

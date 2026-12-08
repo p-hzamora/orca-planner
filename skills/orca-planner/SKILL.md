@@ -3,8 +3,8 @@ name: orca-planner
 description: >-
   Turn a detailed request into a plan of tasks and gates with the `orca-planner` CLI, and
   coordinate it to the end: claim or dispatch each ready task, record evidence, resolve
-  decisions and approvals. Also author, edit and delete reusable steps and workflows in the
-  user library, and link plans into programs.
+  decisions and approvals. Also author, edit and delete reusable steps and workflows in your
+  workflow store, and link plans into programs.
 when_to_use: >-
   Use when the user wants work planned and driven through orca-planner: "plan this feature",
   "create a plan from feature-tdd", "what's next on plan X", "run the plan", "drive the

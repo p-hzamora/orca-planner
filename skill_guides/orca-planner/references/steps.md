@@ -10,7 +10,7 @@ orca-planner step delete ID[@V] [--user] --yes
 orca-planner step brief ID[@V] [--request FILE] [--input NAME=FILE]... [--param NAME=VALUE]... [--prior FILE]
 ```
 
-- Libraries are layered: project (`.orca-planner/steps/`) wins over user
+- The workflow store is layered: project (`.orca-planner/steps/`) wins over user
   (`~/.orca-planner/steps/`, `--user`), which every project shares. Nothing is built in.
 - `show` returns the step, its layer, versions, what pins it, and missing skills or agents.
 - `create` writes version 1; without `--from` it opens `$EDITOR` on a skeleton. `edit` changes a

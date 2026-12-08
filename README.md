@@ -24,7 +24,7 @@ uv run orca-planner instructions csv-import
 uv run orca-planner task brief csv-import intake
 ```
 
-orca-planner ships no workflows: you write your own and keep them in your library.
+orca-planner ships no workflows: you write your own and keep them in your workflow store.
 `install.sh` adds the `feature-tdd` example to `~/.orca-planner` with `step create` and
 `workflow create`; [examples/feature-tdd](examples/feature-tdd/README.md) shows how it is
 decomposed. `plan create` builds the plan from a workflow, pins its exact version (here
@@ -139,7 +139,7 @@ probe = "my-capabilities --json"
 ## Reusable workflows
 
 A workflow is a Mermaid decision diagram whose nodes pin step versions. Steps and workflows
-live in layered libraries: the project's `.orca-planner/` wins over your user library
+live in a layered workflow store: the project's `.orca-planner/` wins over your user workflow store
 `~/.orca-planner/` (`--user`), which every project shares. Create, edit and delete them with
 `step create|edit|delete` and `workflow create|edit|delete`; a version a plan pins is never
 changed, and deleting one is refused unless you pass `--force`. The example

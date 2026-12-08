@@ -1,7 +1,7 @@
 # Example: building `feature-tdd` from steps
 
 orca-planner ships no workflows. You write your own (a DDD build, a k8s deploy, a test run
-for one language) and save them in your library. This folder is one worked example: a
+for one language) and save them in your workflow store. This folder is one worked example: a
 test-first feature workflow, taken apart into the 15 steps it is made of, and the commands
 that put it back together.
 

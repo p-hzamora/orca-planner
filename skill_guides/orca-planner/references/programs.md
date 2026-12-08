@@ -22,7 +22,7 @@ diagram: |
 plans:
   api:
     request: requests/api.md     # relative to the program file
-    workflow: producer@1         # library workflow, NAME or NAME@VERSION
+    workflow: producer@1         # stored workflow, NAME or NAME@VERSION
     params: {}                   # optional, string values
   backend:  {request: requests/backend.md, workflow: consumer@1}
   frontend: {request: requests/frontend.md, workflow: consumer@1}
