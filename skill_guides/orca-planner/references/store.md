@@ -38,6 +38,7 @@ probe = "my-probe --json"    # prints {"skills": [...], "agents": [...]}
 ~/.orca-planner/                         user workflow store, shared by every project
   steps/, workflows/                     written with --user
   pins/, runs/                           pins and runs of user workflows, from every project
+  projects/<tag>                         projects that saved a workflow; their workflows protect user steps
 ```
 
 Only `steps/` and `workflows/` of a project belong in git; the rest is runtime state. Keep
