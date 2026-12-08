@@ -42,9 +42,9 @@ Run `orca-planner COMMAND --help` for anything it does not cover.
    - `approve`: ask the user; only after they approve, `decision resolve ID NODE approved --yes`.
    - `done`: the plan is finished.
 5. Record each outcome before rerunning `instructions`:
-   `task complete ID TASK ASSIGNMENT EVIDENCE.json --yes` with
-   `{"outputs": {NAME: PATH}, "criteria": {CHECK: EVIDENCE}}` keyed by every declared output and
-   done-when check, or `task fail ID TASK ASSIGNMENT "REASON" --yes`.
+   `task complete ID TASK ASSIGNMENT --output NAME=PATH --check N=EVIDENCE --yes`, one
+   `--output` per declared output and one `--check` per done-when check (N is its number in the
+   brief), or the same as an `EVIDENCE.json` file (reference `tasks`), or `task fail ID TASK ASSIGNMENT "REASON" --yes`.
 6. Repeat until the only step is `done`. After a restart, run `instructions` again and
    `plan events ID --json` to see what happened.
 

@@ -159,9 +159,9 @@ missing instead of guessing. With a human in the loop, use the grill-with-contex
 - Hand back these outputs by name: request, acceptance_criteria, requested_cases
 
 ## Done when
-- every acceptance criterion is observable
-- every requested test case is listed
-- the paths in scope are named
+1. every acceptance criterion is observable
+2. every requested test case is listed
+3. the paths in scope are named
 ```
 
 ## 5. Claim, do the work, hand back evidence
@@ -200,11 +200,21 @@ Plan issue-42 (saved)
 Ready tasks: specify
 ```
 
-Incomplete evidence is refused, and the task stays claimed:
+The same evidence as options, with each check named by its number in the brief:
+
+```console
+$ orca-planner task complete issue-42 intake intake-1 \
+    --output request=work/request.md --output acceptance_criteria=work/acceptance.md \
+    --output requested_cases=work/cases.md \
+    --check 1=work/verify.txt --check 2=work/verify.txt --check 3=work/verify.txt --yes
+```
+
+Incomplete evidence is refused, and the task stays claimed (here `partial.json` leaves out
+`requested_cases`):
 
 ```console
 $ orca-planner task complete bad intake i1 partial.json --yes
-error [workflow_gate]: Expected output evidence for ['request', 'acceptance_criteria', 'requested_cases'].
+error [workflow_gate]: Expected output evidence for ['request', 'acceptance_criteria', 'requested_cases']; missing ['requested_cases'], unexpected [].
   next: Inspect the current requirements with 'orca-planner plan show PLAN_ID --json'.
 [exit 1]
 ```

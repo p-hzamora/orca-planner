@@ -193,7 +193,7 @@ plan-local, so drive a program with `instructions --program` and `program show`.
 | `task split` | `PLAN_ID TASK_ID FILE` | `--reason TEXT` (required), `--yes` | Splits a pending task into the children listed in FILE (a JSON list). The children together must cover the parent's outputs and checks and stay inside its `writes`. |
 | `task brief` | `PLAN_ID TASK_ID` | — | The executor brief. Text mode prints the Markdown; `--json` adds `inputs`, `upstream_outputs`, `prior_conclusions` and `warnings`. |
 | `task claim` | `PLAN_ID TASK_ID ASSIGNMENT` | `--worker NAME` (required), `--yes` | Claims a ready task. Exactly one of two racing claims wins. Use a new assignment ID for every attempt. |
-| `task complete` | `PLAN_ID TASK_ID ASSIGNMENT FILE` | `--yes` | Settles the attempt with evidence JSON. Refused unless every declared output, done-when check and GUI check is present. |
+| `task complete` | `PLAN_ID TASK_ID ASSIGNMENT [FILE]` | `--output NAME=VALUE`, `--check N=NOTE`, `--gui N=NOTE`, `--yes` | Settles the attempt with evidence, from a JSON file, options, or both (options win). `N` is the check's number in the brief. Refused unless every declared output, done-when check and GUI check is present. |
 | `task fail` | `PLAN_ID TASK_ID ASSIGNMENT REASON` | `--yes` | Records a failed attempt; dependents stay blocked. |
 | `task retry` | `PLAN_ID TASK_ID ASSIGNMENT` | `--yes` | Releases a failed attempt; claim again with a new assignment ID. |
 
@@ -379,7 +379,9 @@ may name only siblings.
 }
 ```
 
-Keys must match the task's `outputs`, `criteria` and `gui_checks` exactly. Outputs that are
+Keys must match the task's `outputs`, `criteria` and `gui_checks` exactly; the refusal lists
+`missing` and `unexpected` keys. Instead of a file, give `--output NAME=VALUE` and
+`--check N=NOTE` (N numbers the brief's "Done when" list). Outputs that are
 local files or directories are copied to `plans/ID/evidence/TASK/ASSIGNMENT/`, and the plan
 keeps the copy.
 

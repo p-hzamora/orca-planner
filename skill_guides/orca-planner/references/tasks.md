@@ -3,6 +3,7 @@
 ```text
 orca-planner task claim PLAN TASK ASSIGNMENT --worker NAME --yes
 orca-planner task brief PLAN TASK
+orca-planner task complete PLAN TASK ASSIGNMENT --output NAME=VALUE --check N=NOTE --yes
 orca-planner task complete PLAN TASK ASSIGNMENT EVIDENCE_FILE --yes
 orca-planner task fail PLAN TASK ASSIGNMENT REASON --yes
 orca-planner task retry PLAN TASK ASSIGNMENT --yes
@@ -36,7 +37,20 @@ the task completes when all of them do). A task on a branch a decision did not c
 ```
 
 Keys must match the task's `outputs`, done-when `criteria` and `gui_checks` exactly; anything
-missing is refused with `workflow_gate`. Local file or directory outputs are copied to
+missing is refused with `workflow_gate`, whose `metadata` lists `missing` and `unexpected` keys.
+
+Options avoid copying the check text: the brief numbers its "Done when" list, and
+`--check N=NOTE` names check N (`--check TEXT=NOTE` also works). `--output NAME=VALUE` gives one
+output, `--gui N=NOTE` one GUI check; each is repeatable. With a file too, options are laid over
+it. An unknown output name or check number is refused with `invalid_usage` before anything is
+recorded.
+
+```text
+orca-planner task complete p1 intake intake-1 --output request=docs/request.md \
+  --output acceptance_criteria=docs/acceptance.md --output requested_cases=docs/cases.md \
+  --check "1=AC1-AC3 each name a command" --check "2=cases.md lists 4 cases" \
+  --check "3=src/importer.py" --yes
+``` Local file or directory outputs are copied to
 `plans/PLAN/evidence/TASK/ASSIGNMENT/`. Non-path outputs (a branch name, `none`) are kept as text.
 
 ## Split
