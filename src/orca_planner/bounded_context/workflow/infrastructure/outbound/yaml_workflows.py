@@ -38,7 +38,7 @@ from orca_planner.shared.mermaid import (
 )
 
 FIELDS = {"id", "version", "status", "description", "params", "diagram", "nodes"}
-NODE_FIELDS = {"uses", "with", "resolve"}
+NODE_FIELDS = {"uses", "with", "resolve", "by"}
 
 
 def _scalar(value: object) -> str:
@@ -108,7 +108,7 @@ class YamlWorkflowCodec:
                 report.add(key, "has no entry in nodes", graph.lines[key])
                 continue
             if not isinstance(spec, dict) or set(spec) - NODE_FIELDS or "uses" not in spec:
-                report.add(key, "needs a map with uses, and optionally with and resolve")
+                report.add(key, "needs a map with uses, and optionally with, resolve and by")
                 continue
             try:
                 uses = StepRef.parse(str(spec["uses"]))
@@ -127,6 +127,10 @@ class YamlWorkflowCodec:
                         key,
                         "resolve must be 'BRANCH if params.NAME [== VALUE] else BRANCH' or BRANCH",
                     )
+            decider = spec.get("by")
+            if decider is not None and decider not in ("person", "agent"):
+                report.add(key, "by must be person or agent")
+                decider = None
             nodes[key] = WorkflowNode(
                 key=key,
                 kind=cast(StepKind, kind),
@@ -134,6 +138,7 @@ class YamlWorkflowCodec:
                 uses=uses,
                 with_={str(k): _scalar(v) for k, v in given.items()},
                 resolve=resolve,
+                decider=decider,
             )
         for key in raw_nodes:
             if key not in graph.kinds:
@@ -170,6 +175,8 @@ class YamlWorkflowCodec:
                 entry["with"] = dict(node.with_)
             if node.resolve is not None:
                 entry["resolve"] = str(node.resolve)
+            if node.decider is not None:
+                entry["by"] = node.decider
             nodes[key] = entry
         document["nodes"] = nodes
         return dump_yaml(document)

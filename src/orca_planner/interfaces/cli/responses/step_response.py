@@ -26,6 +26,7 @@ class StepResponse(Response):
     requires: RequirementsResponse
     params: dict[str, ParamResponse]
     done_when: tuple[str, ...]
+    profile: str | None = None
 
 
 class CapabilityReportResponse(Response):

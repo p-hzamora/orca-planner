@@ -71,7 +71,8 @@ def edit_text(source: Path | None, initial: str) -> str:
 def describe(entry: StepEntryResponse) -> str:
     step = entry.step
     lines = [
-        f"{step.id}@{step.version} [{step.kind}] ({entry.outcome}, {entry.layer or 'file'})",
+        f"{step.id}@{step.version} [{step.kind}{f': {step.profile}' if step.profile else ''}] "
+        f"({entry.outcome}, {entry.layer or 'file'})",
         step.description,
     ]
     if entry.versions:

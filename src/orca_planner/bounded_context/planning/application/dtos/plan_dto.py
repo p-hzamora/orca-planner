@@ -18,6 +18,9 @@ class GateDto:
     resolution: str | None
     skipped: bool
     label: str = ""
+    decider: str = "person"
+    step: str | None = None
+    reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -66,7 +69,17 @@ class PlanDto:
             plan.sealed,
             plan.ready,
             {
-                k: GateDto(g.kind, g.requires, g.branches, g.resolution, k in plan.skipped, g.label)
+                k: GateDto(
+                    g.kind,
+                    g.requires,
+                    g.branches,
+                    g.resolution,
+                    k in plan.skipped,
+                    g.label,
+                    g.decider,
+                    g.step,
+                    g.reason,
+                )
                 for k, g in plan.gates.items()
             },
             warnings,

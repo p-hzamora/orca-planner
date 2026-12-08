@@ -318,3 +318,43 @@ def test_plans_pin_their_workflow_version(capsys: pytest.CaptureFixture[str]) ->
 def test_manual_plans_still_decompose_by_hand(capsys: pytest.CaptureFixture[str]) -> None:
     plan = create(capsys, "--hitl")
     assert (plan["workflow"], plan["sealed"], plan["next_step"]) == (None, False, "decomposition")
+
+
+def test_an_agent_decides_from_the_decision_brief(capsys: pytest.CaptureFixture[str]) -> None:
+    text = REVIEW.replace("resolve: mr if params.merge_request else direct", "by: agent")
+    Path("w.yaml").write_text(text)
+    shown = call(capsys, "workflow", "create", "review", "--from", "w.yaml", "--yes")
+    assert (shown["workflow"]["nodes"]["deliver"]["by"], shown["needs_human"]) == ("agent", [])
+    plan = create(capsys, "--workflow", "review", "--no-hitl")
+    assert plan["gates"]["deliver"]["decider"] == "agent"
+    early = call(capsys, "decision", "brief", "csv", "deliver", code=1)
+    assert "waiting on" in early["message"]
+    finish(capsys, "impl", integration_branch="feat/csv")
+    finish(capsys, "verify", conclusion="all green")
+    steps = {s["node"]: s for s in call(capsys, "instructions", "csv")["steps"]}
+    assert steps["deliver"]["commands"][0] == "orca-planner decision brief csv deliver --json"
+    brief = call(capsys, "decision", "brief", "csv", "deliver")
+    assert brief["branches"] == {"mr": ["mr"], "direct": ["merge"]}
+    assert brief["upstream_outputs"]["verify"]["conclusion"] == "all green"
+    content = brief["content"]
+    assert content.startswith("# deliver (delivery-choice@1): Deliver through")
+    assert "- mr: leads to mr" in content and "Choose 'mr' when" in content
+    assert "verify produced conclusion: all green" in content
+    refused = call(capsys, "decision", "resolve", "csv", "deliver", "mr", "--yes", code=1)
+    assert "--reason" in refused["message"]
+    done = call(
+        capsys, "decision", "resolve", "csv", "deliver", "direct",
+        "--reason", "The project merges straight to main.", "--yes",
+    )  # fmt: skip
+    assert done["gates"]["deliver"]["reason"] == "The project merges straight to main."
+    assert done["ready"] == ["merge"]
+    [event] = [e for e in call(capsys, "plan", "events", "csv")["events"] if e["kind"] == "decided"]
+    assert event["detail"]["by"] == "agent"
+
+
+def test_by_and_resolve_exclude_each_other(capsys: pytest.CaptureFixture[str]) -> None:
+    text = REVIEW.replace("resolve: mr if", "by: agent, resolve: mr if")
+    Path("w.yaml").write_text(text)
+    error = call(capsys, "workflow", "validate", "w.yaml", code=1)
+    messages = [e["message"] for e in error["metadata"]["errors"]]
+    assert "a decision has either a resolve rule or by, not both" in messages

@@ -74,6 +74,8 @@ class WorkflowNode:
     uses: StepRef
     with_: Mapping[str, str] = field(default_factory=dict)
     resolve: Resolve | None = None
+    # Who settles an open decision at run time: a person (the default) or an agent.
+    decider: Literal["person", "agent"] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,6 +195,13 @@ class Workflow:
             found.append(f"is drawn as a {node.kind} but {node.uses} is a {step.kind} step")
         if unknown := sorted(set(node.with_) - set(step.params)):
             found.append(f"sets parameters {unknown} that {node.uses} does not declare")
+        if node.decider is not None:
+            if node.kind != "decision":
+                found.append("only decision nodes say who decides (by)")
+            elif node.decider not in ("person", "agent"):
+                found.append("by must be person or agent")
+            elif node.resolve is not None:
+                found.append("a decision has either a resolve rule or by, not both")
         if node.resolve is None:
             return found
         if node.kind != "decision":
@@ -218,4 +227,8 @@ class Workflow:
 
     def unresolved_decisions(self) -> tuple[str, ...]:
         """Decisions a person must settle at run time (allowed only with --hitl)."""
-        return tuple(k for k, n in self.nodes.items() if n.kind == "decision" and not n.resolve)
+        return tuple(
+            k
+            for k, n in self.nodes.items()
+            if n.kind == "decision" and not n.resolve and n.decider != "agent"
+        )

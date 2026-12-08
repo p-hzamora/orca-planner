@@ -86,9 +86,10 @@ class CompileHarness(FrozenObject):
 class ResolveDecision(FrozenObject):
     key: str
     branch: str
+    reason: str | None = None
 
     def apply(self, plan: Plan) -> bool:
-        return plan.resolve(self.key, self.branch)
+        return plan.resolve(self.key, self.branch, self.reason)
 
 
 @dataclass

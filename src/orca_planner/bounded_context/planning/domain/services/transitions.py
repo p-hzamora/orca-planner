@@ -45,12 +45,18 @@ def transitions(before: Plan | None, after: Plan, cause: str | None = None) -> l
     for key, gate in after.gates.items():
         previous = old_gates.get(key)
         if gate.resolution is not None and (previous is None or previous.resolution is None):
-            by = "person" if key == cause else ("rule" if gate.kind == "decision" else "evidence")
+            if key != cause:
+                by = "rule" if gate.kind == "decision" else "evidence"
+            else:
+                by = "agent" if gate.decider == "agent" else "person"
+            detail = {"resolution": gate.resolution, "by": by}
+            if gate.reason:
+                detail["reason"] = gate.reason
             events.append(
                 PlanEvent(
                     kind="approved" if gate.kind == "approval" else "decided",
                     node=key,
-                    detail={"resolution": gate.resolution, "by": by},
+                    detail=detail,
                 )
             )
     return events

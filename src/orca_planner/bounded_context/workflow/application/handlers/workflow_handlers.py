@@ -142,6 +142,7 @@ class WorkflowService:
                     uses=str(n.uses),
                     with_params=dict(n.with_),
                     resolve=None if n.resolve is None else str(n.resolve),
+                    by=n.decider,
                 )
                 for k, n in workflow.nodes.items()
             },

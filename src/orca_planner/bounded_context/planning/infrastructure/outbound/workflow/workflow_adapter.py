@@ -1,6 +1,9 @@
 """Planning's view of the workflow store: compile workflows, render briefs."""
 
-from orca_planner.bounded_context.planning.application.dtos.brief_dto import BriefDto
+from orca_planner.bounded_context.planning.application.dtos.brief_dto import (
+    BriefDto,
+    DecisionBriefDto,
+)
 from orca_planner.bounded_context.planning.application.dtos.task_dto import DefinitionDto
 from orca_planner.bounded_context.planning.application.ports.i_workflows import (
     CompiledWorkflowDto,
@@ -14,7 +17,9 @@ from orca_planner.bounded_context.workflow.domain.entities.run import RunRecord
 from orca_planner.bounded_context.workflow.domain.entities.step import Requirements, Step, StepRef
 from orca_planner.bounded_context.workflow.domain.services.brief import (
     BriefContext,
+    DecisionContext,
     render_brief,
+    render_decision_brief,
     resolve_params,
 )
 from orca_planner.exceptions.workflow_errors import InvalidParameter, InvalidWorkflow
@@ -71,15 +76,21 @@ class WorkflowCatalog:
                         reads_forbidden=step.reads_forbidden,
                         skills=step.requires.skills,
                         agents=step.requires.agents,
+                        profile=step.profile,
                     )
                 )
             else:
+                step, _ = self.workflows.steps.resolve(node.uses)
                 gates[key] = GateSpecDto(
                     kind="decision" if node.kind == "decision" else "approval",
                     requires=requires,
                     branches=workflow.branches(key) if node.kind == "decision" else {},
                     label=node.label,
                     resolution=node.resolve.choose(resolved) if node.resolve else None,
+                    decider="rule" if node.resolve else node.decider or "person",
+                    step=str(step.ref),
+                    objective=step.description,
+                    instructions=step.prompt,
                 )
         return CompiledWorkflowDto(
             ref=f"{workflow.id}@{workflow.version}",
@@ -114,6 +125,7 @@ class WorkflowBriefRenderer:
             reads_forbidden=task.reads_forbidden,
             requires=Requirements(skills=task.skills, agents=task.agents),
             done_when=task.criteria,
+            profile=task.profile,
         )
         constraints = list(task.constraints)
         if not task.step:
@@ -130,3 +142,25 @@ class WorkflowBriefRenderer:
             prior_conclusions="\n\n---\n\n".join(n.strip() for n in brief.prior_conclusions),
         )
         return render_brief(step, context, check_params=False)
+
+    def render_decision(self, brief: DecisionBriefDto) -> str:
+        pid, node = brief.plan_id, brief.node
+        reason = ' --reason "<why, citing the evidence>"'
+        return render_decision_brief(
+            DecisionContext(
+                title=f"{node} ({brief.step})" if brief.step else node,
+                description=brief.objective or brief.label,
+                instructions=brief.instructions,
+                branches=brief.branches,
+                request=brief.request,
+                inputs=tuple(
+                    f"{dep} produced {name}: {value}"
+                    for dep, outputs in brief.upstream_outputs.items()
+                    for name, value in outputs.items()
+                ),
+                record=(
+                    "Record the branch you chose and why:\n\n"
+                    f"    orca-planner decision resolve {pid} {node} <branch>{reason} --yes"
+                ),
+            )
+        )

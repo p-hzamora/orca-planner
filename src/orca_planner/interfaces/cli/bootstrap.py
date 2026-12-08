@@ -20,6 +20,9 @@ from orca_planner.bounded_context.planning.application.handlers.commands.orca_di
 from orca_planner.bounded_context.planning.application.handlers.commands.workflow_handler import (
     WorkflowHandler,
 )
+from orca_planner.bounded_context.planning.application.handlers.queries.decision_brief_handler import (
+    DecisionBriefHandler,
+)
 from orca_planner.bounded_context.planning.application.handlers.queries.instructions_handler import (
     PlanInstructionsHandler,
 )
@@ -101,6 +104,7 @@ class Handlers:
     show: ShowPlanHandler
     list_plans: ListPlansHandler
     brief: TaskBriefHandler
+    decision_brief: DecisionBriefHandler
     workflow: WorkflowHandler
     dispatch: OrcaDispatchHandler
     harness: ParseHarnessHandler
@@ -252,6 +256,7 @@ class CliState:
             ShowPlanHandler(adapter),
             ListPlansHandler(adapter),
             briefs,
+            DecisionBriefHandler(adapter, WorkflowBriefRenderer()),
             workflow,
             OrcaDispatchHandler(workflow, adapter, OrcaWorkersAdapter(), briefs),
             ParseHarnessHandler(HarnessParser()),

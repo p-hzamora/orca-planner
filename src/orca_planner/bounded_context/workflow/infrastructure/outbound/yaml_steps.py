@@ -36,6 +36,7 @@ FIELDS = {
     "requires",
     "params",
     "done_when",
+    "profile",
 }
 _LISTS = ("inputs", "outputs", "writes", "reads_forbidden", "done_when")
 
@@ -70,6 +71,10 @@ class YamlStepCodec:
         if not isinstance(version, int) or isinstance(version, bool):
             problems.append("version must be a whole number")
             version = 1
+        profile = data.get("profile")
+        if profile is not None and not isinstance(profile, str):
+            problems.append("profile must be text")
+            profile = None
         if data.get("kind") not in KINDS:
             problems.append(f"kind must be one of {list(KINDS)}")
         lists = {name: _strings(data.get(name), name, problems) for name in _LISTS}
@@ -109,6 +114,7 @@ class YamlStepCodec:
                 agents=_strings(requires.get("agents"), "requires.agents", problems),
             ),
             params=params,
+            profile=profile,
             **lists,
         )
         if problems:
@@ -136,6 +142,8 @@ def encode(step: Step) -> str:
         "kind": step.kind,
         "description": step.description,
     }
+    if step.profile is not None:
+        document["profile"] = step.profile
     for name in ("inputs", "outputs", "writes", "reads_forbidden"):
         if values := getattr(step, name):
             document[name] = list(values)

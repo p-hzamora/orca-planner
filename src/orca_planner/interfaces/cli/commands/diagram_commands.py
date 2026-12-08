@@ -9,6 +9,9 @@ from orca_planner.bounded_context.planning.application.handlers.commands.workflo
     CompileHarness,
     ResolveDecision,
 )
+from orca_planner.bounded_context.planning.application.handlers.queries.decision_brief_handler import (
+    DecisionBrief,
+)
 from orca_planner.bounded_context.planning.application.handlers.queries.parse_harness_handler import (
     ParseHarness,
 )
@@ -16,6 +19,7 @@ from orca_planner.interfaces.cli.bootstrap import CliState
 from orca_planner.interfaces.cli.commands.plan_commands import describe, document
 from orca_planner.interfaces.cli.options import JsonOption, YesOption
 from orca_planner.interfaces.cli.output import emit
+from orca_planner.interfaces.cli.responses.brief_response import DecisionBriefResponse
 from orca_planner.interfaces.cli.responses.diagram_response import ValidationResponse
 from orca_planner.interfaces.cli.responses.plan_response import PlanResponse
 
@@ -74,12 +78,23 @@ def resolve(
     plan_id: str,
     node: str,
     branch: str,
+    reason: Annotated[
+        str | None,
+        typer.Option(help="Why this branch; required when an agent makes the decision."),
+    ] = None,
     yes: YesOption = False,
     machine: JsonOption = False,
 ) -> None:
     """Record a decision's branch, or 'approved' for an approval node."""
     handlers = cast(CliState, ctx.obj).build()
-    result = asyncio.run(
-        handlers.workflow.handle(plan_id, ResolveDecision(key=node, branch=branch))
-    )
+    command = ResolveDecision(key=node, branch=branch, reason=reason)
+    result = asyncio.run(handlers.workflow.handle(plan_id, command))
     emit(PlanResponse.model_validate(result), describe)
+
+
+@decision_app.command()
+def brief(ctx: typer.Context, plan_id: str, node: str, machine: JsonOption = False) -> None:
+    """Export the brief an agent needs to make a decision: branches, request and inputs."""
+    query = DecisionBrief(plan_id=plan_id, node=node)
+    dto = asyncio.run(cast(CliState, ctx.obj).build().decision_brief.handle(query))
+    emit(DecisionBriefResponse.model_validate(dto), lambda r: r.content)

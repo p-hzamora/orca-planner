@@ -18,6 +18,7 @@ class DefinitionDto(FrozenObject):
     skills: tuple[str, ...] = ()
     agents: tuple[str, ...] = ()
     split_from: str | None = None
+    profile: str | None = None
 
 
 class EvidenceDto(FrozenObject):

@@ -26,6 +26,7 @@ class StepDto(FrozenObject):
     requires: RequirementsDto = RequirementsDto()
     params: dict[str, ParamDto] = {}
     done_when: tuple[str, ...] = ()
+    profile: str | None = None
 
 
 class CapabilityReportDto(FrozenObject):

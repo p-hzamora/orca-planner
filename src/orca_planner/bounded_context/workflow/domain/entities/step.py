@@ -14,6 +14,35 @@ KINDS: tuple[StepKind, ...] = ("task", "decision", "approval")
 
 
 @dataclass(frozen=True, slots=True)
+class Profile:
+    """A kind of task work: fixed text every brief of the step opens with, and its limits."""
+
+    role: str
+    read_only: bool = False
+
+
+PROFILES: dict[str, Profile] = {
+    "review": Profile(
+        "You are reviewing work that someone else did. Check it against the request, the "
+        "inputs and the checks below, and report each finding with the file and line it "
+        "concerns. Report only: do not change files, commit or push.",
+        read_only=True,
+    ),
+    "research": Profile(
+        "You are researching, not building. Answer from the code, the docs and primary "
+        "sources, say where each finding comes from, and say what stays uncertain. Do not "
+        "change files.",
+        read_only=True,
+    ),
+    "verify": Profile(
+        "You are verifying, not fixing. Run every check exactly as written and report each "
+        "result with its output. When a check fails, report the failure; do not change code "
+        "to make it pass."
+    ),
+}
+
+
+@dataclass(frozen=True, slots=True)
 class StepRef:
     """`id@version`; a missing version means the latest one."""
 
@@ -59,6 +88,8 @@ class Step:
     requires: Requirements = field(default_factory=Requirements)
     params: dict[str, Param] = field(default_factory=dict)
     done_when: tuple[str, ...] = ()
+    # The kind of work a task step does (review, research, verify); None for plain work.
+    profile: str | None = None
 
     @property
     def ref(self) -> StepRef:
@@ -81,6 +112,13 @@ class Step:
             found.append(
                 "prompt must be fixed text: plan data is added by the brief, not by placeholders"
             )
+        if self.profile is not None:
+            if self.profile not in PROFILES:
+                found.append(f"profile must be one of {sorted(PROFILES)}")
+            elif self.kind != "task":
+                found.append("only task steps have a profile")
+            elif PROFILES[self.profile].read_only and self.writes:
+                found.append(f"a {self.profile} step changes no files: remove writes")
         if self.kind == "task" and not self.done_when:
             found.append("a task step needs at least one done_when check")
         for name in ("inputs", "outputs"):

@@ -15,6 +15,7 @@ class WorkflowNodeDto(FrozenObject):
     uses: str
     with_params: dict[str, str]
     resolve: str | None
+    by: str | None = None
 
 
 class EdgeDto(FrozenObject):

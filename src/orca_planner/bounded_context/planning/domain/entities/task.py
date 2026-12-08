@@ -25,6 +25,8 @@ class TaskDefinition:
     agents: tuple[str, ...] = ()
     # The node this task was split from, when an agent divided a step into several tasks.
     split_from: str | None = None
+    # The step's profile (review, research, verify): fixed text and limits for its brief.
+    profile: str | None = None
 
     @property
     def step_id(self) -> str | None:

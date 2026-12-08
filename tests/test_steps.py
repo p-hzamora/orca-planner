@@ -222,3 +222,24 @@ def test_capabilities_are_checked_by_the_configured_probe(
 def test_unknown_step(capsys: pytest.CaptureFixture[str]) -> None:
     assert call(capsys, "step", "show", "nothing", code=1)["code"] == "unknown_step"
     assert call(capsys, "step", "show", "Bad Ref", code=1)["code"] == "invalid_step"
+
+
+def test_a_profile_opens_the_brief_with_its_role(capsys: pytest.CaptureFixture[str]) -> None:
+    review = STEP.replace("id: lint", "id: audit").replace('writes: ["src/**"]\n', "")
+    review = review.replace("kind: task", "kind: task\nprofile: review")
+    created = call(capsys, "step", "create", "audit", "--from", write("a.yaml", review), "--yes")
+    assert created["step"]["profile"] == "review"
+    content = call(capsys, "step", "brief", "audit")["content"]
+    headings = [line for line in content.splitlines() if line.startswith("## ")]
+    assert headings[:2] == ["## Role", "## Instructions"]
+    assert "You are reviewing work that someone else did." in content
+    assert "- Change no files: this step reads and reports only" in content
+
+
+def test_profiles_are_checked(capsys: pytest.CaptureFixture[str]) -> None:
+    unknown = STEP.replace("kind: task", "kind: task\nprofile: poet")
+    error = call(capsys, "step", "validate", write("a.yaml", unknown), code=1)
+    assert "profile must be one of ['research', 'review', 'verify']" in error["message"]
+    writes = STEP.replace("kind: task", "kind: task\nprofile: research")
+    error = call(capsys, "step", "validate", write("b.yaml", writes), code=1)
+    assert "a research step changes no files: remove writes" in error["message"]

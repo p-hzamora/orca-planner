@@ -100,12 +100,14 @@ class Plan:
                 {"missing_inputs": missing_inputs},
             )
         open_decisions = [
-            k for k, g in self.gates.items() if g.kind == "decision" and g.resolution is None
+            k
+            for k, g in self.gates.items()
+            if g.kind == "decision" and g.resolution is None and g.decider != "agent"
         ]
         if open_decisions and not self.hitl:
             raise WorkflowGate(
                 f"Decisions {open_decisions} need a person. Create the plan with --hitl, "
-                "or give each a resolve rule in the workflow.",
+                "or give each a resolve rule or `by: agent` in the workflow.",
                 {"decisions": open_decisions},
             )
         self.sealed = True
@@ -469,6 +471,31 @@ class Plan:
             if dep in self.tasks and (delivered := self._delivered(dep)) is not None
         }
 
+    def decision_inputs(self, key: str) -> dict[str, dict[str, str]]:
+        """What the tasks before a decision delivered, through any gates in between."""
+        if not self.sealed:
+            raise WorkflowGate("Seal the task graph before exporting a brief.")
+        gate = self.gates.get(key)
+        if gate is None or gate.kind != "decision":
+            raise WorkflowGate(f"{key!r} is not a decision of plan {self.id!r}.")
+        if key in self.skipped:
+            raise WorkflowGate(f"Decision {key!r} lies on a branch that was not chosen.")
+        if waiting := self._unfinished(gate.requires):
+            raise WorkflowGate(f"Decision {key!r} is waiting on {list(waiting)}.")
+        found: dict[str, dict[str, str]] = {}
+        frontier = list(gate.requires)
+        seen: set[str] = set()
+        while frontier:
+            dep = frontier.pop(0)
+            if dep in seen:
+                continue
+            seen.add(dep)
+            if dep in self.gates:
+                frontier.extend(self.gates[dep].requires)
+            elif dep in self.tasks and (delivered := self._delivered(dep)) is not None:
+                found[dep] = dict(delivered)
+        return found
+
     def _requires(self, key: str) -> tuple[str, ...]:
         if key in self.tasks:
             return self.tasks[key].definition.requires
@@ -529,7 +556,7 @@ class Plan:
         self.gates = gates
         return self.seal()
 
-    def resolve(self, key: str, branch: str) -> bool:
+    def resolve(self, key: str, branch: str, reason: str | None = None) -> bool:
         if not self.sealed:
             raise WorkflowGate("Seal the task graph before resolving decisions.")
         if key not in self.gates:
@@ -543,7 +570,7 @@ class Plan:
         waiting = self._unfinished(self.gates[key].requires)
         if waiting:
             raise WorkflowGate(f"Node {key!r} is waiting on {list(waiting)}.")
-        changed = self.gates[key].resolve(branch)
+        changed = self.gates[key].resolve(branch, reason)
         self.settle()
         return changed
 

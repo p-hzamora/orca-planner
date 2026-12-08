@@ -2,7 +2,10 @@
 
 from typing import Literal, Protocol
 
-from orca_planner.bounded_context.planning.application.dtos.brief_dto import BriefDto
+from orca_planner.bounded_context.planning.application.dtos.brief_dto import (
+    BriefDto,
+    DecisionBriefDto,
+)
 from orca_planner.bounded_context.planning.application.dtos.task_dto import DefinitionDto
 from orca_planner.utils import FrozenObject
 
@@ -13,6 +16,11 @@ class GateSpecDto(FrozenObject):
     branches: dict[str, tuple[str, ...]] = {}
     label: str = ""
     resolution: str | None = None
+    # Who settles the gate: a workflow rule, a person, or an agent from a decision brief.
+    decider: Literal["rule", "person", "agent"] = "person"
+    step: str | None = None
+    objective: str = ""
+    instructions: str = ""
 
 
 class CompiledWorkflowDto(FrozenObject):
@@ -45,3 +53,5 @@ class IWorkflowCatalog(Protocol):
 
 class IBriefRenderer(Protocol):
     def render(self, brief: BriefDto) -> str: ...
+
+    def render_decision(self, brief: DecisionBriefDto) -> str: ...

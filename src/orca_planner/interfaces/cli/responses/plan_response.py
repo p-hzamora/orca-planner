@@ -20,6 +20,7 @@ class DefinitionResponse(Response):
     skills: tuple[str, ...] = ()
     agents: tuple[str, ...] = ()
     split_from: str | None = None
+    profile: str | None = None
 
 
 class EvidenceResponse(Response):
@@ -64,6 +65,9 @@ class GateResponse(Response):
     resolution: str | None
     skipped: bool
     label: str = ""
+    decider: Literal["rule", "person", "agent"] = "person"
+    step: str | None = None
+    reason: str | None = None
 
 
 class PlanResponse(Response):

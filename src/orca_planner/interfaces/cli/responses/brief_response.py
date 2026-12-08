@@ -12,3 +12,18 @@ class BriefResponse(Response):
     prior_conclusions: tuple[str, ...]
     content: str
     warnings: tuple[str, ...]
+
+
+class DecisionBriefResponse(Response):
+    plan_id: str
+    request: str
+    node: str
+    label: str
+    step: str | None
+    objective: str
+    instructions: str
+    decider: str
+    branches: dict[str, tuple[str, ...]]
+    resolution: str | None
+    upstream_outputs: dict[str, dict[str, str]]
+    content: str

@@ -28,3 +28,38 @@ class BriefDto(FrozenObject):
             upstream_outputs=upstream,
             inputs=plan.artifacts(key),
         )
+
+
+class DecisionBriefDto(FrozenObject):
+    """What an agent needs to make one decision of a plan, and the brief built from it."""
+
+    plan_id: str
+    request: str
+    node: str
+    label: str
+    step: str | None
+    objective: str
+    instructions: str
+    decider: str
+    branches: dict[str, tuple[str, ...]]
+    resolution: str | None
+    upstream_outputs: dict[str, dict[str, str]]
+    content: str = ""
+
+    @classmethod
+    def from_plan(cls, plan: Plan, key: str) -> DecisionBriefDto:
+        upstream = plan.decision_inputs(key)
+        gate = plan.gates[key]
+        return cls(
+            plan_id=plan.id,
+            request=plan.request,
+            node=key,
+            label=gate.label or key,
+            step=gate.step,
+            objective=gate.objective,
+            instructions=gate.instructions,
+            decider=gate.decider,
+            branches=dict(gate.branches),
+            resolution=gate.resolution,
+            upstream_outputs=upstream,
+        )

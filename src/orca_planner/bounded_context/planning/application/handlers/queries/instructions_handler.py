@@ -128,6 +128,17 @@ def build(plan: PlanDto, *, done: bool = True) -> InstructionsDto:
         waiting = waiting_on(gate.requires)
         if waiting:
             blocked.append(BlockedDto(node=key, waiting_for=waiting))
+        elif gate.kind == "decision" and gate.decider == "agent":
+            step(
+                "decide",
+                key,
+                f"{gate.label or key} (an agent decides from the decision brief)",
+                [
+                    f"orca-planner decision brief {pid} {key} --json",
+                    f'orca-planner decision resolve {pid} {key} <option> --reason "<why>" --yes',
+                ],
+                dict(gate.branches),
+            )
         elif gate.kind == "decision":
             step(
                 "decide",

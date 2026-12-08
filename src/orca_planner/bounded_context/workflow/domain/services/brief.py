@@ -7,10 +7,11 @@ them, in this order, and empty sections are left out.
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from orca_planner.bounded_context.workflow.domain.entities.step import Step
+from orca_planner.bounded_context.workflow.domain.entities.step import PROFILES, Step
 from orca_planner.exceptions.workflow_errors import InvalidParameter
 
 SECTIONS = (
+    "Role",
     "Instructions",
     "Request",
     "Inputs",
@@ -57,6 +58,9 @@ def render_brief(step: Step, context: BriefContext, *, check_params: bool = True
     constraints = [f"Change only: {', '.join(step.writes)}"] if step.writes else []
     if step.reads_forbidden:
         constraints.append(f"Do not read: {', '.join(step.reads_forbidden)}")
+    profile = PROFILES.get(step.profile) if step.profile else None
+    if profile is not None and profile.read_only:
+        constraints.append("Change no files: this step reads and reports only")
     constraints.extend(context.constraints)
     if step.outputs:
         constraints.append(f"Hand back these outputs by name: {', '.join(step.outputs)}")
@@ -65,6 +69,7 @@ def render_brief(step: Step, context: BriefContext, *, check_params: bool = True
     if required:
         required.insert(0, "Load or delegate to each of these before starting.")
     bodies = {
+        "Role": profile.role if profile else "",
         "Instructions": step.prompt.strip(),
         "Request": context.request.strip(),
         "Inputs": inputs,
@@ -78,4 +83,44 @@ def render_brief(step: Step, context: BriefContext, *, check_params: bool = True
     }
     parts = [f"# {context.title or step.ref}: {step.description.strip()}"]
     parts += [f"## {name}\n\n{bodies[name]}" for name in SECTIONS if bodies[name]]
+    return "\n\n".join(parts) + "\n"
+
+
+DECISION = (
+    "Make one decision for this plan. Read the request and the inputs, then choose exactly "
+    "one branch below. The branches you do not choose are skipped, with every node they lead "
+    "to. Give a reason of one or two sentences that cites the evidence you relied on. If the "
+    "evidence supports no branch, stop and report what is missing instead of guessing."
+)
+
+
+@dataclass(frozen=True, kw_only=True)
+class DecisionContext:
+    title: str
+    description: str
+    instructions: str
+    branches: Mapping[str, tuple[str, ...]]
+    request: str = ""
+    inputs: tuple[str, ...] = ()
+    record: str = ""
+
+
+def render_decision_brief(context: DecisionContext) -> str:
+    """The brief for an agent that makes a decision: the same idea as a task brief, with
+    the branches in place of outputs and the resolve command in place of evidence."""
+    bodies = {
+        "Decision": DECISION,
+        "Branches": _bullets(
+            [
+                f"{b}: leads to {', '.join(nodes) or 'nothing'}"
+                for b, nodes in context.branches.items()
+            ]
+        ),
+        "Instructions": context.instructions.strip(),
+        "Request": context.request.strip(),
+        "Inputs": _bullets(list(context.inputs)),
+        "Answer": context.record,
+    }
+    parts = [f"# {context.title}: {context.description.strip()}"]
+    parts += [f"## {name}\n\n{body}" for name, body in bodies.items() if body]
     return "\n\n".join(parts) + "\n"
