@@ -26,7 +26,7 @@ Run `orca-planner COMMAND --help` for anything it does not cover.
    criteria and the test cases they want.
 2. Ask whether a person stays in the loop; the flag is required. `--hitl`: approvals wait for
    the user, decisions may stay open. `--no-hitl`: approvals pass on evidence, every decision
-   must have a workflow `resolve` rule.
+   must have a workflow `resolve` rule or `by: agent`.
 3. Pick a workflow from the workflow store (`workflow list --json`; the user writes their own, see
    reference `workflows`) and create the plan from it:
    `orca-planner plan create ID REQUEST_FILE --workflow feature-tdd --no-hitl --json --yes`
@@ -38,7 +38,9 @@ Run `orca-planner COMMAND --help` for anything it does not cover.
      executor gets with `task brief ID TASK --json`.
    - `wait`: a dispatched worker is still running; wait for it to report.
    - `retry`: `task retry ID TASK ASSIGNMENT --yes`, then dispatch again with a new assignment.
-   - `decide`: `decision resolve ID NODE BRANCH --yes`.
+   - `decide`: `decision resolve ID NODE BRANCH --yes`. When its commands start with
+     `decision brief`, an agent decides: read the brief (or dispatch it), then resolve with
+     `--reason "WHY"`.
    - `approve`: ask the user; only after they approve, `decision resolve ID NODE approved --yes`.
    - `done`: the plan is finished.
 5. Record each outcome before rerunning `instructions`:

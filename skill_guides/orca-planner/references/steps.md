@@ -30,6 +30,7 @@ orca-planner step brief ID[@V] [--request FILE] [--input NAME=FILE]... [--param 
 id: verify                 # [a-z][a-z0-9-]*
 version: 1
 kind: task                 # task | decision | approval
+profile: verify            # optional, tasks only: review | research | verify
 description: Run every check on the integrated result.
 inputs: [integration_branch, acceptance_criteria]   # outputs of earlier steps, or request
 outputs: [verification_report]
@@ -45,6 +46,18 @@ prompt: |                  # fixed text: `{{` or `{%` is rejected
 done_when:
   - every test passes
 ```
+
+A profile is a fixed kind of work. It opens the step's brief with a `Role` section, before the
+prompt, so the prompt only says what is specific to the step:
+
+| Profile | Role text says | Limit |
+|---|---|---|
+| `review` | Check someone else's work and report findings with file and line. | Changes no files: `writes` is refused, the brief adds the constraint. |
+| `research` | Answer from code, docs and primary sources; cite them; say what stays uncertain. | Changes no files, as for `review`. |
+| `verify` | Run every check as written and report each result; do not fix to make it pass. | None. |
+
+Decision and approval steps take no profile: their kind already sets the frame (reference
+`workflows`, decision briefs).
 
 Missing skills and agents are found by the probe in `config.toml` (reference `store`).
 Errors: `invalid_step` (`metadata.errors`), `unknown_step`.

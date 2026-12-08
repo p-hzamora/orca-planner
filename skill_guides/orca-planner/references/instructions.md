@@ -22,7 +22,7 @@ byte-identical for the same state, so rerunning it is always safe.
 | `dispatch` | Run the task: `orca dispatch` to a worker, or `task claim` and do it yourself. Then `task complete` or `task fail`. |
 | `wait` | A dispatched worker has not reported. Wait; after a restart run the `orca reconcile` command it names. |
 | `retry` | A task failed. `task retry`, then dispatch with a new assignment ID. |
-| `decide` | Pick one of `options` with `decision resolve PLAN NODE BRANCH --yes`. May be mapped to an Orca decision gate. |
+| `decide` | Pick one of `options` with `decision resolve PLAN NODE BRANCH --yes`. May be mapped to an Orca decision gate. A `by: agent` decision lists `decision brief PLAN NODE --json` first: decide from its `content` and resolve with `--reason "WHY"`. |
 | `approve` | Ask the user. Only after they approve: `decision resolve PLAN NODE approved --yes`. |
 | `done` | The plan finished. |
 

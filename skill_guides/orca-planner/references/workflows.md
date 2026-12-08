@@ -55,4 +55,19 @@ nodes:
 ```
 
 `resolve` forms: `B if params.X else C` (bool), `B if params.X == 'v' else C` (str), constant `B`.
+
+Who settles a decision:
+
+| Node fields | Settled by | When |
+|---|---|---|
+| `resolve: RULE` | the rule | at `plan create`, from the parameters |
+| none, or `by: person` | a person | at run time; only in `--hitl` plans |
+| `by: agent` | an agent | at run time, in any plan, from the decision brief |
+
+A node has `resolve` or `by`, not both. For an agent decision, `instructions` lists
+`decision brief PLAN NODE --json`: its `content` frames the decision (choose one branch, cite
+the evidence, stop if nothing supports a branch), lists the branches and the nodes each leads
+to, then the step's prompt, the request and what earlier tasks produced. Record the answer with
+`decision resolve PLAN NODE BRANCH --reason "WHY" --yes`; the reason is required and lands on
+the gate (`reason`) and in the `decided` event (`by: agent`).
 Errors: `invalid_workflow` (`metadata.errors`), `unknown_workflow`.

@@ -6,7 +6,8 @@ orca-planner plan list
 orca-planner plan show PLAN_ID
 orca-planner plan events PLAN_ID
 orca-planner plan seal PLAN_ID --yes
-orca-planner decision resolve PLAN_ID NODE BRANCH --yes
+orca-planner decision resolve PLAN_ID NODE BRANCH [--reason TEXT] --yes
+orca-planner decision brief PLAN_ID NODE
 ```
 
 - Plan IDs: lowercase `[a-z0-9][a-z0-9._-]{0,63}`.
@@ -31,11 +32,12 @@ orca-planner decision resolve PLAN_ID NODE BRANCH --yes
 | Node | `--hitl` | `--no-hitl` |
 |---|---|---|
 | approval `((Name))` | waits for `decision resolve PLAN NODE approved` | passes once every task before it completes; `decision resolve` is refused |
-| decision `{Name}` | a `resolve` rule settles it at creation, or a person runs `decision resolve` | must have a `resolve` rule, else `plan create` fails with `error.metadata.decisions` |
+| decision `{Name}` | a `resolve` rule settles it at creation, a person runs `decision resolve`, or (`by: agent`) an agent decides from `decision brief` | needs a `resolve` rule or `by: agent`, else `plan create` fails with `error.metadata.decisions` |
 
 `decision resolve` picks a branch (the other branches are skipped) or records `approved`. It is
 refused while the gate's prerequisites are unfinished. A gate counts as passed only once it is
-resolved and everything before it is done.
+resolved and everything before it is done. Gates carry `decider` (`rule`, `person`, `agent`)
+and, once settled with `--reason`, `reason`; `--reason` is required for agent decisions.
 
 ## Example workflow `feature-tdd@1`
 

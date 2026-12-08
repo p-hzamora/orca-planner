@@ -92,7 +92,7 @@ before it is done.
 | Node | `--hitl` | `--no-hitl` |
 | --- | --- | --- |
 | approval `((Name))` | waits for `decision resolve PLAN NODE approved` | passes on its own once every task before it completes; `decision resolve` is refused |
-| decision `{Name}` | a `resolve` rule settles it at creation, or a person runs `decision resolve` | must have a `resolve` rule; otherwise `plan create` fails with `error.metadata.decisions` |
+| decision `{Name}` | a `resolve` rule settles it at creation, a person runs `decision resolve`, or with `by: agent` an agent reads `decision brief` and resolves with `--reason` | needs a `resolve` rule or `by: agent`; otherwise `plan create` fails with `error.metadata.decisions` |
 
 The flag is required: leaving it out exits with code 2.
 
@@ -202,7 +202,8 @@ plan-local, so drive a program with `instructions --program` and `program show`.
 
 | Command | Arguments | Flags | What it does |
 | --- | --- | --- | --- |
-| `decision resolve` | `PLAN_ID NODE BRANCH` | `--yes` | Chooses a decision branch (the other branch is skipped) or records `approved`. Refused while the gate's prerequisites are unfinished. |
+| `decision resolve` | `PLAN_ID NODE BRANCH` | `--reason TEXT`, `--yes` | Chooses a decision branch (the other branch is skipped) or records `approved`. Refused while the gate's prerequisites are unfinished. `--reason` is required for `by: agent` decisions. |
+| `decision brief` | `PLAN_ID NODE` | — | The brief for an agent making a decision: fixed decision frame, branches and where they lead, the step prompt, the request and upstream outputs. |
 
 ### `diagram`: manual plans from a harness
 
@@ -266,6 +267,7 @@ checkout, `orca-ide` on Linux, `orca` elsewhere. Create a Run first with
 id: verify                 # [a-z][a-z0-9-]*
 version: 1
 kind: task                 # task | decision | approval
+profile: verify            # optional, tasks only: review | research | verify (adds a Role section)
 description: Run every check on the integrated result.
 inputs: [integration_branch, acceptance_criteria]   # outputs of earlier steps, or request
 outputs: [verification_report]
@@ -305,7 +307,8 @@ nodes:
   merge:   {uses: merge@1}
 ```
 
-Shapes: `[task]`, `{decision}`, `((approval))`. Decision edges need `-->|label|`. The
+Shapes: `[task]`, `{decision}`, `((approval))`. Decision edges need `-->|label|`. An open
+decision node may say `by: agent` (or `by: person`, the default) instead of `resolve`. The
 `resolve` forms are `B if params.X else C` (bool), `B if params.X == 'v' else C` (str), and
 a constant `B`.
 
