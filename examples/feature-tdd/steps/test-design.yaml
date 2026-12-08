@@ -12,5 +12,9 @@ requires:
 prompt: |
   Load the pytest skill. For every requested case in Inputs, describe one test:
   its setup, the action and the exact assertion. Do not write test code yet.
+  Label each design with its kind:
+  - new: it covers behaviour this change adds or changes, so it must fail before the change.
+  - guard: it covers behaviour that already works and must keep working, so it passes today.
 done_when:
 - every requested case has a design with an exact assertion
+- every design is labelled new or guard

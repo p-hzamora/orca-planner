@@ -1,6 +1,6 @@
 id: write-tests
 kind: task
-description: Write failing tests from the contract and acceptance criteria.
+description: Write tests from the contract and acceptance criteria; new ones fail first.
 inputs:
 - contract
 - acceptance_criteria
@@ -23,8 +23,13 @@ params:
 prompt: |
   Load the pytest skill and delegate to the python-suite:test-writer agent.
   Write tests for the contract, every acceptance criterion and every test design in Inputs.
-  Do not read implementation files. Run the tests with the runner parameter and confirm that
-  every new test fails for the right reason.
+  Do not read implementation files. Keep each test design's kind (new or guard) and give it
+  to the test, in its docstring or the marker the project uses. Run the tests with the runner
+  parameter against the current code: every new test must fail because the behaviour is
+  missing (not on an import or setup error), and every guard test must pass. Name the new and
+  the guard tests in the evidence.
 done_when:
 - a test exists for every acceptance criterion and test design
-- every new test fails against the empty implementation
+- every test keeps the kind (new or guard) of its design
+- every new test fails against the current code because the behaviour is missing
+- every guard test passes against the current code

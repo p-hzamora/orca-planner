@@ -29,6 +29,11 @@ it is done. Inputs name outputs of earlier steps, or `request`.
 | `merge-request` | task | `integration_branch`, `conclusion` | `delivery` |
 | `merge` | task | `integration_branch`, `conclusion` | `delivery` |
 
+`test-design` labels every test `new` (behaviour the change adds, so it must fail before the
+change) or `guard` (behaviour that already works, so it passes today and must keep passing).
+`write-tests` checks each kind on its own terms, so a guard is never counted as a test that
+failed to fail.
+
 Each one is a file in [`steps/`](steps/). Add them one by one:
 
 ```sh
