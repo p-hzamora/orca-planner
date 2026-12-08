@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
-from orca_planner.exceptions.library_errors import InvalidStep
+from orca_planner.exceptions.workflow_errors import InvalidStep
 
 STEP_ID = re.compile(r"[a-z][a-z0-9-]{0,63}")
 ARTIFACT = re.compile(r"[a-z][a-z0-9_]{0,63}")
@@ -24,7 +24,9 @@ class StepRef:
     def parse(cls, text: str) -> StepRef:
         match = REF.fullmatch(text.strip())
         if match is None:
-            raise InvalidStep(f"{text!r} is not a library reference; use ID or ID@VERSION.")
+            raise InvalidStep(
+                f"{text!r} is not a step or workflow reference; use ID or ID@VERSION."
+            )
         return cls(match.group(1), int(match.group(2)) if match.group(2) else None)
 
     def __str__(self) -> str:

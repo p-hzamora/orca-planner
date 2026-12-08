@@ -1,10 +1,10 @@
 from typing import Protocol
 
-from orca_planner.bounded_context.library.domain.entities.step import Step
+from orca_planner.bounded_context.workflow.domain.entities.step import Step
 
 
 class IVersionedStore[T](Protocol):
-    """Library items in layers, searched in `layers()` order (highest precedence first)."""
+    """Steps and workflows in layers, searched in `layers()` order (highest precedence first)."""
 
     def layers(self) -> tuple[str, ...]: ...
 

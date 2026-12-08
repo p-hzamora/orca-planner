@@ -4,7 +4,7 @@ from orca_planner.bounded_context.planning.application.dtos.brief_dto import Bri
 from orca_planner.bounded_context.planning.application.handlers.commands.keep_conclusion import (
     MemoryKeeper,
 )
-from orca_planner.bounded_context.planning.application.ports.i_library import IBriefRenderer
+from orca_planner.bounded_context.planning.application.ports.i_workflows import IBriefRenderer
 from orca_planner.bounded_context.planning.application.ports.read_repositories import (
     IPlanReadRepository,
     IProgramReadRepository,

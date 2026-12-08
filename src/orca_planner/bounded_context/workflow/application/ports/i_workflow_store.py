@@ -1,8 +1,8 @@
 from typing import Protocol
 
-from orca_planner.bounded_context.library.application.ports.i_step_store import IVersionedStore
-from orca_planner.bounded_context.library.domain.entities.run import RunRecord
-from orca_planner.bounded_context.library.domain.entities.workflow import Workflow
+from orca_planner.bounded_context.workflow.application.ports.i_step_store import IVersionedStore
+from orca_planner.bounded_context.workflow.domain.entities.run import RunRecord
+from orca_planner.bounded_context.workflow.domain.entities.workflow import Workflow
 
 
 class IWorkflowStore(IVersionedStore[Workflow], Protocol): ...

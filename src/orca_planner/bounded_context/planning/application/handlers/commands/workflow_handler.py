@@ -14,7 +14,7 @@ from orca_planner.bounded_context.planning.application.handlers.commands.keep_co
 from orca_planner.bounded_context.planning.application.ports.i_evidence_archive import (
     IEvidenceArchive,
 )
-from orca_planner.bounded_context.planning.application.ports.i_library import (
+from orca_planner.bounded_context.planning.application.ports.i_workflows import (
     IWorkflowCatalog,
     RunDto,
 )

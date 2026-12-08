@@ -1,4 +1,4 @@
-"""Workflow library (O4): decision diagrams whose nodes pin step versions."""
+"""Workflows (O4): decision diagrams whose nodes pin step versions."""
 
 import json
 from pathlib import Path
@@ -202,7 +202,7 @@ nodes:
 def test_user_workflow_pins_are_seen_from_every_project(
     capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Project A creates a user-library workflow and pins it with a plan.
+    # Project A creates a user-store workflow and pins it with a plan.
     first, second = tmp_path / "a", tmp_path / "b"
     first.mkdir()
     second.mkdir()

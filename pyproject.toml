@@ -81,8 +81,8 @@ source_modules = ["orca_planner.interfaces.cli.commands"]
 forbidden_modules = [
     "orca_planner.bounded_context.planning.infrastructure",
     "orca_planner.bounded_context.planning.domain",
-    "orca_planner.bounded_context.library.infrastructure",
-    "orca_planner.bounded_context.library.domain",
+    "orca_planner.bounded_context.workflow.infrastructure",
+    "orca_planner.bounded_context.workflow.domain",
 ]
 allow_indirect_imports = true
 
@@ -96,22 +96,22 @@ source_modules = [
 forbidden_modules = ["orca_planner.bounded_context.planning.infrastructure.inbound", "yaml"]
 
 [[tool.importlinter.contracts]]
-name = "Library dependencies point inward"
+name = "Workflow dependencies point inward"
 type = "layers"
 layers = [
     "orca_planner.interfaces",
-    "orca_planner.bounded_context.library.infrastructure",
-    "orca_planner.bounded_context.library.application",
-    "orca_planner.bounded_context.library.domain",
+    "orca_planner.bounded_context.workflow.infrastructure",
+    "orca_planner.bounded_context.workflow.application",
+    "orca_planner.bounded_context.workflow.domain",
     "orca_planner.exceptions",
 ]
 
 [[tool.importlinter.contracts]]
-name = "Library core is independent of frameworks, YAML and planning"
+name = "Workflow core is independent of frameworks, YAML and planning"
 type = "forbidden"
 source_modules = [
-    "orca_planner.bounded_context.library.domain",
-    "orca_planner.bounded_context.library.application",
+    "orca_planner.bounded_context.workflow.domain",
+    "orca_planner.bounded_context.workflow.application",
 ]
 forbidden_modules = ["typer", "click", "yaml", "orca_planner.bounded_context.planning"]
 

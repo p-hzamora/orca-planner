@@ -7,8 +7,8 @@ them, in this order, and empty sections are left out.
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from orca_planner.bounded_context.library.domain.entities.step import Step
-from orca_planner.exceptions.library_errors import InvalidParameter
+from orca_planner.bounded_context.workflow.domain.entities.step import Step
+from orca_planner.exceptions.workflow_errors import InvalidParameter
 
 SECTIONS = (
     "Instructions",

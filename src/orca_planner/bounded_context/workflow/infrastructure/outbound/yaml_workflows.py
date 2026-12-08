@@ -11,9 +11,9 @@ from typing import Any, cast
 
 import yaml
 
-from orca_planner.bounded_context.library.domain.entities.run import RunRecord
-from orca_planner.bounded_context.library.domain.entities.step import StepKind, StepRef
-from orca_planner.bounded_context.library.domain.entities.workflow import (
+from orca_planner.bounded_context.workflow.domain.entities.run import RunRecord
+from orca_planner.bounded_context.workflow.domain.entities.step import StepKind, StepRef
+from orca_planner.bounded_context.workflow.domain.entities.workflow import (
     Edge,
     ParamType,
     Resolve,
@@ -22,13 +22,13 @@ from orca_planner.bounded_context.library.domain.entities.workflow import (
     WorkflowParam,
     WorkflowStatus,
 )
-from orca_planner.bounded_context.library.infrastructure.outbound.yaml_steps import (
+from orca_planner.bounded_context.workflow.infrastructure.outbound.yaml_steps import (
     Layer,
     YamlVersionedStore,
     dump_yaml,
 )
 from orca_planner.exceptions.base import PlannerError
-from orca_planner.exceptions.library_errors import InvalidBundle, InvalidWorkflow
+from orca_planner.exceptions.workflow_errors import InvalidBundle, InvalidWorkflow
 from orca_planner.shared.mermaid import (
     Report,
     check_branches,
@@ -183,8 +183,8 @@ class _LayeredRecords:
     """Where pins and run records of a workflow version live.
 
     They go to the root of the writable layer that holds the version, so a workflow in the
-    user library (`~/.orca-planner`) keeps one record set that every project sees. Versions
-    only the built-in library holds are recorded in the project. Reads merge every writable
+    user workflow store (`~/.orca-planner`) keeps one record set that every project sees. Anything
+    else is recorded in the project. Reads merge every writable
     root. A record in a shared root is tagged with the project that wrote it, so plans with
     the same ID in different projects do not collide.
     """

@@ -1,29 +1,29 @@
-"""Planning's view of the step and workflow library: compile workflows, render briefs."""
+"""Planning's view of the workflow store: compile workflows, render briefs."""
 
-from orca_planner.bounded_context.library.application.handlers.workflow_handlers import (
-    WorkflowLibrary,
-)
-from orca_planner.bounded_context.library.domain.entities.run import RunRecord
-from orca_planner.bounded_context.library.domain.entities.step import Requirements, Step, StepRef
-from orca_planner.bounded_context.library.domain.services.brief import (
-    BriefContext,
-    render_brief,
-    resolve_params,
-)
 from orca_planner.bounded_context.planning.application.dtos.brief_dto import BriefDto
 from orca_planner.bounded_context.planning.application.dtos.task_dto import DefinitionDto
-from orca_planner.bounded_context.planning.application.ports.i_library import (
+from orca_planner.bounded_context.planning.application.ports.i_workflows import (
     CompiledWorkflowDto,
     GateSpecDto,
     RunDto,
 )
-from orca_planner.exceptions.library_errors import InvalidParameter, InvalidWorkflow
+from orca_planner.bounded_context.workflow.application.handlers.workflow_handlers import (
+    WorkflowService,
+)
+from orca_planner.bounded_context.workflow.domain.entities.run import RunRecord
+from orca_planner.bounded_context.workflow.domain.entities.step import Requirements, Step, StepRef
+from orca_planner.bounded_context.workflow.domain.services.brief import (
+    BriefContext,
+    render_brief,
+    resolve_params,
+)
+from orca_planner.exceptions.workflow_errors import InvalidParameter, InvalidWorkflow
 
 _OPEN_INPUT = "that no earlier node produces"
 
 
-class LibraryCatalog:
-    def __init__(self, workflows: WorkflowLibrary) -> None:
+class WorkflowCatalog:
+    def __init__(self, workflows: WorkflowService) -> None:
         self.workflows = workflows
 
     def compile(self, ref: str, params: dict[str, str]) -> CompiledWorkflowDto:
@@ -95,8 +95,8 @@ class LibraryCatalog:
         self.workflows.record_run(ref, RunRecord(**run.model_dump()))
 
 
-class LibraryBriefRenderer:
-    """Every brief uses the library's fixed layout; harness tasks get it too."""
+class WorkflowBriefRenderer:
+    """Every brief uses the workflow context's fixed layout; harness tasks get it too."""
 
     def render(self, brief: BriefDto) -> str:
         task = brief.task

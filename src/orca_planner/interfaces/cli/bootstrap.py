@@ -5,24 +5,6 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
-from orca_planner.bounded_context.library.application.handlers.step_handlers import StepLibrary
-from orca_planner.bounded_context.library.application.handlers.workflow_handlers import (
-    WorkflowLibrary,
-)
-from orca_planner.bounded_context.library.infrastructure.outbound.yaml_steps import (
-    CommandCapabilityProbe,
-    Layer,
-    WorkflowStepUsage,
-    YamlStepCodec,
-    step_store,
-)
-from orca_planner.bounded_context.library.infrastructure.outbound.yaml_workflows import (
-    PinRegistry,
-    RunRegistry,
-    YamlBundleCodec,
-    YamlWorkflowCodec,
-    workflow_store,
-)
 from orca_planner.bounded_context.planning.application.handlers.commands.compile_program_handler import (
     CompileProgramHandler,
 )
@@ -65,10 +47,6 @@ from orca_planner.bounded_context.planning.infrastructure.inbound.harness_parser
 from orca_planner.bounded_context.planning.infrastructure.inbound.program_parser import (
     ProgramParser,
 )
-from orca_planner.bounded_context.planning.infrastructure.outbound.library.library_adapter import (
-    LibraryBriefRenderer,
-    LibraryCatalog,
-)
 from orca_planner.bounded_context.planning.infrastructure.outbound.memory.memory_adapters import (
     CommandMemory,
     FileMemory,
@@ -86,6 +64,28 @@ from orca_planner.bounded_context.planning.infrastructure.outbound.persistence.f
 )
 from orca_planner.bounded_context.planning.infrastructure.outbound.persistence.sqlite_adapter import (
     SQLitePlanningAdapter,
+)
+from orca_planner.bounded_context.planning.infrastructure.outbound.workflow.workflow_adapter import (
+    WorkflowBriefRenderer,
+    WorkflowCatalog,
+)
+from orca_planner.bounded_context.workflow.application.handlers.step_handlers import StepService
+from orca_planner.bounded_context.workflow.application.handlers.workflow_handlers import (
+    WorkflowService,
+)
+from orca_planner.bounded_context.workflow.infrastructure.outbound.yaml_steps import (
+    CommandCapabilityProbe,
+    Layer,
+    WorkflowStepUsage,
+    YamlStepCodec,
+    step_store,
+)
+from orca_planner.bounded_context.workflow.infrastructure.outbound.yaml_workflows import (
+    PinRegistry,
+    RunRegistry,
+    YamlBundleCodec,
+    YamlWorkflowCodec,
+    workflow_store,
 )
 from orca_planner.interfaces.cli.errors import InvalidSettings
 
@@ -128,8 +128,8 @@ def _project_storage() -> dict[str, object]:
     return _project_table("storage")
 
 
-def library_layers() -> list[Layer]:
-    """Project first, then the user library shared by every project. Nothing is built in:
+def store_layers() -> list[Layer]:
+    """Project first, then the user workflow store shared by every project. Nothing is built in:
     users add their own steps and workflows (examples/ shows how)."""
     user = Path(os.getenv("ORCA_PLANNER_HOME") or Path.home() / ".orca-planner")
     return [
@@ -138,24 +138,24 @@ def library_layers() -> list[Layer]:
     ]
 
 
-def build_workflows() -> WorkflowLibrary:
-    layers = library_layers()
-    return WorkflowLibrary(
+def build_workflows() -> WorkflowService:
+    layers = store_layers()
+    return WorkflowService(
         store=workflow_store(layers),
         codec=YamlWorkflowCodec(),
-        steps=build_library(),
+        steps=build_steps(),
         usage=PinRegistry(layers),
         runs=RunRegistry(layers),
         bundles=YamlBundleCodec(),
     )
 
 
-def build_library() -> StepLibrary:
+def build_steps() -> StepService:
     probe = _project_table("capabilities").get("probe")
     if probe is not None and not isinstance(probe, str):
         raise InvalidSettings(f"[capabilities] probe in {CONFIG} must be a command string.")
-    layers = library_layers()
-    return StepLibrary(
+    layers = store_layers()
+    return StepService(
         store=step_store(layers),
         codec=YamlStepCodec(),
         usage=WorkflowStepUsage([layer.root for layer in layers]),
@@ -235,11 +235,11 @@ class CliState:
             or str(project_path or DEFAULT_STORES[backend])
         )
         adapter = make_storage(backend, path)
-        catalog = LibraryCatalog(build_workflows())
+        catalog = WorkflowCatalog(build_workflows())
         memory = build_memory()
         archive = EvidenceArchive(path if backend == "file" else path.parent)
         workflow = WorkflowHandler(adapter, catalog, memory, archive)
-        briefs = TaskBriefHandler(adapter, LibraryBriefRenderer(), memory, programs=adapter)
+        briefs = TaskBriefHandler(adapter, WorkflowBriefRenderer(), memory, programs=adapter)
         return Handlers(
             CreatePlanHandler(adapter, catalog),
             ShowPlanHandler(adapter),

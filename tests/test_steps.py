@@ -1,4 +1,4 @@
-"""Step library (O3): versioned reusable steps, layered libraries and fixed-layout briefs."""
+"""Steps (O3): versioned reusable steps, a layered workflow store and fixed-layout briefs."""
 
 import json
 import sys
@@ -50,7 +50,7 @@ def write(name: str, text: str) -> str:
     return name
 
 
-def test_example_steps_are_listed_from_the_user_library(
+def test_example_steps_are_listed_from_the_user_store(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     steps = {e["step"]["id"]: e for e in call(capsys, "step", "list")["steps"]}
@@ -161,7 +161,7 @@ def test_failed_or_unsaved_editor_changes_nothing(
     assert not Path(".orca-planner/steps").exists()
 
 
-def test_user_library(capsys: pytest.CaptureFixture[str]) -> None:
+def test_user_store(capsys: pytest.CaptureFixture[str]) -> None:
     entry = call(
         capsys, "step", "create", "lint", "--from", write("a.yaml", STEP), "--user", "--yes"
     )

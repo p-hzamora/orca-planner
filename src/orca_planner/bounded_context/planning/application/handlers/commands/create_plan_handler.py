@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 
 from orca_planner.bounded_context.planning.application.dtos.plan_dto import PlanDto
-from orca_planner.bounded_context.planning.application.ports.i_library import IWorkflowCatalog
+from orca_planner.bounded_context.planning.application.ports.i_workflows import IWorkflowCatalog
 from orca_planner.bounded_context.planning.application.ports.transactions.i_planning_unit_of_work import (
     IPlanningUnitOfWork,
 )

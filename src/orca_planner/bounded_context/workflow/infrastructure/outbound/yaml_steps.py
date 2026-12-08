@@ -1,4 +1,4 @@
-"""Steps as YAML files: ``<library>/steps/<id>/<version>.yaml``, one file per version."""
+"""Steps as YAML files: ``<store>/steps/<id>/<version>.yaml``, one file per version."""
 
 import json
 import os
@@ -12,7 +12,7 @@ from typing import Any, Protocol
 
 import yaml
 
-from orca_planner.bounded_context.library.domain.entities.step import (
+from orca_planner.bounded_context.workflow.domain.entities.step import (
     KINDS,
     STEP_ID,
     Param,
@@ -20,7 +20,7 @@ from orca_planner.bounded_context.library.domain.entities.step import (
     Step,
 )
 from orca_planner.exceptions.base import PlannerError
-from orca_planner.exceptions.library_errors import InvalidStep
+from orca_planner.exceptions.workflow_errors import InvalidStep
 
 FIELDS = {
     "id",
@@ -155,7 +155,7 @@ def encode(step: Step) -> str:
 
 
 def dump_yaml(document: dict[str, Any]) -> str:
-    """Library YAML: keys in the given order, multi-line text as literal blocks."""
+    """Step and workflow YAML: keys in the given order, multi-line text as literal blocks."""
     return yaml.dump(document, Dumper=_Dumper, sort_keys=False, allow_unicode=True, width=100)
 
 
@@ -184,7 +184,7 @@ class _Codec[T](Protocol):
 
 
 class YamlVersionedStore[T: _Item]:
-    """`<library>/<folder>/<id>/<version>.yaml` in every layer."""
+    """`<store>/<folder>/<id>/<version>.yaml` in every layer."""
 
     def __init__(
         self, layers: list[Layer], folder: str, codec: _Codec[T], error: type[PlannerError]

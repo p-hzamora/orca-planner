@@ -3,7 +3,7 @@ from typing import Annotated
 
 import typer
 
-from orca_planner.bounded_context.library.application.handlers.workflow_handlers import (
+from orca_planner.bounded_context.workflow.application.handlers.workflow_handlers import (
     CreateWorkflow,
     DeleteWorkflow,
     EditWorkflow,
@@ -29,7 +29,7 @@ from orca_planner.interfaces.cli.responses.workflow_response import (
 
 workflow_app = typer.Typer(no_args_is_help=True)
 
-SKELETON = """# Every node runs a step from your library: add them first with `orca-planner step create`.
+SKELETON = """# Every node runs a step from your workflow store: add them first with `orca-planner step create`.
 id: {workflow_id}
 description: One line saying what this workflow delivers.
 params: {{}}
@@ -80,7 +80,7 @@ def create(
     yes: YesOption = False,
     machine: JsonOption = False,
 ) -> None:
-    """Add a new workflow to the project (or user) library as draft version 1."""
+    """Add a new workflow to the project (or user) workflow store as draft version 1."""
     text = edit_text(source, SKELETON.format(workflow_id=workflow_id))
     layer = "user" if user else "project"
     _emit(build_workflows().create(CreateWorkflow(text, layer, workflow_id)))
@@ -95,9 +95,9 @@ def edit(
     machine: JsonOption = False,
 ) -> None:
     """Change a workflow. Tested or pinned versions are frozen: you get a new draft."""
-    library = build_workflows()
-    text = document(source) if source else edit_text(None, library.document(workflow_id))
-    _emit(library.edit(EditWorkflow(workflow_id, text, "user" if user else "project")))
+    service = build_workflows()
+    text = document(source) if source else edit_text(None, service.document(workflow_id))
+    _emit(service.edit(EditWorkflow(workflow_id, text, "user" if user else "project")))
 
 
 @workflow_app.command()
@@ -113,7 +113,7 @@ def delete(
     yes: YesOption = False,
     machine: JsonOption = False,
 ) -> None:
-    """Delete a workflow from the project (or user) library. Refused while plans pin it."""
+    """Delete a workflow from the project (or user) workflow store. Refused while plans pin it."""
     workflow_id, version = split_ref(ref)
     layer = "user" if user else "project"
     deleted = build_workflows().delete(DeleteWorkflow(workflow_id, version, layer, force))
@@ -143,7 +143,7 @@ def list_workflows(
     ] = None,
     machine: JsonOption = False,
 ) -> None:
-    """List the latest version of every workflow across the libraries."""
+    """List the latest version of every workflow across the workflow stores."""
     if status not in (None, "draft", "tested"):
         raise InvalidUsage("--status must be draft or tested.")
     entries = [e for e in build_workflows().list() if status in (None, e.workflow.status)]
@@ -167,12 +167,12 @@ def validate(
     source: Annotated[str, typer.Argument(help="A workflow FILE, or WORKFLOW[@VERSION].")],
     machine: JsonOption = False,
 ) -> None:
-    """Check a workflow file, or a saved workflow, against the step library."""
-    library = build_workflows()
+    """Check a workflow file, or a saved workflow, against the steps in the workflow store."""
+    service = build_workflows()
     if Path(source).is_file():
-        _emit(library.validate(document(Path(source))))
+        _emit(service.validate(document(Path(source))))
     else:
-        _emit(library.validate(library.document(source)))
+        _emit(service.validate(service.document(source)))
 
 
 @workflow_app.command()
@@ -217,7 +217,7 @@ def import_bundle(
     yes: YesOption = False,
     machine: JsonOption = False,
 ) -> None:
-    """Add a bundle's workflows and steps to the project (or user) library.
+    """Add a bundle's workflows and steps to the project (or user) workflow store.
 
     Versions already present with the same content are skipped. If any version exists with
     different content, nothing is imported.

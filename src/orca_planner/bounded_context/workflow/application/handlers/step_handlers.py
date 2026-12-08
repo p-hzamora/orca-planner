@@ -1,26 +1,26 @@
-"""Use cases for the step library: create, edit, show, list, validate and preview briefs."""
+"""Use cases for steps: create, edit, show, list, validate and preview briefs."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from orca_planner.bounded_context.library.application.dtos.step_dto import (
+from orca_planner.bounded_context.workflow.application.dtos.step_dto import (
     BriefTextDto,
     CapabilityReportDto,
     DeletedDto,
     StepDto,
     StepEntryDto,
 )
-from orca_planner.bounded_context.library.application.ports.i_step_store import (
+from orca_planner.bounded_context.workflow.application.ports.i_step_store import (
     ICapabilityProbe,
     IStepCodec,
     IStepStore,
     IStepUsage,
 )
-from orca_planner.bounded_context.library.domain.entities.step import Step, StepRef, next_version
-from orca_planner.bounded_context.library.domain.services.brief import BriefContext, render_brief
-from orca_planner.exceptions.library_errors import (
+from orca_planner.bounded_context.workflow.domain.entities.step import Step, StepRef, next_version
+from orca_planner.bounded_context.workflow.domain.services.brief import BriefContext, render_brief
+from orca_planner.exceptions.workflow_errors import (
     InvalidStep,
-    LibraryItemInUse,
+    ItemInUse,
     StepExists,
     UnknownStep,
 )
@@ -69,7 +69,7 @@ def _installed(name: str, available: frozenset[str]) -> bool:
 
 
 @dataclass
-class StepLibrary:
+class StepService:
     store: IStepStore
     codec: IStepCodec
     usage: IStepUsage
@@ -81,7 +81,7 @@ class StepLibrary:
         if ref.version is not None:
             found = [(layer, v) for layer, v in found if v == ref.version]
         if not found:
-            raise UnknownStep(f"No step {str(ref)!r} in the library.")
+            raise UnknownStep(f"No step {str(ref)!r} in the workflow store.")
         # Latest version wins; for equal versions the earlier (higher precedence) layer wins.
         order = {layer: i for i, layer in enumerate(self.store.layers())}
         layer, version = max(found, key=lambda item: (item[1], -order[item[0]]))
@@ -114,7 +114,7 @@ class StepLibrary:
 
     def _writable(self, layer: str) -> None:
         if not self.store.writable(layer):
-            raise InvalidStep(f"The {layer} library is read-only.")
+            raise InvalidStep(f"The {layer} workflow store is read-only.")
 
     def create(self, command: CreateStep) -> StepEntryDto:
         self._writable(command.layer)
@@ -128,7 +128,7 @@ class StepLibrary:
             if existing == [(command.layer, 1)] and current.same_content(step):
                 return self.entry(current, layer, "unchanged")
             raise StepExists(
-                f"Step {step.id!r} already exists in the {layer} library.",
+                f"Step {step.id!r} already exists in the {layer} workflow store.",
                 {"layer": layer, "version": current.version},
             )
         self.store.save(step, command.layer)
@@ -157,10 +157,10 @@ class StepLibrary:
         versions = targets(self.store.versions(command.step_id), command.layer, command.version)
         if not versions:
             name = command.step_id + (f"@{command.version}" if command.version else "")
-            raise UnknownStep(f"No step {name!r} in the {command.layer} library.")
+            raise UnknownStep(f"No step {name!r} in the {command.layer} workflow store.")
         users = {v: self.usage.pinned_by(command.step_id, v) for v in versions}
         if busy := {f"{command.step_id}@{v}": list(u) for v, u in users.items() if u}:
-            raise LibraryItemInUse(
+            raise ItemInUse(
                 f"Step {command.step_id!r} is used by {sorted({u for us in busy.values() for u in us})}.",
                 {"pinned_by": busy},
             )

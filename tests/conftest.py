@@ -22,7 +22,7 @@ _template: list[Path] = []
 
 
 def install_feature_tdd() -> None:
-    """Add the feature-tdd example to the user library with the public commands, as
+    """Add the feature-tdd example to the user workflow store with the public commands, as
     `examples/feature-tdd/install.sh` does. The commands run once into a template folder;
     later calls copy it, which keeps the suite fast without changing what is installed."""
     if not _template:

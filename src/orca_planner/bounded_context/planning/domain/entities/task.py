@@ -15,7 +15,7 @@ class TaskDefinition:
     criteria: tuple[str, ...]
     requires: tuple[str, ...] = ()
     gui_checks: tuple[str, ...] = ()
-    # Set when the task runs a library step: the pinned step, its resolved parameters, the
+    # Set when the task runs a workflow step: the pinned step, its resolved parameters, the
     # paths it may change or must not read, and the skills and agents it needs.
     step: str | None = None
     params: dict[str, str] = field(default_factory=dict)

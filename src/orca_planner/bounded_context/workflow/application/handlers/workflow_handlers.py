@@ -1,10 +1,10 @@
-"""Use cases for the workflow library: decision diagrams whose nodes pin step versions."""
+"""Use cases for workflows: decision diagrams whose nodes pin step versions."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from orca_planner.bounded_context.library.application.dtos.step_dto import DeletedDto
-from orca_planner.bounded_context.library.application.dtos.workflow_dto import (
+from orca_planner.bounded_context.workflow.application.dtos.step_dto import DeletedDto
+from orca_planner.bounded_context.workflow.application.dtos.workflow_dto import (
     BundleDto,
     EdgeDto,
     RunStatsDto,
@@ -13,25 +13,25 @@ from orca_planner.bounded_context.library.application.dtos.workflow_dto import (
     WorkflowNodeDto,
     WorkflowParamDto,
 )
-from orca_planner.bounded_context.library.application.handlers.step_handlers import (
-    StepLibrary,
+from orca_planner.bounded_context.workflow.application.handlers.step_handlers import (
+    StepService,
     targets,
 )
-from orca_planner.bounded_context.library.application.ports.i_step_store import IVersionedStore
-from orca_planner.bounded_context.library.application.ports.i_workflow_store import (
+from orca_planner.bounded_context.workflow.application.ports.i_step_store import IVersionedStore
+from orca_planner.bounded_context.workflow.application.ports.i_workflow_store import (
     IBundleCodec,
     IRunLog,
     IWorkflowCodec,
     IWorkflowStore,
     IWorkflowUsage,
 )
-from orca_planner.bounded_context.library.domain.entities.run import RunRecord
-from orca_planner.bounded_context.library.domain.entities.step import Step, StepRef, next_version
-from orca_planner.bounded_context.library.domain.entities.workflow import Workflow
-from orca_planner.exceptions.library_errors import (
+from orca_planner.bounded_context.workflow.domain.entities.run import RunRecord
+from orca_planner.bounded_context.workflow.domain.entities.step import Step, StepRef, next_version
+from orca_planner.bounded_context.workflow.domain.entities.workflow import Workflow
+from orca_planner.exceptions.workflow_errors import (
     BundleConflict,
     InvalidWorkflow,
-    LibraryItemInUse,
+    ItemInUse,
     PromotionRefused,
     UnknownStep,
     UnknownWorkflow,
@@ -81,10 +81,10 @@ class DeleteWorkflow:
 
 
 @dataclass
-class WorkflowLibrary:
+class WorkflowService:
     store: IWorkflowStore
     codec: IWorkflowCodec
-    steps: StepLibrary
+    steps: StepService
     usage: IWorkflowUsage
     runs: IRunLog
     bundles: IBundleCodec
@@ -109,7 +109,7 @@ class WorkflowLibrary:
             found = [(layer, v) for layer, v in found if v == version]
         if not found:
             name = workflow_id if version is None else f"{workflow_id}@{version}"
-            raise UnknownWorkflow(f"No workflow {name!r} in the library.")
+            raise UnknownWorkflow(f"No workflow {name!r} in the workflow store.")
         order = {layer: i for i, layer in enumerate(self.store.layers())}
         layer, number = max(found, key=lambda item: (item[1], -order[item[0]]))
         return self.store.load(workflow_id, number, layer), layer
@@ -167,7 +167,7 @@ class WorkflowLibrary:
 
     def _writable(self, layer: str) -> None:
         if not self.store.writable(layer):
-            raise InvalidWorkflow(f"The {layer} library is read-only.")
+            raise InvalidWorkflow(f"The {layer} workflow store is read-only.")
 
     def create(self, command: CreateWorkflow) -> WorkflowEntryDto:
         self._writable(command.layer)
@@ -183,7 +183,7 @@ class WorkflowLibrary:
             if existing == [(command.layer, 1)] and current.same_content(workflow):
                 return self.entry(current, layer, "unchanged")
             raise WorkflowExists(
-                f"Workflow {workflow.id!r} already exists in the {layer} library.",
+                f"Workflow {workflow.id!r} already exists in the {layer} workflow store.",
                 {"layer": layer, "version": current.version},
             )
         self.store.save(workflow, command.layer)
@@ -223,11 +223,11 @@ class WorkflowLibrary:
         versions = targets(found, command.layer, command.version)
         if not versions:
             name = command.workflow_id + (f"@{command.version}" if command.version else "")
-            raise UnknownWorkflow(f"No workflow {name!r} in the {command.layer} library.")
+            raise UnknownWorkflow(f"No workflow {name!r} in the {command.layer} workflow store.")
         pins = {v: self.usage.pinned_by(command.workflow_id, v) for v in versions}
         busy = {f"{command.workflow_id}@{v}": list(p) for v, p in pins.items() if p}
         if busy and not command.force:
-            raise LibraryItemInUse(
+            raise ItemInUse(
                 f"Workflow {command.workflow_id!r} is pinned by plans; plans keep their own "
                 "copy, so pass --force to delete it anyway.",
                 {"pinned_by": busy},

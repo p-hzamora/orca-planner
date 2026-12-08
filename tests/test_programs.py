@@ -51,7 +51,7 @@ done_when: [done]
 """
 
 
-def _write_library() -> None:
+def _write_workflows() -> None:
     steps = Path(".orca-planner/steps")
     flows = Path(".orca-planner/workflows")
     # One step per node, so each node declares exactly the outputs it should.
@@ -113,7 +113,7 @@ def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ORCA_PLANNER_HOME", str(tmp_path / "home"))
     monkeypatch.delenv("ORCA_PLANNER_STORE", raising=False)
     Path("requests").mkdir()
-    _write_library()
+    _write_workflows()
 
 
 def call(capsys: pytest.CaptureFixture[str], *args: str, code: int = 0) -> Any:

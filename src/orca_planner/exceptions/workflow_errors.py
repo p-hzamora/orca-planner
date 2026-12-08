@@ -58,7 +58,7 @@ class WorkflowExists(ApplicationException):
     next_steps = ("Change it with 'orca-planner workflow edit WORKFLOW_ID' instead.",)
 
 
-class LibraryItemInUse(ApplicationException):
+class ItemInUse(ApplicationException):
     __error_code__ = "in_use"
     next_steps = (
         "Run 'orca-planner workflow show' or 'step show' to see what uses it; "

@@ -1,4 +1,4 @@
-"""What planning needs from the step and workflow library, in planning's own terms."""
+"""What planning needs from the workflow store, in planning's own terms."""
 
 from typing import Literal, Protocol
 

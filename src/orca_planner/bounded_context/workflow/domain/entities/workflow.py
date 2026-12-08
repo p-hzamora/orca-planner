@@ -5,7 +5,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
-from orca_planner.bounded_context.library.domain.entities.step import (
+from orca_planner.bounded_context.workflow.domain.entities.step import (
     ARTIFACT,
     STEP_ID,
     Step,

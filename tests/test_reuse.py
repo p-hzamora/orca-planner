@@ -61,7 +61,7 @@ def save(capsys: pytest.CaptureFixture[str], kind: str, name: str, text: str) ->
     return call(capsys, kind, "create", name, "--from", f"{name}.yaml", "--yes")
 
 
-def library(capsys: pytest.CaptureFixture[str]) -> None:
+def stock(capsys: pytest.CaptureFixture[str]) -> None:
     save(capsys, "step", "prepare", PREPARE)
     save(capsys, "workflow", "checked", CHECKED)
     save(capsys, "workflow", "unchecked", UNCHECKED)
@@ -91,7 +91,7 @@ def create(capsys: pytest.CaptureFixture[str], plan: str, workflow: str) -> Any:
 def test_promotion_needs_a_finished_run_that_passed_verify(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    library(capsys)
+    stock(capsys)
     refused = call(capsys, "workflow", "promote", "checked@1", "--yes", code=1)
     assert refused["code"] == "promotion_refused"
     create(capsys, "a", "checked")
@@ -113,7 +113,7 @@ def test_promotion_needs_a_finished_run_that_passed_verify(
 
 
 def test_a_run_without_verify_does_not_promote(capsys: pytest.CaptureFixture[str]) -> None:
-    library(capsys)
+    stock(capsys)
     create(capsys, "b", "unchecked")
     assert finish(capsys, "b", "prep")["next_step"] == "review"
     error = call(capsys, "workflow", "promote", "unchecked@1", "--yes", code=1)
@@ -121,7 +121,7 @@ def test_a_run_without_verify_does_not_promote(capsys: pytest.CaptureFixture[str
     assert call(capsys, "workflow", "show", "unchecked")["stats"]["passed"] == 0
 
 
-def test_a_user_workflow_is_promoted_in_the_user_library(
+def test_a_user_workflow_is_promoted_in_the_user_store(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     create(capsys, "csv", "feature-tdd")
@@ -141,7 +141,7 @@ def test_a_user_workflow_is_promoted_in_the_user_library(
 def test_bundles_move_workflows_between_projects(
     capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    library(capsys)
+    stock(capsys)
     exported = call(capsys, "workflow", "export", "checked", "--output", "checked.bundle", "--yes")
     assert (exported["workflows"], exported["steps"]) == (["checked@1"], ["prepare@1", "verify@1"])
     bundle = (tmp_path / "checked.bundle").read_text()
@@ -152,7 +152,7 @@ def test_bundles_move_workflows_between_projects(
     monkeypatch.setenv("ORCA_PLANNER_HOME", str(other / "home"))
     Path("in.bundle").write_text(bundle)
     imported = call(capsys, "workflow", "import", "in.bundle", "--yes")
-    # The other machine's library is empty, so the bundle brings every step the workflow pins.
+    # The other machine's workflow store is empty, so the bundle brings every step the workflow pins.
     added = ["prepare@1", "verify@1", "checked@1"]
     assert (imported["outcome"], imported["added"]) == ("imported", added)
     assert call(capsys, "workflow", "show", "checked@1")["layer"] == "project"

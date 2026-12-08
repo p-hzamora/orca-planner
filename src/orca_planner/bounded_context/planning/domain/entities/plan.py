@@ -118,7 +118,7 @@ class Plan:
 
     @property
     def verified(self) -> bool:
-        """A task running a library `verify` step completed, with evidence for every check."""
+        """A task running a workflow `verify` step completed, with evidence for every check."""
         return any(
             t.definition.step_id == "verify" and self.status(k) == "completed"
             for k, t in self.tasks.items()

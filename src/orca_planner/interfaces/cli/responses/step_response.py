@@ -62,7 +62,7 @@ class DeletedResponse(Response):
 
 def describe_deleted(response: DeletedResponse) -> str:
     versions = ", ".join(f"{response.id}@{v}" for v in response.versions)
-    text = f"Deleted {versions} from the {response.layer} library."
+    text = f"Deleted {versions} from the {response.layer} workflow store."
     if response.forgotten_pins:
         text += f" Plans that pinned it keep their tasks: {', '.join(response.forgotten_pins)}."
     return text

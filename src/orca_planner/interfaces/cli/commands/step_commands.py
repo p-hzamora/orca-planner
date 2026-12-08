@@ -4,13 +4,13 @@ from typing import Annotated
 import click
 import typer
 
-from orca_planner.bounded_context.library.application.handlers.step_handlers import (
+from orca_planner.bounded_context.workflow.application.handlers.step_handlers import (
     CreateStep,
     DeleteStep,
     EditStep,
     RenderBrief,
 )
-from orca_planner.interfaces.cli.bootstrap import build_library
+from orca_planner.interfaces.cli.bootstrap import build_steps
 from orca_planner.interfaces.cli.commands.plan_commands import document
 from orca_planner.interfaces.cli.errors import InvalidUsage
 from orca_planner.interfaces.cli.options import JsonOption, YesOption
@@ -32,7 +32,11 @@ FromOption = Annotated[
     ),
 ]
 UserOption = Annotated[
-    bool, typer.Option("--user", help="Write to the user library instead of the project.")
+    bool,
+    typer.Option(
+        "--user",
+        help="Write to the user workflow store (~/.orca-planner), shared by every project.",
+    ),
 ]
 
 SKELETON = """id: {step_id}
@@ -104,9 +108,9 @@ def create(
     yes: YesOption = False,
     machine: JsonOption = False,
 ) -> None:
-    """Add a new step to the project (or user) library as version 1."""
+    """Add a new step to the project (or user) workflow store as version 1."""
     text = edit_text(source, SKELETON.format(step_id=step_id))
-    entry = build_library().create(CreateStep(text, "user" if user else "project", step_id))
+    entry = build_steps().create(CreateStep(text, "user" if user else "project", step_id))
     emit(StepEntryResponse.model_validate(entry), describe)
 
 
@@ -119,14 +123,15 @@ def edit(
     machine: JsonOption = False,
 ) -> None:
     """Change a step. A version that something pins is never changed: you get a new one."""
-    library = build_library()
-    text = document(source) if source is not None else edit_text(None, library.document(step_id))
-    entry = library.edit(EditStep(step_id, text, "user" if user else "project"))
+    service = build_steps()
+    text = document(source) if source is not None else edit_text(None, service.document(step_id))
+    entry = service.edit(EditStep(step_id, text, "user" if user else "project"))
     emit(StepEntryResponse.model_validate(entry), describe)
 
 
 LayerOption = Annotated[
-    bool, typer.Option("--user", help="Delete from the user library instead of the project.")
+    bool,
+    typer.Option("--user", help="Delete from the user workflow store instead of the project's."),
 ]
 
 
@@ -145,10 +150,10 @@ def delete(
     yes: YesOption = False,
     machine: JsonOption = False,
 ) -> None:
-    """Delete a step from the project (or user) library. Refused while a workflow uses it."""
+    """Delete a step from the project (or user) workflow store. Refused while a workflow uses it."""
     step_id, version = split_ref(ref)
     layer = "user" if user else "project"
-    deleted = build_library().delete(DeleteStep(step_id, version, layer))
+    deleted = build_steps().delete(DeleteStep(step_id, version, layer))
     emit(DeletedResponse.model_validate(deleted), describe_deleted)
 
 
@@ -158,7 +163,7 @@ def show(
     machine: JsonOption = False,
 ) -> None:
     """Show a step, where it comes from, what pins it and whether its tools are installed."""
-    entry = build_library().show(ref)
+    entry = build_steps().show(ref)
     emit(
         StepEntryResponse.model_validate(entry),
         lambda r: describe(r) + "\n\nPrompt\n" + r.step.prompt,
@@ -167,8 +172,8 @@ def show(
 
 @step_app.command("list")
 def list_steps(machine: JsonOption = False) -> None:
-    """List the latest version of every step across the project, user and built-in libraries."""
-    entries = build_library().list()
+    """List the latest version of every step across the project and user workflow stores."""
+    entries = build_steps().list()
     emit(
         StepListResponse(steps=tuple(StepEntryResponse.model_validate(e) for e in entries)),
         lambda r: (
@@ -184,7 +189,7 @@ def list_steps(machine: JsonOption = False) -> None:
 @step_app.command()
 def validate(file: Path, machine: JsonOption = False) -> None:
     """Check a step file and its required skills and agents without saving it."""
-    entry = build_library().validate(document(file))
+    entry = build_steps().validate(document(file))
     emit(StepEntryResponse.model_validate(entry), describe)
 
 
@@ -208,4 +213,4 @@ def brief(
         prior_conclusions=document(prior) if prior else "",
         params=_pairs(param, "--param"),
     )
-    emit(BriefTextResponse.model_validate(build_library().brief(command)), lambda r: r.content)
+    emit(BriefTextResponse.model_validate(build_steps().brief(command)), lambda r: r.content)

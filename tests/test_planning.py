@@ -9,7 +9,7 @@ from orca_planner.bounded_context.planning.application.handlers.commands.create_
     CreatePlan,
     CreatePlanHandler,
 )
-from orca_planner.bounded_context.planning.application.ports.i_library import (
+from orca_planner.bounded_context.planning.application.ports.i_workflows import (
     CompiledWorkflowDto,
     GateSpecDto,
     RunDto,

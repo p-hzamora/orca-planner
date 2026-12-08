@@ -1,4 +1,4 @@
-"""Outputs are archived with the plan, and library commands accept saved workflows."""
+"""Outputs are archived with the plan, and workflow commands accept saved workflows."""
 
 import json
 import shutil

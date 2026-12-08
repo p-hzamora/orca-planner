@@ -50,7 +50,7 @@ class BriefTextDto(FrozenObject):
 
 
 class DeletedDto(FrozenObject):
-    """What a delete removed: the versions of one item in one library layer."""
+    """What a delete removed: the versions of one item in one workflow store layer."""
 
     id: str
     layer: str

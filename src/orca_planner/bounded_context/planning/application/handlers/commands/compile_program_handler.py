@@ -5,10 +5,10 @@ from orca_planner.bounded_context.planning.application.dtos.program_dto import (
     ProgramDto,
     ProgramSpecDto,
 )
-from orca_planner.bounded_context.planning.application.ports.i_library import IWorkflowCatalog
 from orca_planner.bounded_context.planning.application.ports.i_program_parser import (
     IProgramParser,
 )
+from orca_planner.bounded_context.planning.application.ports.i_workflows import IWorkflowCatalog
 from orca_planner.bounded_context.planning.application.ports.transactions.i_planning_unit_of_work import (
     IPlanningUnitOfWork,
 )
