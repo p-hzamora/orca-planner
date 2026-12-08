@@ -2,6 +2,7 @@
 
 ```text
 orca-planner plan create PLAN_ID REQUEST_FILE (--hitl | --no-hitl) [--workflow ID[@V]] [--param NAME=VALUE]... --yes
+orca-planner plan list
 orca-planner plan show PLAN_ID
 orca-planner plan events PLAN_ID
 orca-planner plan seal PLAN_ID --yes
@@ -17,6 +18,9 @@ orca-planner decision resolve PLAN_ID NODE BRANCH --yes
   directly instead of opening a merge request.
 - `plan show` returns `id`, `request`, `hitl`, `workflow`, `params`, `next_step`, `outcome`,
   `tasks` (split children nested), `sealed`, `ready`, `gates`, `warnings`.
+- `plan list` returns `plans`, ordered by ID, each with `id`, `request`, `hitl`, `workflow`,
+  `next_step`, `sealed`, `statuses` (task count per status), `ready` and `waiting` (open gates
+  whose prerequisites are done: approvals and decisions to resolve now). An empty store lists none.
 - `plan events` is the append-only transition log, oldest first. Use it to explain what happened
   after a restart.
 - `plan seal` (manual plans only) checks prerequisites, cycles, step inputs and open decisions,

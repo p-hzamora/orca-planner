@@ -159,6 +159,7 @@ Where settings come from (first match wins):
 | Command | Arguments | Flags | What it does |
 | --- | --- | --- | --- |
 | `plan create` | `PLAN_ID REQUEST_FILE` | `--hitl`/`--no-hitl` (required), `--workflow ID[@V]`, `--param NAME=VALUE` (repeatable), `--yes` | Saves the request. With `--workflow` it builds the tasks and gates, pins the version, settles rule-based decisions and seals. Without it the plan starts empty. |
+| `plan list` | — | — | Every plan by ID: workflow, next step, progress, ready tasks and the gates waiting for a person. |
 | `plan show` | `PLAN_ID` | — | Policy, workflow, parameters, ready tasks, the task tree (split children indented), gates and warnings. |
 | `plan events` | `PLAN_ID` | — | Transition log, oldest first. |
 | `plan seal` | `PLAN_ID` | `--yes` | Manual plans only: checks prerequisites, cycles, step inputs and open decisions, then freezes the graph. |
