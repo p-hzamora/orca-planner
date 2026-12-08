@@ -1,5 +1,6 @@
 """Steps as YAML files: ``<store>/steps/<id>/<version>.yaml``, one file per version."""
 
+import hashlib
 import json
 import os
 import re
@@ -261,19 +262,118 @@ def step_store(layers: list[Layer]) -> YamlVersionedStore[Step]:
 _USES = re.compile(r"""uses:\s*["']?([a-z][a-z0-9-]*)@([1-9][0-9]*)""")
 
 
-class WorkflowStepUsage:
-    """Finds pins by scanning workflow files for `uses: ID@VERSION`."""
+class ProjectRegistry:
+    """<user_root>/projects/<tag>: one file per project that saved a workflow."""
 
-    def __init__(self, roots: list[Path]) -> None:
-        self.roots = roots
+    def __init__(self, user_root: Path, project_root: Path) -> None:
+        self._user = user_root.resolve()
+        self._project = project_root.resolve()
+        tag = hashlib.sha1(str(self._project).encode()).hexdigest()[:8]  # noqa: S324
+        self._dir = user_root / "projects"
+        self._file = self._dir / tag
+
+    def register(self) -> None:
+        if self._project == self._user:
+            return
+        content = str(self._project) + "\n"
+        try:
+            if self._file.is_file() and self._file.read_text(encoding="utf-8") == content:
+                return
+            self._dir.mkdir(parents=True, exist_ok=True)
+            fd, temp = tempfile.mkstemp(dir=self._dir, prefix=".project-")
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as file:
+                    file.write(content)
+                os.replace(temp, self._file)
+            finally:
+                Path(temp).unlink(missing_ok=True)
+        except OSError, UnicodeError:
+            return
+
+    def others(self) -> tuple[Path, ...]:
+        try:
+            files = sorted(p for p in self._dir.iterdir() if p.is_file())
+        except OSError:
+            return ()
+        found: set[Path] = set()
+        for file in files:
+            try:
+                text = file.read_text(encoding="utf-8").strip()
+            except OSError, UnicodeError:
+                continue
+            if not text:
+                continue
+            root = Path(text)
+            try:
+                if not root.is_dir() or root.resolve() in (self._project, self._user):
+                    continue
+            except OSError:
+                continue
+            found.add(root)
+        return tuple(sorted(found, key=str))
+
+
+class RegisteringStore[T: _Item]:
+    """Decorator over YamlVersionedStore: registers the project after saving to its layer."""
+
+    def __init__(
+        self,
+        inner: YamlVersionedStore[T],
+        registry: ProjectRegistry,
+        project_layer: str = "project",
+    ) -> None:
+        self._inner = inner
+        self._registry = registry
+        self._project_layer = project_layer
+
+    def layers(self) -> tuple[str, ...]:
+        return self._inner.layers()
+
+    def writable(self, layer: str) -> bool:
+        return self._inner.writable(layer)
+
+    def ids(self) -> set[str]:
+        return self._inner.ids()
+
+    def versions(self, item_id: str) -> list[tuple[str, int]]:
+        return self._inner.versions(item_id)
+
+    def load(self, item_id: str, version: int, layer: str) -> T:
+        return self._inner.load(item_id, version, layer)
+
+    def save(self, item: T, layer: str) -> None:
+        self._inner.save(item, layer)
+        if layer == self._project_layer:
+            self._registry.register()
+
+    def delete(self, item_id: str, version: int, layer: str) -> None:
+        self._inner.delete(item_id, version, layer)
+
+
+class WorkflowStepUsage:
+    """Finds pins by scanning workflow files for `uses: ID@VERSION`: this project, the user
+    store, then every other registered project."""
+
+    def __init__(self, project: Path, user: Path) -> None:
+        self._project = project
+        self._user = user
+        self._registry = ProjectRegistry(user, project)
 
     def pinned_by(self, step_id: str, version: int) -> tuple[str, ...]:
+        roots: list[tuple[Path, str]] = [(self._project, "")]
+        if self._user.resolve() != self._project.resolve():
+            roots.append((self._user, ""))
+        roots += [(other, f" ({other})") for other in self._registry.others()]
         found: list[str] = []
-        for root in self.roots:
+        for root, suffix in roots:
             folder = root / "workflows"
-            if not folder.is_dir():
+            try:
+                if not folder.is_dir():
+                    continue
+                paths = sorted(folder.rglob("*.yaml"))
+            except OSError:
                 continue
-            for path in sorted(folder.rglob("*.yaml")):
+            for path in paths:
                 try:
                     text = path.read_text(encoding="utf-8")
                 except OSError, UnicodeError:
@@ -284,7 +384,7 @@ class WorkflowStepUsage:
                 ):
                     relative = path.relative_to(folder).with_suffix("")
                     name = "@".join(relative.parts) if len(relative.parts) == 2 else relative
-                    found.append(f"workflow:{name}")
+                    found.append(f"workflow:{name}{suffix}")
         return tuple(found)
 
 
