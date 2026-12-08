@@ -76,6 +76,8 @@ from orca_planner.bounded_context.workflow.application.handlers.workflow_handler
 from orca_planner.bounded_context.workflow.infrastructure.outbound.yaml_steps import (
     CommandCapabilityProbe,
     Layer,
+    ProjectRegistry,
+    RegisteringStore,
     WorkflowStepUsage,
     YamlStepCodec,
     step_store,
@@ -140,8 +142,9 @@ def store_layers() -> list[Layer]:
 
 def build_workflows() -> WorkflowService:
     layers = store_layers()
+    project, user = layers[0].root, layers[1].root
     return WorkflowService(
-        store=workflow_store(layers),
+        store=RegisteringStore(workflow_store(layers), ProjectRegistry(user, project)),
         codec=YamlWorkflowCodec(),
         steps=build_steps(),
         usage=PinRegistry(layers),
@@ -158,7 +161,7 @@ def build_steps() -> StepService:
     return StepService(
         store=step_store(layers),
         codec=YamlStepCodec(),
-        usage=WorkflowStepUsage([layer.root for layer in layers]),
+        usage=WorkflowStepUsage(layers[0].root, layers[1].root),
         probe=CommandCapabilityProbe(probe),
     )
 
