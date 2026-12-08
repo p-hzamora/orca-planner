@@ -19,9 +19,13 @@ from orca_planner.bounded_context.planning.application.handlers.commands.workflo
     SplitTask,
     WorkflowCommand,
 )
+from orca_planner.bounded_context.planning.application.handlers.queries.show_plan_handler import (
+    ShowPlan,
+)
 from orca_planner.bounded_context.planning.application.handlers.queries.task_brief_handler import (
     TaskBrief,
 )
+from orca_planner.interfaces.cli import evidence as evidence_options
 from orca_planner.interfaces.cli.bootstrap import CliState
 from orca_planner.interfaces.cli.commands.plan_commands import describe, document, plan_app
 from orca_planner.interfaces.cli.errors import InvalidUsage
@@ -114,15 +118,52 @@ def complete(
     plan_id: str,
     task_id: str,
     assignment: str,
-    file: Path,
+    file: Annotated[Path | None, typer.Argument(help="Evidence JSON; options add to it.")] = None,
+    output: Annotated[
+        list[str] | None,
+        typer.Option("--output", help="NAME=VALUE for one declared output. Repeatable."),
+    ] = None,
+    check: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--check",
+            help="N=NOTE for done-when check N as numbered in the brief, or TEXT=NOTE. Repeatable.",
+        ),
+    ] = None,
+    gui: Annotated[
+        list[str] | None,
+        typer.Option("--gui", help="N=NOTE for GUI check N, or TEXT=NOTE. Repeatable."),
+    ] = None,
     yes: YesOption = False,
     machine: JsonOption = False,
 ) -> None:
-    """Settle an assignment with JSON output and verification evidence."""
-    try:
-        evidence = EvidenceDto.model_validate_json(document(file))
-    except ValidationError as error:
-        raise InvalidUsage(str(error)) from error
+    """Settle an assignment with its outputs and the evidence for each check.
+
+    Give the evidence as a JSON file ({"outputs": {...}, "criteria": {...}}), as options, or
+    both: options are laid over the file. With options, a check is named by its number in the
+    brief's "Done when" list, so its text need not be copied. Every output and check must be
+    covered; the error lists what is missing.
+    """
+    base: dict[str, dict[str, str]] = {}
+    if file is not None:
+        try:
+            base = EvidenceDto.model_validate_json(document(file)).model_dump()
+        except ValidationError as error:
+            raise InvalidUsage(str(error)) from error
+    elif not (output or check or gui):
+        raise InvalidUsage("Give an evidence file or --output/--check options.")
+    if output or check or gui:
+        state = cast(CliState, ctx.obj).build()
+        plan = PlanResponse.model_validate(asyncio.run(state.show.handle(ShowPlan(plan_id))))
+        if task := plan.tasks.get(task_id):  # an unknown task is reported by the plan
+            base = evidence_options.merge(
+                base,
+                task.definition,
+                outputs=output or [],
+                checks=check or [],
+                gui=gui or [],
+            )
+    evidence = EvidenceDto.model_validate(base)
     apply(ctx, plan_id, CompleteTask(key=task_id, assignment=assignment, evidence=evidence))
 
 

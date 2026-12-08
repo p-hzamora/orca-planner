@@ -74,7 +74,7 @@ def render_brief(step: Step, context: BriefContext, *, check_params: bool = True
         "Required skills and agents": (
             required[0] + "\n\n" + _bullets(required[1:]) if required else ""
         ),
-        "Done when": _bullets(list(step.done_when)),
+        "Done when": "\n".join(f"{n}. {check}" for n, check in enumerate(step.done_when, 1)),
     }
     parts = [f"# {context.title or step.ref}: {step.description.strip()}"]
     parts += [f"## {name}\n\n{bodies[name]}" for name in SECTIONS if bodies[name]]

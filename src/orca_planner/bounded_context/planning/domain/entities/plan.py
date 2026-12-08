@@ -568,7 +568,13 @@ class Plan:
             ("GUI check", evidence.gui, task.definition.gui_checks),
         ):
             if set(supplied) != set(required):
-                raise WorkflowGate(f"Expected {label} evidence for {list(required)}.")
+                missing = [name for name in required if name not in supplied]
+                unexpected = sorted(set(supplied) - set(required))
+                raise WorkflowGate(
+                    f"Expected {label} evidence for {list(required)}; "
+                    f"missing {missing}, unexpected {unexpected}.",
+                    {"missing": missing, "unexpected": unexpected},
+                )
         for section in (evidence.outputs, evidence.criteria, evidence.gui):
             for value in section.values():
                 require_text(value, "Evidence")

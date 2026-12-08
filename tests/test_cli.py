@@ -154,6 +154,90 @@ def test_completion_needs_every_declared_output(capsys: pytest.CaptureFixture[st
     assert "requested_cases" in error["message"]
 
 
+def test_evidence_can_be_given_as_options(capsys: pytest.CaptureFixture[str]) -> None:
+    create(capsys, "--workflow", "feature-tdd", "--no-hitl")
+    call(capsys, "task", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
+    brief = call(capsys, "task", "brief", "csv", "intake")["content"]
+    assert "1. every acceptance criterion is observable" in brief
+    outputs = [f"--output={name}=docs/{name}.md" for name in ("request", "acceptance_criteria")]
+    checks = ["--check", "1=AC1-AC3 name a command", "--check", "2=cases.md lists 3 cases"]
+    error = call(
+        capsys, "task", "complete", "csv", "intake", "a1", *outputs, *checks, "--yes", code=1
+    )
+    assert error["code"] == "workflow_gate"
+    assert error["metadata"] == {"missing": ["requested_cases"], "unexpected": []}
+    plan = call(
+        capsys,
+        "task",
+        "complete",
+        "csv",
+        "intake",
+        "a1",
+        *outputs,
+        *checks,
+        "--output",
+        "requested_cases=docs/cases.md",
+        "--check",
+        "the paths in scope are named=src/importer.py",
+        "--yes",
+    )
+    evidence = plan["tasks"]["intake"]["attempts"][-1]["evidence"]
+    assert evidence["outputs"]["requested_cases"] == "docs/cases.md"
+    assert evidence["criteria"] == {
+        "every acceptance criterion is observable": "AC1-AC3 name a command",
+        "every requested test case is listed": "cases.md lists 3 cases",
+        "the paths in scope are named": "src/importer.py",
+    }
+
+
+def test_options_are_laid_over_the_evidence_file(capsys: pytest.CaptureFixture[str]) -> None:
+    plan = create(capsys, "--workflow", "feature-tdd", "--no-hitl")
+    call(capsys, "task", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
+    path = evidence(plan, "intake")
+    done = call(
+        capsys,
+        "task",
+        "complete",
+        "csv",
+        "intake",
+        "a1",
+        path,
+        "--check",
+        "3=src/importer.py",
+        "--yes",
+    )
+    criteria = done["tasks"]["intake"]["attempts"][-1]["evidence"]["criteria"]
+    assert criteria["the paths in scope are named"] == "src/importer.py"
+    assert criteria["every requested test case is listed"] == "logs/intake.txt"
+
+
+@pytest.mark.parametrize(
+    ("option", "fragment"),
+    [
+        ("--check=4=x", "not a check"),
+        ("--check=no such check=x", "not a check"),
+        ("--output=report=x", "this task has"),
+        ("--output", "KEY=VALUE"),
+    ],
+)
+def test_unknown_evidence_options_are_refused(
+    capsys: pytest.CaptureFixture[str], option: str, fragment: str
+) -> None:
+    create(capsys, "--workflow", "feature-tdd", "--no-hitl")
+    call(capsys, "task", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
+    args = [option, "no-equals"] if option == "--output" else [option]
+    error = call(capsys, "task", "complete", "csv", "intake", "a1", *args, "--yes", code=2)
+    assert error["code"] == "invalid_usage"
+    assert fragment in error["message"]
+
+
+def test_completion_needs_a_file_or_options(capsys: pytest.CaptureFixture[str]) -> None:
+    create(capsys, "--workflow", "feature-tdd", "--no-hitl")
+    call(capsys, "task", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
+    error = call(capsys, "task", "complete", "csv", "intake", "a1", "--yes", code=2)
+    assert error["code"] == "invalid_usage"
+
+
 def test_a_person_approves_and_settles_open_decisions(capsys: pytest.CaptureFixture[str]) -> None:
     text = REVIEW.replace(", resolve: mr if params.merge_request else direct", "")
     Path("w.yaml").write_text(text)
