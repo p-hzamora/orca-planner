@@ -36,9 +36,14 @@ inputs: [integration_branch, acceptance_criteria]   # outputs of earlier steps, 
 outputs: [verification_report]
 writes: [src/**]           # optional
 reads_forbidden: []        # optional
-requires:
+requires:                  # the executor must have these
   skills: [pytest]
   agents: [python-suite:ddd-auditor]
+  tools: [uv]              # commands or MCP tools; listed in the brief, not probed
+optional:                  # used only where the executor has them
+  - skill: noesis          # one of skill | agent | tool
+    use: Run `noesis search` on the request's topics and apply the prior decisions it returns.
+    otherwise: Search the repository and its docs for the context you need.
 params:
   runner: {default: uv run pytest, description: Command that runs the tests.}
 prompt: |                  # fixed text: `{{` or `{%` is rejected
@@ -58,6 +63,11 @@ prompt, so the prompt only says what is specific to the step:
 
 Decision and approval steps take no profile: their kind already sets the frame (reference
 `workflows`, decision briefs).
+
+`optional` is how a step adapts to where it runs: the brief lists each entry under "Optional
+skills and tools" as "If the skill `noesis` is available: USE. Otherwise: OTHERWISE.", and tells
+the executor to fall back instead of stopping. A name may be required or optional, not both;
+`use` is required, `otherwise` is optional. Use `requires` only for what the step cannot run without.
 
 Missing skills and agents are found by the probe in `config.toml` (reference `store`).
 Errors: `invalid_step` (`metadata.errors`), `unknown_step`.
