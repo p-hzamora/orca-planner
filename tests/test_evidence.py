@@ -63,6 +63,22 @@ def test_outputs_outlive_the_worktree(capsys: pytest.CaptureFixture[str], tmp_pa
     assert Path(brief["inputs"]["request"]).read_text() == "Add CSV import, verbatim."
 
 
+def test_an_output_holding_the_store_is_refused(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """A directory that contains the store would be copied into itself without end."""
+    call(capsys, "plan", "create", "csv", "request.md", "--workflow", "feature-tdd",
+         "--no-hitl", "--yes")  # fmt: skip
+    call(capsys, "task", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
+    args = ["task", "complete", "csv", "intake", "a1", "--output", f"request={tmp_path}"]
+    args += ["--output", "acceptance_criteria=none", "--output", "requested_cases=none"]
+    args += ["--check", "1=review", "--check", "2=review", "--check", "3=review", "--yes"]
+    error = call(capsys, *args, code=1)
+    assert error["code"] == "store_error"
+    assert "contains the plan store" in error["message"]
+    assert not (tmp_path / ".orca-planner/plans/csv/evidence/intake").exists()
+
+
 def test_saved_workflows_validate_and_filter_by_status(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

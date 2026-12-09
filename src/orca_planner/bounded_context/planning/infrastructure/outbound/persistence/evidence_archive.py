@@ -38,6 +38,12 @@ class EvidenceArchive:
             if source.is_relative_to(self.plans):
                 kept[name] = str(source)  # already archived
                 continue
+            if source.is_dir() and self.plans.is_relative_to(source):
+                raise StoreError(
+                    f"Cannot archive output {name!r} from {source}: it contains the plan store, "
+                    "so it would be copied into itself. Hand back a file or a directory "
+                    "outside the store instead."
+                )
             target = base / _segment(name) / source.name
             try:
                 target.parent.mkdir(parents=True, exist_ok=True)
