@@ -19,7 +19,6 @@ from orca_planner.bounded_context.planning.domain.entities.program import (
     Program,
     ProgramIssue,
 )
-from orca_planner.bounded_context.planning.domain.entities.task import TaskDefinition
 from orca_planner.bounded_context.planning.domain.services.transitions import transitions
 from orca_planner.exceptions.base import PlannerError
 from orca_planner.exceptions.planning_errors import (
@@ -70,7 +69,7 @@ class CompileProgramHandler:
                     workflow=WorkflowPin(ref=compiled.ref, params=dict(compiled.params)),
                 )
                 plan.compile(
-                    [TaskDefinition(**d.model_dump()) for d in compiled.tasks],
+                    [d.definition() for d in compiled.tasks],
                     {k: Gate(**g.model_dump()) for k, g in compiled.gates.items()},
                     imports=program.imports_of(item.id),
                 )

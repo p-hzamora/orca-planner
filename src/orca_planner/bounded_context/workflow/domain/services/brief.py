@@ -19,6 +19,7 @@ SECTIONS = (
     "Parameters",
     "Constraints",
     "Required skills and agents",
+    "Optional skills and tools",
     "Done when",
 )
 
@@ -66,6 +67,12 @@ def render_brief(step: Step, context: BriefContext, *, check_params: bool = True
         constraints.append(f"Hand back these outputs by name: {', '.join(step.outputs)}")
     required = [f"skill: {s}" for s in step.requires.skills]
     required += [f"agent: {a}" for a in step.requires.agents]
+    required += [f"tool: {t}" for t in step.requires.tools]
+    optional = [
+        f"If the {t.kind} `{t.name}` is available: {t.use.strip()}"
+        + (f" Otherwise: {t.otherwise.strip()}" if t.otherwise.strip() else "")
+        for t in step.optional
+    ]
     if required:
         required.insert(0, "Load or delegate to each of these before starting.")
     bodies = {
@@ -78,6 +85,12 @@ def render_brief(step: Step, context: BriefContext, *, check_params: bool = True
         "Constraints": _bullets(constraints),
         "Required skills and agents": (
             required[0] + "\n\n" + _bullets(required[1:]) if required else ""
+        ),
+        "Optional skills and tools": (
+            "Use each of these only where you have it; when you do not, do what it says "
+            "instead and do not stop.\n\n" + _bullets(optional)
+            if optional
+            else ""
         ),
         "Done when": "\n".join(f"{n}. {check}" for n, check in enumerate(step.done_when, 1)),
     }

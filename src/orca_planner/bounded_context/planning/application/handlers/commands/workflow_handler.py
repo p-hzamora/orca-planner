@@ -27,7 +27,6 @@ from orca_planner.bounded_context.planning.domain.entities.plan import Plan
 from orca_planner.bounded_context.planning.domain.entities.task import (
     Dispatch,
     Evidence,
-    TaskDefinition,
 )
 from orca_planner.bounded_context.planning.domain.repositories.i_planning_repository import (
     IPlanningRepository,
@@ -48,7 +47,7 @@ class PutTask(FrozenObject):
     definition: DefinitionDto
 
     def apply(self, plan: Plan) -> bool:
-        return plan.put(TaskDefinition(**self.definition.model_dump()))
+        return plan.put(self.definition.definition())
 
 
 class SplitTask(FrozenObject):
@@ -57,7 +56,7 @@ class SplitTask(FrozenObject):
     reason: str
 
     def apply(self, plan: Plan) -> bool:
-        definitions = [TaskDefinition(**d.model_dump()) for d in self.children]
+        definitions = [d.definition() for d in self.children]
         return plan.split(self.key, definitions, self.reason)
 
 
@@ -70,7 +69,7 @@ class CompileHarness(FrozenObject):
     harness: HarnessDto
 
     def apply(self, plan: Plan) -> bool:
-        definitions = [TaskDefinition(**d.model_dump()) for d in self.harness.tasks.values()]
+        definitions = [d.definition() for d in self.harness.tasks.values()]
         gates: dict[str, Gate] = {}
         for key, node in self.harness.nodes.items():
             if node.kind == "decision" or node.kind == "approval":

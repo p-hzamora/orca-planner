@@ -243,3 +243,83 @@ def test_profiles_are_checked(capsys: pytest.CaptureFixture[str]) -> None:
     writes = STEP.replace("kind: task", "kind: task\nprofile: research")
     error = call(capsys, "step", "validate", write("b.yaml", writes), code=1)
     assert "a research step changes no files: remove writes" in error["message"]
+
+
+TOOLS = STEP.replace(
+    "requires:\n  skills: [ruff]\n",
+    """requires:
+  skills: [ruff]
+  tools: [uv]
+optional:
+  - skill: noesis
+    use: Run `noesis search` on the request's topic and read the prior decisions it returns.
+    otherwise: Search the repository and its docs for the context you need.
+  - agent: python-suite:ruff-linter
+    use: Delegate the lint run to it.
+""",
+)
+
+
+def test_optional_tools_say_what_to_do_with_and_without_them(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    step = call(capsys, "step", "create", "lint", "--from", write("a.yaml", TOOLS), "--yes")
+    assert step["step"]["requires"]["tools"] == ["uv"]
+    assert step["step"]["optional"][0] == {
+        "kind": "skill",
+        "name": "noesis",
+        "use": "Run `noesis search` on the request's topic and read the prior decisions it returns.",
+        "otherwise": "Search the repository and its docs for the context you need.",
+    }
+    content = call(capsys, "step", "brief", "lint")["content"]
+    headings = [line for line in content.splitlines() if line.startswith("## ")]
+    assert headings[-3:] == [
+        "## Required skills and agents",
+        "## Optional skills and tools",
+        "## Done when",
+    ]
+    assert "- tool: uv" in content
+    assert (
+        "- If the skill `noesis` is available: Run `noesis search` on the request's topic and "
+        "read the prior decisions it returns. Otherwise: Search the repository and its docs "
+        "for the context you need." in content
+    )
+    assert (
+        "- If the agent `python-suite:ruff-linter` is available: Delegate the lint run to it.\n"
+        in content
+    )
+    # The YAML round-trips: saving the same file again changes nothing.
+    again = call(capsys, "step", "edit", "lint", "--from", "a.yaml", "--yes")
+    assert again["outcome"] == "unchanged"
+
+
+def test_optional_tools_are_checked(capsys: pytest.CaptureFixture[str]) -> None:
+    twice = TOOLS.replace("agent: python-suite:ruff-linter", "skill: ruff")
+    error = call(capsys, "step", "validate", write("a.yaml", twice), code=1)
+    assert "optional skill 'ruff' is also required: list it in one place" in error["message"]
+    shapeless = TOOLS.replace("  - skill: noesis\n", "  - skill: noesis\n    tool: gh\n")
+    error = call(capsys, "step", "validate", write("b.yaml", shapeless), code=1)
+    assert "optional must be a list of maps with one of skill, agent or tool" in error["message"]
+    unused = TOOLS.replace("    use: Delegate the lint run to it.\n", "")
+    error = call(capsys, "step", "validate", write("c.yaml", unused), code=1)
+    assert "optional agent 'python-suite:ruff-linter' needs a name and a use" in error["message"]
+
+
+def test_plan_tasks_keep_the_optional_tools_of_their_step(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    lint = TOOLS.replace("inputs: [implementation]\n", "")
+    call(capsys, "step", "create", "lint", "--from", write("a.yaml", lint), "--yes")
+    workflow = (
+        "id: tidy\ndescription: Lint the code.\n"
+        "diagram: |\n  flowchart TD\n    lint[Lint]\nnodes:\n  lint: {uses: lint@1}\n"
+    )
+    call(capsys, "workflow", "create", "tidy", "--from", write("w.yaml", workflow), "--yes")
+    write("request.md", "Keep the code clean.")
+    call(capsys, "plan", "create", "tidy", "request.md", "--workflow", "tidy", "--no-hitl", "--yes")
+    task = call(capsys, "plan", "show", "tidy")["tasks"]["lint"]["definition"]
+    assert task["tools"] == ["uv"]
+    assert [t["name"] for t in task["optional"]] == ["noesis", "python-suite:ruff-linter"]
+    content = call(capsys, "task", "brief", "tidy", "lint")["content"]
+    assert "- If the skill `noesis` is available: Run `noesis search`" in content
+    assert "- tool: uv" in content

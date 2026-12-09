@@ -11,6 +11,14 @@ class ParamDto(FrozenObject):
 class RequirementsDto(FrozenObject):
     skills: tuple[str, ...] = ()
     agents: tuple[str, ...] = ()
+    tools: tuple[str, ...] = ()
+
+
+class OptionalToolDto(FrozenObject):
+    kind: Literal["skill", "agent", "tool"]
+    name: str
+    use: str
+    otherwise: str = ""
 
 
 class StepDto(FrozenObject):
@@ -24,6 +32,7 @@ class StepDto(FrozenObject):
     writes: tuple[str, ...] = ()
     reads_forbidden: tuple[str, ...] = ()
     requires: RequirementsDto = RequirementsDto()
+    optional: tuple[OptionalToolDto, ...] = ()
     params: dict[str, ParamDto] = {}
     done_when: tuple[str, ...] = ()
     profile: str | None = None

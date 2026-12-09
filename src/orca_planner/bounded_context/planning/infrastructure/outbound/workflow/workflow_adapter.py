@@ -4,7 +4,10 @@ from orca_planner.bounded_context.planning.application.dtos.brief_dto import (
     BriefDto,
     DecisionBriefDto,
 )
-from orca_planner.bounded_context.planning.application.dtos.task_dto import DefinitionDto
+from orca_planner.bounded_context.planning.application.dtos.task_dto import (
+    DefinitionDto,
+    OptionalToolDto,
+)
 from orca_planner.bounded_context.planning.application.ports.i_workflows import (
     CompiledWorkflowDto,
     GateSpecDto,
@@ -14,7 +17,12 @@ from orca_planner.bounded_context.workflow.application.handlers.workflow_handler
     WorkflowService,
 )
 from orca_planner.bounded_context.workflow.domain.entities.run import RunRecord
-from orca_planner.bounded_context.workflow.domain.entities.step import Requirements, Step, StepRef
+from orca_planner.bounded_context.workflow.domain.entities.step import (
+    OptionalTool,
+    Requirements,
+    Step,
+    StepRef,
+)
 from orca_planner.bounded_context.workflow.domain.services.brief import (
     BriefContext,
     DecisionContext,
@@ -76,6 +84,13 @@ class WorkflowCatalog:
                         reads_forbidden=step.reads_forbidden,
                         skills=step.requires.skills,
                         agents=step.requires.agents,
+                        tools=step.requires.tools,
+                        optional=tuple(
+                            OptionalToolDto(
+                                kind=t.kind, name=t.name, use=t.use, otherwise=t.otherwise
+                            )
+                            for t in step.optional
+                        ),
                         profile=step.profile,
                     )
                 )
@@ -126,7 +141,11 @@ class WorkflowBriefRenderer:
             outputs=task.outputs,
             writes=task.writes,
             reads_forbidden=task.reads_forbidden,
-            requires=Requirements(skills=task.skills, agents=task.agents),
+            requires=Requirements(skills=task.skills, agents=task.agents, tools=task.tools),
+            optional=tuple(
+                OptionalTool(kind=t.kind, name=t.name, use=t.use, otherwise=t.otherwise)
+                for t in task.optional
+            ),
             done_when=task.criteria,
             profile=task.profile,
         )

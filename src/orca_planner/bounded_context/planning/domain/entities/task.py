@@ -5,6 +5,16 @@ from orca_planner.exceptions.planning_errors import WorkflowGate
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class OptionalTool:
+    """A skill, agent or tool the executor uses when it has it, and what to do otherwise."""
+
+    kind: Literal["skill", "agent", "tool"]
+    name: str
+    use: str
+    otherwise: str = ""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class TaskDefinition:
     id: str
     objective: str
@@ -23,6 +33,8 @@ class TaskDefinition:
     reads_forbidden: tuple[str, ...] = ()
     skills: tuple[str, ...] = ()
     agents: tuple[str, ...] = ()
+    tools: tuple[str, ...] = ()
+    optional: tuple[OptionalTool, ...] = ()
     # The node this task was split from, when an agent divided a step into several tasks.
     split_from: str | None = None
     # The step's profile (review, research, verify): fixed text and limits for its brief.

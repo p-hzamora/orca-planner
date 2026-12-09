@@ -72,6 +72,22 @@ class Param:
 class Requirements:
     skills: tuple[str, ...] = ()
     agents: tuple[str, ...] = ()
+    # Commands or MCP tools the executor needs (gh, uv, a database client); not probed.
+    tools: tuple[str, ...] = ()
+
+
+ToolKind = Literal["skill", "agent", "tool"]
+TOOL_KINDS: tuple[ToolKind, ...] = ("skill", "agent", "tool")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OptionalTool:
+    """A skill, agent or tool to use when the executor has it, with what to do when it has not."""
+
+    kind: ToolKind
+    name: str
+    use: str
+    otherwise: str = ""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -86,6 +102,7 @@ class Step:
     writes: tuple[str, ...] = ()
     reads_forbidden: tuple[str, ...] = ()
     requires: Requirements = field(default_factory=Requirements)
+    optional: tuple[OptionalTool, ...] = ()
     params: dict[str, Param] = field(default_factory=dict)
     done_when: tuple[str, ...] = ()
     # The kind of work a task step does (review, research, verify); None for plain work.
@@ -136,10 +153,24 @@ class Step:
                 found.append(f"{name} has a blank entry")
             if len(values) != len(set(values)):
                 found.append(f"{name} repeats an entry")
-        for name in ("skills", "agents"):
+        for name in ("skills", "agents", "tools"):
             values = getattr(self.requires, name)
             if any(not v.strip() for v in values) or len(values) != len(set(values)):
                 found.append(f"requires.{name} has a blank or repeated entry")
+        seen: set[tuple[str, str]] = set()
+        for tool in self.optional:
+            label = f"optional {tool.kind} {tool.name!r}"
+            if tool.kind not in TOOL_KINDS:
+                found.append(f"optional entries name one of {list(TOOL_KINDS)}")
+            if not tool.name.strip() or not tool.use.strip():
+                found.append(f"{label} needs a name and a use")
+            if (tool.kind, tool.name) in seen:
+                found.append(f"{label} is listed twice")
+            if tool.name in getattr(self.requires, f"{tool.kind}s", ()):
+                found.append(f"{label} is also required: list it in one place")
+            if "{{" in tool.use + tool.otherwise or "{%" in tool.use + tool.otherwise:
+                found.append(f"{label} must be fixed text")
+            seen.add((tool.kind, tool.name))
         for key in self.params:
             if not ARTIFACT.fullmatch(key):
                 found.append(f"param {key!r} must match [a-z][a-z0-9_]*")

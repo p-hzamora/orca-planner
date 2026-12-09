@@ -11,6 +11,14 @@ class ParamResponse(Response):
 class RequirementsResponse(Response):
     skills: tuple[str, ...]
     agents: tuple[str, ...]
+    tools: tuple[str, ...] = ()
+
+
+class OptionalToolResponse(Response):
+    kind: Literal["skill", "agent", "tool"]
+    name: str
+    use: str
+    otherwise: str
 
 
 class StepResponse(Response):
@@ -24,6 +32,7 @@ class StepResponse(Response):
     writes: tuple[str, ...]
     reads_forbidden: tuple[str, ...]
     requires: RequirementsResponse
+    optional: tuple[OptionalToolResponse, ...] = ()
     params: dict[str, ParamResponse]
     done_when: tuple[str, ...]
     profile: str | None = None

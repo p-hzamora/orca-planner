@@ -3,6 +3,13 @@ from typing import Literal
 from orca_planner.interfaces.cli.responses import Response
 
 
+class OptionalToolResponse(Response):
+    kind: Literal["skill", "agent", "tool"]
+    name: str
+    use: str
+    otherwise: str = ""
+
+
 class DefinitionResponse(Response):
     id: str
     objective: str
@@ -19,6 +26,8 @@ class DefinitionResponse(Response):
     reads_forbidden: tuple[str, ...] = ()
     skills: tuple[str, ...] = ()
     agents: tuple[str, ...] = ()
+    tools: tuple[str, ...] = ()
+    optional: tuple[OptionalToolResponse, ...] = ()
     split_from: str | None = None
     profile: str | None = None
 

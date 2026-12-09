@@ -16,6 +16,8 @@ import yaml
 from orca_planner.bounded_context.workflow.domain.entities.step import (
     KINDS,
     STEP_ID,
+    TOOL_KINDS,
+    OptionalTool,
     Param,
     Requirements,
     Step,
@@ -34,6 +36,7 @@ FIELDS = {
     "writes",
     "reads_forbidden",
     "requires",
+    "optional",
     "params",
     "done_when",
     "profile",
@@ -48,6 +51,38 @@ def _strings(value: object, name: str, problems: list[str]) -> tuple[str, ...]:
         problems.append(f"{name} must be a list of strings")
         return ()
     return tuple(value)
+
+
+def _optional(value: object, problems: list[str]) -> tuple[OptionalTool, ...]:
+    """`optional: [{skill: noesis, use: ..., otherwise: ...}]`."""
+    if value is None:
+        return ()
+    shape = (
+        "optional must be a list of maps with one of skill, agent or tool, a use and an otherwise"
+    )
+    if not isinstance(value, list):
+        problems.append(shape)
+        return ()
+    tools: list[OptionalTool] = []
+    for entry in value:
+        kinds = [k for k in TOOL_KINDS if k in entry] if isinstance(entry, dict) else []
+        if (
+            not isinstance(entry, dict)
+            or len(kinds) != 1
+            or set(entry) - {*TOOL_KINDS, "use", "otherwise"}
+            or not all(isinstance(entry.get(k, ""), str) for k in (kinds[0], "use", "otherwise"))
+        ):
+            problems.append(shape)
+            continue
+        tools.append(
+            OptionalTool(
+                kind=kinds[0],
+                name=entry[kinds[0]],
+                use=entry.get("use", ""),
+                otherwise=entry.get("otherwise", ""),
+            )
+        )
+    return tuple(tools)
 
 
 class YamlStepCodec:
@@ -79,9 +114,10 @@ class YamlStepCodec:
             problems.append(f"kind must be one of {list(KINDS)}")
         lists = {name: _strings(data.get(name), name, problems) for name in _LISTS}
         requires = data.get("requires") or {}
-        if not isinstance(requires, dict) or set(requires) - {"skills", "agents"}:
-            problems.append("requires must be a map with skills and agents lists")
+        if not isinstance(requires, dict) or set(requires) - {"skills", "agents", "tools"}:
+            problems.append("requires must be a map with skills, agents and tools lists")
             requires = {}
+        optional = _optional(data.get("optional"), problems)
         params: dict[str, Param] = {}
         raw_params = data.get("params") or {}
         if not isinstance(raw_params, dict):
@@ -112,7 +148,9 @@ class YamlStepCodec:
             requires=Requirements(
                 skills=_strings(requires.get("skills"), "requires.skills", problems),
                 agents=_strings(requires.get("agents"), "requires.agents", problems),
+                tools=_strings(requires.get("tools"), "requires.tools", problems),
             ),
+            optional=optional,
             params=params,
             profile=profile,
             **lists,
@@ -147,12 +185,18 @@ def encode(step: Step) -> str:
     for name in ("inputs", "outputs", "writes", "reads_forbidden"):
         if values := getattr(step, name):
             document[name] = list(values)
-    if step.requires.skills or step.requires.agents:
+    needs = step.requires
+    if needs.skills or needs.agents or needs.tools:
         document["requires"] = {
             k: list(v)
-            for k, v in (("skills", step.requires.skills), ("agents", step.requires.agents))
+            for k, v in (("skills", needs.skills), ("agents", needs.agents), ("tools", needs.tools))
             if v
         }
+    if step.optional:
+        document["optional"] = [
+            {t.kind: t.name, "use": t.use} | ({"otherwise": t.otherwise} if t.otherwise else {})
+            for t in step.optional
+        ]
     if step.params:
         document["params"] = {
             k: {"default": p.default, "description": p.description} for k, p in step.params.items()

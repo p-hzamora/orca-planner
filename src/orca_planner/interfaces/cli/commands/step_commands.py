@@ -49,6 +49,12 @@ reads_forbidden: []
 requires:
   skills: []
   agents: []
+  tools: []
+# Use a skill, agent or tool only where the executor has it; say what to do otherwise.
+optional: []
+#  - skill: noesis
+#    use: Run `noesis search` on the request's topic and read the prior decisions it returns.
+#    otherwise: Search the repository and its docs for the context you need.
 prompt: |
   Fixed instructions. Name the exact skills, agents and commands to use.
 done_when:

@@ -1,4 +1,17 @@
+from typing import Literal
+
+from orca_planner.bounded_context.planning.domain.entities.task import (
+    OptionalTool,
+    TaskDefinition,
+)
 from orca_planner.utils import FrozenObject
+
+
+class OptionalToolDto(FrozenObject):
+    kind: Literal["skill", "agent", "tool"]
+    name: str
+    use: str
+    otherwise: str = ""
 
 
 class DefinitionDto(FrozenObject):
@@ -17,8 +30,15 @@ class DefinitionDto(FrozenObject):
     reads_forbidden: tuple[str, ...] = ()
     skills: tuple[str, ...] = ()
     agents: tuple[str, ...] = ()
+    tools: tuple[str, ...] = ()
+    optional: tuple[OptionalToolDto, ...] = ()
     split_from: str | None = None
     profile: str | None = None
+
+    def definition(self) -> TaskDefinition:
+        fields = self.model_dump(exclude={"optional"})
+        optional = tuple(OptionalTool(**t.model_dump()) for t in self.optional)
+        return TaskDefinition(**fields, optional=optional)
 
 
 class EvidenceDto(FrozenObject):

@@ -454,6 +454,8 @@ class Plan:
             reads_forbidden=tuple(dict.fromkeys((*parent.reads_forbidden, *child.reads_forbidden))),
             skills=child.skills or parent.skills,
             agents=child.agents or parent.agents,
+            tools=child.tools or parent.tools,
+            optional=child.optional or parent.optional,
             split_from=parent.id,
         )
 
