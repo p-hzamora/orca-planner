@@ -38,6 +38,8 @@ orca-planner decision brief PLAN_ID NODE
 refused while the gate's prerequisites are unfinished. A gate counts as passed only once it is
 resolved and everything before it is done. Gates carry `decider` (`rule`, `person`, `agent`)
 and, once settled with `--reason`, `reason`; `--reason` is required for agent decisions.
+A gate with looping branches also carries `loops`, `when`, `max_loops` and `rounds`: choosing
+a loop reopens the earlier work, so re-read `instructions` and claim it again.
 
 ## Example workflow `feature-tdd@1`
 

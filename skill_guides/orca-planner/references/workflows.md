@@ -64,6 +64,33 @@ Who settles a decision:
 | none, or `by: person` | a person | at run time; only in `--hitl` plans |
 | `by: agent` | an agent | at run time, in any plan, from the decision brief |
 
+### Branch meaning, rejections and loops
+
+```yaml
+diagram: |
+  flowchart TD
+    impl[Build] --> verify[Check]
+    verify --> pass{Tests pass?}
+    pass -->|pass| ship[Ship]
+    pass -->|fail| impl
+nodes:
+  pass:
+    uses: delivery-choice@1
+    by: agent
+    when: {pass: every test passes, fail: a test fails and the build needs a fix}
+    max_loops: 3           # default 3
+```
+
+- `when` says what each branch means; the decision brief shows it next to the branch.
+- An approval may label its edges `approved` and `rejected` (an unlabelled approval edge
+  counts as approved). `decision resolve PLAN NODE rejected` then takes the rejected path.
+- A labelled branch of a decision or approval may point back to an earlier node: a loop.
+  Taking it makes that node and every node after it that already ran pending again (new
+  generation; claim with new assignment IDs), logs `looped` and `reopened` events, and
+  counts a round on the gate (`rounds`). After `max_loops` rounds the loop is refused with
+  the remaining `options`. Any other edge back to an earlier node is a cycle error, and a
+  decision that loops needs a person or an agent, not a `resolve` rule.
+
 A node has `resolve` or `by`, not both. For an agent decision, `instructions` lists
 `decision brief PLAN NODE --json`: its `content` frames the decision (choose one branch, cite
 the evidence, stop if nothing supports a branch), lists the branches and the nodes each leads

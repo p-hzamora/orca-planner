@@ -308,7 +308,10 @@ nodes:
 ```
 
 Shapes: `[task]`, `{decision}`, `((approval))`. Decision edges need `-->|label|`. An open
-decision node may say `by: agent` (or `by: person`, the default) instead of `resolve`. The
+decision node may say `by: agent` (or `by: person`, the default) instead of `resolve`.
+`when: {LABEL: meaning}` describes each branch for the decision brief. Approval edges may be
+labelled `approved` / `rejected`. A labelled gate branch may loop back to an earlier node
+(`-->|fail| impl`): taking it reruns that node and what follows, up to `max_loops` (default 3). The
 `resolve` forms are `B if params.X else C` (bool), `B if params.X == 'v' else C` (str), and
 a constant `B`.
 
