@@ -27,3 +27,7 @@ class DecisionBriefResponse(Response):
     resolution: str | None
     upstream_outputs: dict[str, dict[str, str]]
     content: str
+    loops: dict[str, tuple[str, ...]] = {}
+    when: dict[str, str] = {}
+    rounds: int = 0
+    max_loops: int = 3

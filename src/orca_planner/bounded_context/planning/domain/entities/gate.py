@@ -22,16 +22,27 @@ class Gate:
     instructions: str = ""
     # Why the gate was settled as it was; required when an agent decides.
     reason: str | None = None
+    # Branches that go back to earlier nodes, by label; choosing one runs those nodes again.
+    loops: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # What each branch means, by label, for whoever settles the gate.
+    when: dict[str, str] = field(default_factory=dict)
+    # How often a looping branch may be taken, how often it was, and the last one taken.
+    max_loops: int = 3
+    rounds: int = 0
+    looped: str | None = None
 
     @property
     def options(self) -> tuple[str, ...]:
-        return ("approved",) if self.kind == "approval" else tuple(self.branches)
+        if self.kind == "approval":
+            return ("approved", "rejected") if "rejected" in self.branches else ("approved",)
+        return tuple(self.branches)
 
     def same_shape(self, other: Gate) -> bool:
-        return (self.kind, self.requires, self.branches) == (
+        return (self.kind, self.requires, self.branches, self.loops) == (
             other.kind,
             other.requires,
             other.branches,
+            other.loops,
         )
 
     def resolve(self, branch: str, reason: str | None = None) -> bool:
@@ -54,7 +65,7 @@ class Gate:
     def drops(self, target: str) -> bool:
         """Whether the chosen branch leaves out the edge to this target."""
         return (
-            self.kind == "decision"
+            bool(self.branches)
             and self.resolution is not None
-            and target not in self.branches[self.resolution]
+            and target not in self.branches.get(self.resolution, ())
         )

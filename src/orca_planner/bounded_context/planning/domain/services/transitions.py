@@ -44,6 +44,17 @@ def transitions(before: Plan | None, after: Plan, cause: str | None = None) -> l
     old_gates = before.gates if before else {}
     for key, gate in after.gates.items():
         previous = old_gates.get(key)
+        if previous is not None and gate.rounds > previous.rounds and gate.looped:
+            detail = {
+                "branch": gate.looped,
+                "to": ", ".join(gate.loops.get(gate.looped, ())),
+                "round": f"{gate.rounds} of {gate.max_loops}",
+                "by": "agent" if gate.decider == "agent" else "person",
+            }
+            if gate.reason:
+                detail["reason"] = gate.reason
+            events.append(PlanEvent(kind="looped", node=key, detail=detail))
+            continue
         if gate.resolution is not None and (previous is None or previous.resolution is None):
             if key != cause:
                 by = "rule" if gate.kind == "decision" else "evidence"
@@ -95,7 +106,13 @@ def _attempt_events(key: str, before: Task | None, task: Task) -> list[PlanEvent
                 PlanEvent(kind="failed", node=key, detail=ids | {"reason": attempt.failure})
             )
     if before is not None and task.generation > before.generation:
+        # A failed attempt is retried; anything else runs again because a branch looped.
+        failed = before.current is not None and before.current.failure is not None
         events.append(
-            PlanEvent(kind="retried", node=key, detail={"generation": str(task.generation)})
+            PlanEvent(
+                kind="retried" if failed else "reopened",
+                node=key,
+                detail={"generation": str(task.generation)},
+            )
         )
     return events

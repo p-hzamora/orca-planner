@@ -44,6 +44,10 @@ class DecisionBriefDto(FrozenObject):
     branches: dict[str, tuple[str, ...]]
     resolution: str | None
     upstream_outputs: dict[str, dict[str, str]]
+    loops: dict[str, tuple[str, ...]] = {}
+    when: dict[str, str] = {}
+    rounds: int = 0
+    max_loops: int = 3
     content: str = ""
 
     @classmethod
@@ -60,6 +64,10 @@ class DecisionBriefDto(FrozenObject):
             instructions=gate.instructions,
             decider=gate.decider,
             branches=dict(gate.branches),
+            loops=dict(gate.loops),
+            when=dict(gate.when),
+            rounds=gate.rounds,
+            max_loops=gate.max_loops,
             resolution=gate.resolution,
             upstream_outputs=upstream,
         )

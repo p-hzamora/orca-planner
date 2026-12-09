@@ -1,5 +1,5 @@
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, Self
 
 from orca_planner.bounded_context.planning.application.dtos.task_dto import (
@@ -21,6 +21,16 @@ class GateDto:
     decider: str = "person"
     step: str | None = None
     reason: str | None = None
+    loops: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    when: dict[str, str] = field(default_factory=dict)
+    max_loops: int = 3
+    rounds: int = 0
+
+    @property
+    def options(self) -> tuple[str, ...]:
+        if self.kind == "approval":
+            return ("approved", "rejected") if "rejected" in self.branches else ("approved",)
+        return tuple(self.branches)
 
 
 @dataclass(frozen=True)
@@ -79,6 +89,10 @@ class PlanDto:
                     g.decider,
                     g.step,
                     g.reason,
+                    dict(g.loops),
+                    dict(g.when),
+                    g.max_loops,
+                    g.rounds,
                 )
                 for k, g in plan.gates.items()
             },

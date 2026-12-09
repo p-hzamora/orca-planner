@@ -338,7 +338,7 @@ def test_an_agent_decides_from_the_decision_brief(capsys: pytest.CaptureFixture[
     assert brief["upstream_outputs"]["verify"]["conclusion"] == "all green"
     content = brief["content"]
     assert content.startswith("# deliver (delivery-choice@1): Deliver through")
-    assert "- mr: leads to mr" in content and "Choose 'mr' when" in content
+    assert "- `mr` Leads to mr." in content and "Choose 'mr' when" in content
     assert "verify produced conclusion: all green" in content
     refused = call(capsys, "decision", "resolve", "csv", "deliver", "mr", "--yes", code=1)
     assert "--reason" in refused["message"]
@@ -358,3 +358,127 @@ def test_by_and_resolve_exclude_each_other(capsys: pytest.CaptureFixture[str]) -
     error = call(capsys, "workflow", "validate", "w.yaml", code=1)
     messages = [e["message"] for e in error["metadata"]["errors"]]
     assert "a decision has either a resolve rule or by, not both" in messages
+
+
+SHIP = """id: ship
+version: 1
+kind: task
+description: Ship the checked change.
+inputs: [conclusion]
+outputs: [release]
+prompt: Tag and publish the release.
+done_when: [the release is published]
+"""
+
+LOOP = """id: fix-loop
+description: Build, check, and go back to the build until the checks pass.
+diagram: |
+  flowchart TD
+    impl[Build] --> verify[Check]
+    verify --> pass{Tests pass?}
+    pass -->|pass| ship[Ship]
+    pass -->|fail| impl
+nodes:
+  impl: {uses: build@1}
+  verify: {uses: check@1}
+  pass:
+    uses: delivery-choice@1
+    by: agent
+    max_loops: 2
+    when: {pass: every test passes, fail: a test fails and the build needs a fix}
+  ship: {uses: ship@1}
+"""
+
+
+def attempt(capsys: pytest.CaptureFixture[str], key: str, n: int) -> Any:
+    plan = call(capsys, "task", "claim", "csv", key, f"{key}-{n}", "--worker", "w", "--yes")
+    return call(capsys, "task", "complete", "csv", key, f"{key}-{n}", evidence(plan, key), "--yes")
+
+
+def test_a_failing_check_loops_back_to_the_build(capsys: pytest.CaptureFixture[str]) -> None:
+    Path("ship.yaml").write_text(SHIP)
+    call(capsys, "step", "create", "ship", "--from", "ship.yaml", "--yes")
+    Path("w.yaml").write_text(LOOP)
+    shown = call(capsys, "workflow", "create", "fix-loop", "--from", "w.yaml", "--yes")
+    assert shown["workflow"]["nodes"]["pass"]["max_loops"] == 2
+    plan = create(capsys, "--workflow", "fix-loop", "--no-hitl")
+    gate = plan["gates"]["pass"]
+    assert (gate["requires"], gate["branches"], gate["loops"]) == (
+        ["verify"],
+        {"pass": ["ship"], "fail": []},
+        {"fail": ["impl"]},
+    )
+    attempt(capsys, "impl", 1)
+    attempt(capsys, "verify", 1)
+    steps = {s["node"]: s for s in call(capsys, "instructions", "csv")["steps"]}
+    assert steps["pass"]["options"] == {"pass": ["ship"], "fail": ["impl"]}
+    content = call(capsys, "decision", "brief", "csv", "pass")["content"]
+    assert "- `fail` when a test fails and the build needs a fix. Goes back to impl" in content
+    assert "(loop 1 of 2)" in content
+    why = "test_import fails on empty files"
+    looped = call(capsys, "decision", "resolve", "csv", "pass", "fail", "--reason", why, "--yes")
+    assert looped["ready"] == ["impl"]
+    assert looped["gates"]["pass"]["resolution"] is None
+    assert looped["gates"]["pass"]["rounds"] == 1
+    assert looped["tasks"]["verify"]["status"] == "pending"
+    again = call(capsys, "decision", "resolve", "csv", "pass", "fail", "--reason", why, "--yes")
+    assert again["gates"]["pass"]["rounds"] == 1  # the same call twice loops once
+    events = call(capsys, "plan", "events", "csv")["events"]
+    [loop] = [e for e in events if e["kind"] == "looped"]
+    assert loop["detail"] == {
+        "branch": "fail",
+        "to": "impl",
+        "round": "1 of 2",
+        "by": "agent",
+        "reason": why,
+    }
+    assert {e["node"] for e in events if e["kind"] == "reopened"} == {"impl", "verify"}
+    attempt(capsys, "impl", 2)
+    attempt(capsys, "verify", 2)
+    call(capsys, "decision", "resolve", "csv", "pass", "fail", "--reason", why, "--yes")
+    attempt(capsys, "impl", 3)
+    attempt(capsys, "verify", 3)
+    content = call(capsys, "decision", "brief", "csv", "pass")["content"]
+    assert "its 2 loops are used: do not choose it" in content
+    refused = call(
+        capsys, "decision", "resolve", "csv", "pass", "fail", "--reason", "x", "--yes", code=1
+    )
+    assert refused["metadata"] == {"options": ["pass"], "rounds": 2}
+    done = call(capsys, "decision", "resolve", "csv", "pass", "pass", "--reason", "green", "--yes")
+    assert done["ready"] == ["ship"]
+
+
+def test_only_labelled_gate_branches_may_loop(capsys: pytest.CaptureFixture[str]) -> None:
+    Path("ship.yaml").write_text(SHIP)
+    call(capsys, "step", "create", "ship", "--from", "ship.yaml", "--yes")
+    bad = LOOP.replace(
+        "    pass -->|fail| impl\n", "    pass -->|fail| ship\n    verify --> impl\n"
+    )
+    Path("w.yaml").write_text(bad)
+    error = call(capsys, "workflow", "validate", "w.yaml", code=1)
+    messages = [e["message"] for e in error["metadata"]["errors"]]
+    assert any(
+        "only a labelled branch of a decision or approval can loop back" in m for m in messages
+    )
+    rule = LOOP.replace("by: agent", "resolve: pass")
+    Path("w.yaml").write_text(rule)
+    error = call(capsys, "workflow", "validate", "w.yaml", code=1)
+    messages = [e["message"] for e in error["metadata"]["errors"]]
+    assert "a decision that loops back needs a person or an agent, not a rule" in messages
+
+
+def test_a_person_can_reject_an_approval(capsys: pytest.CaptureFixture[str]) -> None:
+    text = REVIEW.replace("    verify --> ok((Approve))\n    ok --> deliver{Delivery}\n", (
+        "    verify --> ok((Approve))\n    ok -->|approved| deliver{Delivery}\n"
+        "    ok -->|rejected| impl\n"
+    ))  # fmt: skip
+    Path("w.yaml").write_text(text)
+    call(capsys, "workflow", "create", "review", "--from", "w.yaml", "--yes")
+    create(capsys, "--workflow", "review", "--hitl")
+    finish(capsys, "impl")
+    finish(capsys, "verify")
+    steps = {s["node"]: s for s in call(capsys, "instructions", "csv")["steps"]}
+    assert steps["ok"]["options"] == {"approved": ["deliver"], "rejected": ["impl"]}
+    rejected = call(capsys, "decision", "resolve", "csv", "ok", "rejected", "--yes")
+    assert rejected["ready"] == ["impl"]
+    assert rejected["gates"]["ok"]["rounds"] == 1

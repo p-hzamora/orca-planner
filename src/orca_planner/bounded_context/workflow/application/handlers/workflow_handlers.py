@@ -143,6 +143,8 @@ class WorkflowService:
                     with_params=dict(n.with_),
                     resolve=None if n.resolve is None else str(n.resolve),
                     by=n.decider,
+                    when=dict(n.when),
+                    max_loops=n.max_loops,
                 )
                 for k, n in workflow.nodes.items()
             },

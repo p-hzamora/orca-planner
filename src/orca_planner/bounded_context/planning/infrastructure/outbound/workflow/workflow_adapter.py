@@ -84,7 +84,10 @@ class WorkflowCatalog:
                 gates[key] = GateSpecDto(
                     kind="decision" if node.kind == "decision" else "approval",
                     requires=requires,
-                    branches=workflow.branches(key) if node.kind == "decision" else {},
+                    branches=workflow.branches(key),
+                    loops=workflow.loop_branches(key),
+                    when=dict(node.when),
+                    max_loops=node.max_loops or 3,
                     label=node.label,
                     resolution=node.resolve.choose(resolved) if node.resolve else None,
                     decider="rule" if node.resolve else node.decider or "person",
@@ -152,6 +155,10 @@ class WorkflowBriefRenderer:
                 description=brief.objective or brief.label,
                 instructions=brief.instructions,
                 branches=brief.branches,
+                loops=brief.loops,
+                when=brief.when,
+                rounds=brief.rounds,
+                max_loops=brief.max_loops,
                 request=brief.request,
                 inputs=tuple(
                     f"{dep} produced {name}: {value}"

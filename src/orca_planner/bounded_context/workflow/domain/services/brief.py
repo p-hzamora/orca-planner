@@ -100,6 +100,10 @@ class DecisionContext:
     description: str
     instructions: str
     branches: Mapping[str, tuple[str, ...]]
+    loops: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    when: Mapping[str, str] = field(default_factory=dict)
+    rounds: int = 0
+    max_loops: int = 3
     request: str = ""
     inputs: tuple[str, ...] = ()
     record: str = ""
@@ -110,12 +114,7 @@ def render_decision_brief(context: DecisionContext) -> str:
     the branches in place of outputs and the resolve command in place of evidence."""
     bodies = {
         "Decision": DECISION,
-        "Branches": _bullets(
-            [
-                f"{b}: leads to {', '.join(nodes) or 'nothing'}"
-                for b, nodes in context.branches.items()
-            ]
-        ),
+        "Branches": _bullets([_branch(context, b) for b in context.branches]),
         "Instructions": context.instructions.strip(),
         "Request": context.request.strip(),
         "Inputs": _bullets(list(context.inputs)),
@@ -124,3 +123,26 @@ def render_decision_brief(context: DecisionContext) -> str:
     parts = [f"# {context.title}: {context.description.strip()}"]
     parts += [f"## {name}\n\n{body}" for name, body in bodies.items() if body]
     return "\n\n".join(parts) + "\n"
+
+
+def _branch(context: DecisionContext, label: str) -> str:
+    """One branch: what it means, then where it leads, or back to where it loops."""
+    parts = [f"`{label}`"]
+    if meaning := context.when.get(label, "").strip():
+        parts.append(f"when {meaning.rstrip('.')}.")
+    if back := context.loops.get(label):
+        if context.rounds >= context.max_loops:
+            parts.append(
+                f"Loops back to {', '.join(back)}, but its {context.max_loops} loops are used: "
+                "do not choose it."
+            )
+        else:
+            parts.append(
+                f"Goes back to {', '.join(back)}: that work and everything after it runs "
+                f"again (loop {context.rounds + 1} of {context.max_loops})."
+            )
+    if ahead := context.branches.get(label):
+        parts.append(f"Leads to {', '.join(ahead)}.")
+    elif not context.loops.get(label):
+        parts.append("Leads nowhere further.")
+    return " ".join(parts)

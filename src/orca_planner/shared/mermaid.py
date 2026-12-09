@@ -1,7 +1,9 @@
 """The Mermaid flowchart subset that workflows and harnesses are drawn in.
 
 Shapes give node kinds: `[task]`, `{decision}` and `((approval))`. Edges may carry a branch
-label, `-->|label|`, which only decision nodes may use. Syntax lives only here.
+label, `-->|label|`: decisions name every branch; in workflows an approval may label its
+edges `approved` or `rejected`, and a labelled branch may loop back to an earlier node.
+Syntax lives only here.
 """
 
 import re
@@ -11,6 +13,7 @@ from typing import Any
 import yaml
 
 from orca_planner.exceptions.base import PlannerError
+from orca_planner.shared.graph import back_edges
 
 NODE_ID = re.compile(r"[a-z][a-z0-9_-]*")
 _HEADER = re.compile(r"flowchart\s+(TD|LR)")
@@ -108,7 +111,21 @@ def parse_flowchart(diagram: str, offset: int, report: Report) -> Graph:
     return graph
 
 
-def check_cycles(graph: Graph, report: Report) -> None:
+def check_cycles(graph: Graph, report: Report, *, loops: bool = False) -> None:
+    """Refuse cycles; with `loops`, a labelled branch of a decision or approval may go back."""
+    if loops:
+        back = back_edges(graph.kinds, ((s, t) for s, t, _, _ in graph.edges))
+        for source, target, label, number in graph.edges:
+            if (source, target) not in back:
+                continue
+            if graph.kinds.get(source) == "task" or label is None:
+                report.add(
+                    source,
+                    f"the edge to {target} goes back to an earlier node; only a labelled "
+                    "branch of a decision or approval can loop back",
+                    number,
+                )
+        return
     successors: dict[str, set[str]] = {key: set() for key in graph.kinds}
     for source, target, _, _ in graph.edges:
         successors[source].add(target)
@@ -124,7 +141,11 @@ def check_cycles(graph: Graph, report: Report) -> None:
             report.add(key, "is part of a dependency cycle", graph.lines[key])
 
 
-def check_branches(graph: Graph, report: Report) -> dict[str, dict[str, list[str]]]:
+def check_branches(
+    graph: Graph, report: Report, *, outcomes: bool = False
+) -> dict[str, dict[str, list[str]]]:
+    """Branch labels by decision. With `outcomes`, approvals may label edges approved or
+    rejected (an unlabelled approval edge counts as approved)."""
     outgoing: dict[str, list[tuple[str, str | None, int]]] = {k: [] for k in graph.kinds}
     for source, target, label, number in graph.edges:
         outgoing[source].append((target, label, number))
@@ -133,6 +154,13 @@ def check_branches(graph: Graph, report: Report) -> dict[str, dict[str, list[str
         if not NODE_ID.fullmatch(key):
             report.add(key, "id must match [a-z][a-z0-9_-]*", graph.lines[key])
         edges = outgoing[key]
+        if kind == "approval" and outcomes:
+            for _, label, number in edges:
+                if label not in (None, "approved", "rejected"):
+                    report.add(
+                        key, f"an approval's edges are approved or rejected, not {label!r}", number
+                    )
+            continue
         if kind != "decision":
             if any(label for _, label, _ in edges):
                 report.add(key, f"a {kind} node cannot have labelled branches", graph.lines[key])

@@ -567,12 +567,59 @@ class Plan:
             raise WorkflowGate(
                 f"Approval {key!r} passes on evidence in a plan without a human in the loop."
             )
-        waiting = self._unfinished(self.gates[key].requires)
+        gate = self.gates[key]
+        waiting = self._unfinished(gate.requires)
+        if waiting and gate.resolution is None and gate.looped == branch:
+            return False  # the same loop again: its nodes are already running once more
         if waiting:
             raise WorkflowGate(f"Node {key!r} is waiting on {list(waiting)}.")
-        changed = self.gates[key].resolve(branch, reason)
+        if branch in gate.loops:
+            return self._loop(key, branch, reason)
+        changed = gate.resolve(branch, reason)
         self.settle()
         return changed
+
+    def _loop(self, key: str, branch: str, reason: str | None) -> bool:
+        """Take a branch back to earlier nodes: they and everything after them run again."""
+        gate = self.gates[key]
+        if gate.rounds >= gate.max_loops:
+            others = [o for o in gate.options if o not in gate.loops]
+            raise WorkflowGate(
+                f"{key!r} already looped back {gate.rounds} times, its limit; choose "
+                f"{others} or fix the work by hand.",
+                {"options": others, "rounds": gate.rounds},
+            )
+        gate.resolve(branch, reason)
+        self._reopen(key, gate.loops[branch])
+        gate.resolution = None
+        gate.rounds += 1
+        gate.looped = branch
+        self.settle()
+        return True
+
+    def _reopen(self, key: str, targets: tuple[str, ...]) -> None:
+        """Make the loop targets and every node after them pending again."""
+        successors: dict[str, set[str]] = {}
+        for node in [*self.tasks, *self.gates]:
+            for dep in self._requires(node):
+                successors.setdefault(dep, set()).add(node)
+        seen: set[str] = set()
+        frontier = list(targets)
+        while frontier:
+            node = frontier.pop()
+            if node in seen:
+                continue
+            seen.add(node)
+            frontier.extend(successors.get(node, ()))
+            if node in self.tasks:
+                frontier.extend(self.tasks[node].children)
+        for node in seen:
+            if node in self.tasks:
+                if self.tasks[node].current is not None:  # only work that ran runs again
+                    self.tasks[node].generation += 1
+            elif node != key and self.gates[node].decider != "rule":
+                self.gates[node].resolution = None
+                self.gates[node].reason = None
 
     def task(self, key: str) -> Task:
         if key not in self.tasks:

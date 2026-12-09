@@ -68,6 +68,10 @@ class GateResponse(Response):
     decider: Literal["rule", "person", "agent"] = "person"
     step: str | None = None
     reason: str | None = None
+    loops: dict[str, tuple[str, ...]] = {}
+    when: dict[str, str] = {}
+    max_loops: int = 3
+    rounds: int = 0
 
 
 class PlanResponse(Response):

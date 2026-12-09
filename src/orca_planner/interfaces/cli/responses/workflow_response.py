@@ -16,6 +16,8 @@ class WorkflowNodeResponse(Response):
     with_params: dict[str, str]
     resolve: str | None
     by: str | None = None
+    when: dict[str, str] = {}
+    max_loops: int | None = None
 
 
 class EdgeResponse(Response):

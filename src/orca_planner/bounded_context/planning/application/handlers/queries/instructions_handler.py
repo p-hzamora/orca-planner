@@ -125,6 +125,8 @@ def build(plan: PlanDto, *, done: bool = True) -> InstructionsDto:
     for key, gate in plan.gates.items():
         if gate.skipped or gate.resolution is not None:
             continue
+        # Each option and where it leads, loops included (they lead back to earlier nodes).
+        options = {o: gate.branches.get(o, ()) + gate.loops.get(o, ()) for o in gate.options}
         waiting = waiting_on(gate.requires)
         if waiting:
             blocked.append(BlockedDto(node=key, waiting_for=waiting))
@@ -137,7 +139,7 @@ def build(plan: PlanDto, *, done: bool = True) -> InstructionsDto:
                     f"orca-planner decision brief {pid} {key} --json",
                     f'orca-planner decision resolve {pid} {key} <option> --reason "<why>" --yes',
                 ],
-                dict(gate.branches),
+                options,
             )
         elif gate.kind == "decision":
             step(
@@ -145,15 +147,18 @@ def build(plan: PlanDto, *, done: bool = True) -> InstructionsDto:
                 key,
                 gate.label or key,
                 [f"orca-planner decision resolve {pid} {key} <option> --yes"],
-                dict(gate.branches),
+                options,
             )
         else:
             step(
                 "approve",
                 key,
                 gate.label or key,
-                [f"orca-planner decision resolve {pid} {key} approved --yes"],
-                {"approved": ()},
+                [
+                    f"orca-planner decision resolve {pid} {key} {option} --yes"
+                    for option in gate.options
+                ],
+                options if gate.branches else {"approved": ()},
             )
 
     if done and not steps and not blocked:

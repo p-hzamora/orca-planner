@@ -12,6 +12,7 @@ from orca_planner.bounded_context.workflow.domain.entities.step import (
     StepKind,
     StepRef,
 )
+from orca_planner.shared.graph import back_edges
 from orca_planner.shared.paths import conflicts
 
 WorkflowStatus = Literal["draft", "tested", "deprecated"]
@@ -76,6 +77,10 @@ class WorkflowNode:
     resolve: Resolve | None = None
     # Who settles an open decision at run time: a person (the default) or an agent.
     decider: Literal["person", "agent"] | None = None
+    # What each branch means, by label, for whoever settles the node.
+    when: Mapping[str, str] = field(default_factory=dict)
+    # How many times a branch that loops back may be taken; None means the default.
+    max_loops: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,15 +104,48 @@ class Workflow:
     edges: tuple[Edge, ...]
     params: Mapping[str, WorkflowParam] = field(default_factory=dict)
 
-    def branches(self, key: str) -> dict[str, tuple[str, ...]]:
+    def loops(self) -> set[tuple[str, str]]:
+        """Edges that go back to an earlier node: the labelled branches that loop."""
+        return back_edges(self.nodes, ((e.source, e.target) for e in self.edges))
+
+    def _labelled(self, key: str, back: bool) -> dict[str, tuple[str, ...]]:
+        loops = self.loops()
         found: dict[str, list[str]] = {}
         for edge in self.edges:
-            if edge.source == key and edge.label is not None:
-                found.setdefault(edge.label, []).append(edge.target)
+            if edge.source != key:
+                continue
+            label = edge.label
+            if label is None and self.nodes[key].kind == "approval":
+                label = "approved"
+            if label is None:
+                continue
+            found.setdefault(label, [])
+            if ((edge.source, edge.target) in loops) == back:
+                found[label].append(edge.target)
         return {label: tuple(targets) for label, targets in found.items()}
 
+    def branches(self, key: str) -> dict[str, tuple[str, ...]]:
+        """Each branch label and the later nodes it leads to (a loop-only branch leads to
+        none). An approval has branches only when it labels its edges."""
+        found = self._labelled(key, back=False)
+        node = self.nodes.get(key)
+        if node is not None and node.kind == "approval":
+            if not any(e.source == key and e.label for e in self.edges):
+                return {}
+            found.setdefault("approved", ())
+        return found
+
+    def loop_branches(self, key: str) -> dict[str, tuple[str, ...]]:
+        """Branch labels that go back to earlier nodes, and those nodes."""
+        return {k: v for k, v in self._labelled(key, back=True).items() if v}
+
     def predecessors(self, key: str) -> tuple[str, ...]:
-        return tuple(dict.fromkeys(e.source for e in self.edges if e.target == key))
+        loops = self.loops()
+        return tuple(
+            dict.fromkeys(
+                e.source for e in self.edges if e.target == key and (e.source, key) not in loops
+            )
+        )
 
     def ancestors(self, key: str) -> set[str]:
         seen: set[str] = set()
@@ -195,6 +233,17 @@ class Workflow:
             found.append(f"is drawn as a {node.kind} but {node.uses} is a {step.kind} step")
         if unknown := sorted(set(node.with_) - set(step.params)):
             found.append(f"sets parameters {unknown} that {node.uses} does not declare")
+        labels = set(self.branches(node.key)) | set(self.loop_branches(node.key))
+        if unknown := sorted(set(node.when) - labels):
+            found.append(f"when describes branches {unknown} that the diagram does not have")
+        loops = self.loop_branches(node.key)
+        if node.max_loops is not None:
+            if not loops:
+                found.append("max_loops needs a branch that loops back")
+            elif node.max_loops < 1:
+                found.append("max_loops must be 1 or more")
+        if loops and node.resolve is not None:
+            found.append("a decision that loops back needs a person or an agent, not a rule")
         if node.decider is not None:
             if node.kind != "decision":
                 found.append("only decision nodes say who decides (by)")
@@ -206,7 +255,7 @@ class Workflow:
             return found
         if node.kind != "decision":
             return [*found, "only decision nodes can have a resolve rule"]
-        branches = self.branches(node.key)
+        branches = self.branches(node.key) | loops
         if missing := [b for b in node.resolve.branches() if b not in branches]:
             found.append(f"resolve names branches {missing}; the diagram has {sorted(branches)}")
         if node.resolve.param is not None:

@@ -21,6 +21,9 @@ class GateSpecDto(FrozenObject):
     step: str | None = None
     objective: str = ""
     instructions: str = ""
+    loops: dict[str, tuple[str, ...]] = {}
+    when: dict[str, str] = {}
+    max_loops: int = 3
 
 
 class CompiledWorkflowDto(FrozenObject):

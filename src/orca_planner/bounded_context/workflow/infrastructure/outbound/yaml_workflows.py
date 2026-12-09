@@ -38,7 +38,7 @@ from orca_planner.shared.mermaid import (
 )
 
 FIELDS = {"id", "version", "status", "description", "params", "diagram", "nodes"}
-NODE_FIELDS = {"uses", "with", "resolve", "by"}
+NODE_FIELDS = {"uses", "with", "resolve", "by", "when", "max_loops"}
 
 
 def _scalar(value: object) -> str:
@@ -99,8 +99,8 @@ class YamlWorkflowCodec:
         if not isinstance(data.get("diagram"), str):
             report.raise_if_any(InvalidWorkflow)
         graph = parse_flowchart(data["diagram"], diagram_start(text), report)
-        check_branches(graph, report)
-        check_cycles(graph, report)
+        check_branches(graph, report, outcomes=True)
+        check_cycles(graph, report, loops=True)
         nodes: dict[str, WorkflowNode] = {}
         for key, kind in graph.kinds.items():
             spec = raw_nodes.get(key)
@@ -108,7 +108,10 @@ class YamlWorkflowCodec:
                 report.add(key, "has no entry in nodes", graph.lines[key])
                 continue
             if not isinstance(spec, dict) or set(spec) - NODE_FIELDS or "uses" not in spec:
-                report.add(key, "needs a map with uses, and optionally with, resolve and by")
+                report.add(
+                    key,
+                    "needs a map with uses, and optionally with, resolve, by, when and max_loops",
+                )
                 continue
             try:
                 uses = StepRef.parse(str(spec["uses"]))
@@ -131,6 +134,16 @@ class YamlWorkflowCodec:
             if decider is not None and decider not in ("person", "agent"):
                 report.add(key, "by must be person or agent")
                 decider = None
+            when = spec.get("when") or {}
+            if not isinstance(when, dict) or not all(isinstance(v, str) for v in when.values()):
+                report.add(key, "when must map branch labels to text")
+                when = {}
+            max_loops = spec.get("max_loops")
+            if max_loops is not None and (
+                not isinstance(max_loops, int) or isinstance(max_loops, bool)
+            ):
+                report.add(key, "max_loops must be a whole number")
+                max_loops = None
             nodes[key] = WorkflowNode(
                 key=key,
                 kind=cast(StepKind, kind),
@@ -139,6 +152,8 @@ class YamlWorkflowCodec:
                 with_={str(k): _scalar(v) for k, v in given.items()},
                 resolve=resolve,
                 decider=decider,
+                when={str(k): v for k, v in when.items()},
+                max_loops=max_loops,
             )
         for key in raw_nodes:
             if key not in graph.kinds:
@@ -177,6 +192,10 @@ class YamlWorkflowCodec:
                 entry["resolve"] = str(node.resolve)
             if node.decider is not None:
                 entry["by"] = node.decider
+            if node.when:
+                entry["when"] = dict(node.when)
+            if node.max_loops is not None:
+                entry["max_loops"] = node.max_loops
             nodes[key] = entry
         document["nodes"] = nodes
         return dump_yaml(document)
