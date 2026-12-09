@@ -472,7 +472,7 @@ remember = "noesis remember --file {path}"
 
 ```sh
 mkdir -p /tmp/op && cd /tmp/op
-/path/to/plot/examples/feature-tdd/install.sh   # once: adds feature-tdd to ~/.orca-planner
+/path/to/orca-planner/examples/feature-tdd/install.sh   # once: adds feature-tdd to ~/.orca-planner
 echo 'Add CSV import in src/importer.py. Empty files import 0 rows.' > request.md
 orca-planner plan create csv request.md --workflow feature-tdd --no-hitl --yes
 orca-planner instructions csv                 # next steps
