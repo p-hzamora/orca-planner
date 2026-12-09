@@ -23,7 +23,7 @@ from orca_planner.bounded_context.planning.application.ports.transactions.i_plan
 )
 from orca_planner.bounded_context.planning.domain.entities.event import PlanEvent
 from orca_planner.bounded_context.planning.domain.entities.gate import Gate
-from orca_planner.bounded_context.planning.domain.entities.plan import Plan
+from orca_planner.bounded_context.planning.domain.entities.plan import Plan, WorkflowPin
 from orca_planner.bounded_context.planning.domain.entities.task import (
     Dispatch,
     Evidence,
@@ -118,13 +118,7 @@ class WorkflowHandler:
             await repository.log(plan.id, transitions(before, plan, getattr(command, "key", None)))
         # After the commit, so a run is never recorded for a change that was not saved.
         if self.catalog is not None and plan.workflow is not None and plan.finished:
-            run = RunDto(
-                plan_id=plan.id,
-                finished=True,
-                verified=plan.verified,
-                failed_attempts=plan.failed_attempts,
-            )
-            self.catalog.record_run(plan.workflow.ref, run)
+            self._record_runs(self.catalog, plan, plan.workflow)
         warnings: list[str] = []
         if (
             self.memory is not None
@@ -137,6 +131,28 @@ class WorkflowHandler:
                     events = [PlanEvent(kind="warning", detail={"message": w}) for w in warnings]
                     await repository.log(plan.id, events)
         return PlanDto.from_plan(plan, "saved", tuple(warnings))
+
+    @staticmethod
+    def _record_runs(catalog: IWorkflowCatalog, plan: Plan, pin: WorkflowPin) -> None:
+        """One run per distinct workflow version, aggregated over its instances."""
+        if not pin.instances:
+            run = RunDto(
+                plan_id=plan.id,
+                finished=True,
+                verified=plan.verified,
+                failed_attempts=plan.failed_attempts,
+            )
+            catalog.record_run(pin.ref, run)
+            return
+        for ref in pin.refs():
+            paths = [p for p, r in pin.instances.items() if r == ref]
+            run = RunDto(
+                plan_id=plan.id,
+                finished=all(plan.finished_in(p) for p in paths),
+                verified=any(plan.verified_in(p) for p in paths),
+                failed_attempts=sum(plan.failed_attempts_in(p) for p in paths),
+            )
+            catalog.record_run(ref, run)
 
     @staticmethod
     async def _check_program(
