@@ -14,6 +14,9 @@ prompt: |
   runs, review reports and the merge request). Each section is a level-two heading (## Decisions).
   Start the file with front matter giving the outcome (delivered, abandoned or failed) between two
   --- lines. Hand back the file's path as the conclusion output; orca-planner stores it in memory.
+optional:
+- skill: noesis
+  use: Also record the decisions and gotchas with `noesis remember`, so later work finds them.
 done_when:
 - all four sections are present
 - every split from the decomposition is listed

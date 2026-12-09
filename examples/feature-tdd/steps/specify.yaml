@@ -9,6 +9,11 @@ outputs:
 requires:
   skills:
   - sdd-workflow
+optional:
+- skill: noesis
+  use: Before writing, run `noesis search` on the request's main topics and read the prior
+    decisions and gotchas it returns; carry the ones that apply into the constraints and cite them.
+  otherwise: Search the repository, its docs and the recent commits for the context you need.
 prompt: |
   Load the sdd-workflow skill and write the specification for the request in Inputs.
   State the behaviour, the constraints, what is out of scope and how each acceptance criterion

@@ -9,6 +9,11 @@ outputs:
 requires:
   skills:
   - sdd-workflow
+optional:
+- skill: graphify
+  use: Query the codebase graph for the modules the specification touches and what depends on
+    them, so tasks that share a module are not split apart.
+  otherwise: Map the touched modules by reading their imports and callers.
 prompt: |
   Load the sdd-workflow skill. Read the prior conclusions first and apply them.
   Split the work into the smallest independent tasks and maximise parallelism: a task waits only
