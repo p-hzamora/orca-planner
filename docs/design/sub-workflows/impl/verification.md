@@ -8,7 +8,7 @@ both storage backends (file and sqlite) through the autouse `backend` fixture.
 | Check | Command | Result |
 | --- | --- | --- |
 | Full suite | `uv run pytest -q` | 448 passed (368 existing + 80 new: 40 cases x 2 backends) |
-| Format | `uv run ruff format --check .` | all files already formatted |
+| Format | `uv run ruff format --check src tests` | all Python files formatted. `ruff format --check .` also flags Python snippets inside 4 design Markdown files (programs and step-usage design contracts on main have the same), not code |
 | Lint | `uv run ruff check .` | All checks passed |
 | Types | `uv run mypy --strict src` | no issues in 142 source files |
 | Import boundaries | `uv run lint-imports` | 10 kept, 0 broken (7 existing + 3 new) |
