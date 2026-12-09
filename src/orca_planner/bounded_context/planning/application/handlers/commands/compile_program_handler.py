@@ -66,12 +66,17 @@ class CompileProgramHandler:
                     item.id,
                     item.request,
                     hitl=spec.hitl,
-                    workflow=WorkflowPin(ref=compiled.ref, params=dict(compiled.params)),
+                    workflow=WorkflowPin(
+                        ref=compiled.ref,
+                        params=dict(compiled.params),
+                        instances=dict(compiled.instances),
+                    ),
                 )
                 plan.compile(
                     [d.definition() for d in compiled.tasks],
                     {k: Gate(**g.model_dump()) for k, g in compiled.gates.items()},
                     imports=program.imports_of(item.id),
+                    exports=compiled.to_exports(),
                 )
             except WorkflowGate as error:
                 if decisions := error.metadata.get("decisions"):
@@ -141,7 +146,8 @@ class CompileProgramHandler:
                 assert plan.workflow is not None
                 # Pin before saving: a stale pin only freezes a version, a missing one would
                 # let the workflow change under a running plan.
-                self.catalog.pin(plan.workflow.ref, plan.id)
+                for ref in plan.workflow.refs():
+                    self.catalog.pin(ref, plan.id)
                 await repository.save(plan)
                 await repository.log(plan.id, transitions(None, plan))
             await repository.save_program(program)
