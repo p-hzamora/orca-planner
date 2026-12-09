@@ -1,0 +1,15 @@
+id: jira-workflow
+description: Take a Jira ticket through feature-tdd and close it.
+params:
+  merge_request:
+    type: bool
+    default: 'true'
+    description: Deliver through a merge request instead of merging directly.
+diagram: |
+  flowchart TD
+    intake[Read ticket] --> build[[Build with feature-tdd]]
+    build --> close[Close ticket]
+nodes:
+  intake: {uses: jira-intake@1}
+  build: {uses: workflow:feature-tdd@1, with: {merge_request: params.merge_request}}
+  close: {uses: jira-close@1}

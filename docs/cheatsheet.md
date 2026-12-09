@@ -160,7 +160,7 @@ Where settings come from (first match wins):
 | --- | --- | --- | --- |
 | `plan create` | `PLAN_ID REQUEST_FILE` | `--hitl`/`--no-hitl` (required), `--workflow ID[@V]`, `--param NAME=VALUE` (repeatable), `--yes` | Saves the request. With `--workflow` it builds the tasks and gates, pins the version, settles rule-based decisions and seals. Without it the plan starts empty. |
 | `plan list` | — | — | Every plan by ID: workflow, next step, progress, ready tasks and the gates waiting for a person. |
-| `plan show` | `PLAN_ID` | — | Policy, workflow, parameters, ready tasks, the task tree (split children indented), gates and warnings. |
+| `plan show` | `PLAN_ID` | `--mermaid`, `--expand PATH\|all` (repeatable) | Policy, workflow, parameters, ready tasks, the task tree (split children indented), gates and warnings. With sub-workflows also `pins`, `instances` and a Mermaid diagram with task statuses: sub-workflows collapsed, or drawn as subgraphs with `--expand`. |
 | `plan events` | `PLAN_ID` | — | Transition log, oldest first. |
 | `plan seal` | `PLAN_ID` | `--yes` | Manual plans only: checks prerequisites, cycles, step inputs and open decisions, then freezes the graph. |
 
@@ -241,12 +241,12 @@ checkout, `orca-ide` on Linux, `orca` elsewhere. Create a Run first with
 | --- | --- | --- | --- |
 | `workflow create` | `WORKFLOW_ID` | `--from FILE`, `--user`, `--yes` | Adds draft version 1. |
 | `workflow edit` | `WORKFLOW_ID` | `--from FILE`, `--user`, `--yes` | A draft that is unpinned and in the same layer changes in place; a tested or pinned version gets a new draft version. |
-| `workflow show` | `ID[@V]` | `--mermaid` | Nodes, decisions needing a person, missing tools, run statistics, warnings and the Mermaid diagram (just the diagram with `--mermaid`). |
+| `workflow show` | `ID[@V]` | `--mermaid`, `--expand PATH\|all` (repeatable) | Nodes, decisions needing a person, missing tools, run statistics, warnings and the Mermaid diagram (just the diagram with `--mermaid`). Sub-workflows are drawn collapsed; `--expand` draws them as subgraphs. An unknown path: `invalid_usage`. |
 | `workflow list` | — | `--status draft\|tested` | The latest version of every workflow. |
 | `workflow validate` | `FILE` or `ID[@V]` | — | Checks it against the steps in the workflow store: pinned versions, shapes, parameters, `resolve` rules, and inputs nothing produces. Warns about edges that serialize tasks for no reason. |
-| `workflow promote` | `ID@V` | `--yes` | Marks the version `tested`. Refused until a plan from it finished with its `verify` step completed. |
-| `workflow export` | `ID[@V]` | `--output/-o FILE` (required), `--yes` | Writes the workflow and every step version it pins to a bundle. |
-| `workflow delete` | `ID[@V]` | `--user`, `--force`, `--yes` | Deletes one version, or every version in that layer. Refused with `in_use` while plans pin it; `--force` deletes anyway (plans keep their tasks) and drops its pins and runs. |
+| `workflow promote` | `ID@V` | `--yes` | Marks the version `tested`. Refused until a plan from it finished with its `verify` step completed, or while it uses a `draft` sub-workflow. |
+| `workflow export` | `ID[@V]` | `--output/-o FILE` (required), `--yes` | Writes the workflow, every sub-workflow and every step version they pin to a bundle. |
+| `workflow delete` | `ID[@V]` | `--user`, `--force`, `--yes` | Deletes one version, or every version in that layer. Refused with `in_use` while plans pin it; `--force` deletes anyway (plans keep their tasks) and drops its pins and runs. A version another workflow uses stays refused, even with `--force`. |
 | `workflow import` | `FILE` | `--user`, `--yes` | Adds the bundle's new versions. All or nothing: a version that exists with different content is refused with `bundle_conflict`. |
 
 ### `skills`: agent guides
@@ -314,6 +314,28 @@ labelled `approved` / `rejected`. A labelled gate branch may loop back to an ear
 (`-->|fail| impl`): taking it reruns that node and what follows, up to `max_loops` (default 3). The
 `resolve` forms are `B if params.X else C` (bool), `B if params.X == 'v' else C` (str), and
 a constant `B`.
+
+### Sub-workflow node
+
+```yaml
+diagram: |
+  flowchart TD
+    intake[Read ticket] --> build[[Build]]
+    build --> close[Close ticket]
+nodes:
+  intake: {uses: jira-intake@1}
+  build:  {uses: workflow:feature-tdd@1, with: {merge_request: params.merge_request}}
+  close:  {uses: jira-close@1}
+```
+
+`[[Label]]` and `uses: workflow:ID@V` go together; only `uses`, `with` and `outputs` are
+allowed. `with:` takes literals or `params.X` (the outer param). A workflow's optional
+top-level `inputs: [NAME]` and `outputs: [NAME]` are what it takes from and publishes to the
+enclosing workflow; without `outputs:` it publishes nothing. `outputs: {INNER: OUTER}` on the
+node renames a published output. Inputs resolve from the step's own workflow, then each enclosing
+one, then the top. `plan create` expands the node: inner IDs get the path prefix
+(`build.specify`, `build.approve`), so `decision resolve PLAN build.approve approved --yes`.
+Example: [`examples/jira-workflow/`](../examples/jira-workflow/).
 
 ### Program (`program compile`)
 

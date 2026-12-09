@@ -416,6 +416,39 @@ skipped branch. A decision without a `resolve` rule would appear as a `decide` s
 you would choose a branch with `decision resolve PLAN NODE BRANCH --yes`. Under `--no-hitl`
 such a workflow is refused at `plan create`.
 
+## Variant: `feature-tdd` inside a larger workflow
+
+[`examples/jira-workflow/`](../examples/jira-workflow/) wraps `feature-tdd@1` in a workflow
+that reads a Jira ticket first and closes it at the end. The `build` node is
+`uses: workflow:feature-tdd@1`; `plan create` expands it into tasks named by path:
+
+```console
+$ examples/jira-workflow/install.sh
+$ orca-planner plan create proj-44 request.md --workflow jira-workflow --hitl --yes
+...   (intake, then build.intake through build.verify completed)
+
+$ orca-planner instructions proj-44
+## Steps
+### 1. approve: Approve
+- Option `approved` leads to: nothing further
+
+orca-planner decision resolve proj-44 build.approve approved --yes
+
+$ orca-planner decision resolve proj-44 build.approve approved --yes
+Ready tasks: build.docs, build.conclude
+build.approve [approval]: approved
+
+$ orca-planner plan show proj-44 --mermaid
+flowchart TD
+  intake["intake<br/>completed"]
+  close["close<br/>pending"]
+  build[["build<br/>feature-tdd@1<br/>9/12 completed"]]
+  intake --> build
+  build --> close
+```
+
+`plan show proj-44 --expand build` draws the inner tasks with their statuses.
+
 ## Variant: Orca workers do the tasks
 
 Replace each `task claim` with a dispatch. orca-planner claims the task, starts one worker

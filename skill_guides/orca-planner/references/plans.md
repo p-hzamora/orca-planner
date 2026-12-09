@@ -3,7 +3,7 @@
 ```text
 orca-planner plan create PLAN_ID REQUEST_FILE (--hitl | --no-hitl) [--workflow ID[@V]] [--param NAME=VALUE]... --yes
 orca-planner plan list
-orca-planner plan show PLAN_ID
+orca-planner plan show PLAN_ID [--mermaid] [--expand PATH|all]...
 orca-planner plan events PLAN_ID
 orca-planner plan seal PLAN_ID --yes
 orca-planner decision resolve PLAN_ID NODE BRANCH [--reason TEXT] --yes
@@ -19,6 +19,12 @@ orca-planner decision brief PLAN_ID NODE
   directly instead of opening a merge request.
 - `plan show` returns `id`, `request`, `hitl`, `workflow`, `params`, `next_step`, `outcome`,
   `tasks` (split children nested), `sealed`, `ready`, `gates`, `warnings`.
+- Sub-workflows (reference `workflows`): tasks and gates inside one carry the node path,
+  `build.specify`, `build.approve`; use that ID in every command. `plan show` then fills
+  `pins` (every workflow version used), `instances` (path to version, `""` is the top),
+  `paths` and `mermaid` (empty for flat plans): sub-workflows drawn collapsed with a count of completed tasks;
+  `--expand PATH` or `--expand all` draws them with each task's status. The brief title names
+  the source: `build.specify (specify@1, in feature-tdd@1)`.
 - `plan list` returns `plans`, ordered by ID, each with `id`, `request`, `hitl`, `workflow`,
   `next_step`, `sealed`, `statuses` (task count per status), `ready` and `waiting` (open gates
   whose prerequisites are done: approvals and decisions to resolve now). An empty store lists none.

@@ -178,6 +178,11 @@ nodes:
 Shapes give the node kind: `[task]`, `{decision}` and `((approval))`. New and edited
 workflows are drafts; a tested or pinned version is never changed in place.
 
+- Sub-workflows: a node `build[[Build]]` with `uses: workflow:feature-tdd@1` runs a whole
+  workflow inside a larger one, inside one plan; its tasks are named by path
+  (`build.specify`) and `workflow show` / `plan show --expand build` draw them. See
+  [`examples/jira-workflow/`](examples/jira-workflow/).
+
 ## Programs: plans linked by outputs
 
 A program runs several plans from one coordinator loop. Its file is a Mermaid diagram of
