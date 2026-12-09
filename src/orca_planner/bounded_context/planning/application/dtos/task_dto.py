@@ -1,6 +1,7 @@
 from typing import Literal
 
 from orca_planner.bounded_context.planning.domain.entities.task import (
+    Binding,
     OptionalTool,
     TaskDefinition,
 )
@@ -12,6 +13,14 @@ class OptionalToolDto(FrozenObject):
     name: str
     use: str
     otherwise: str = ""
+
+
+class BindingDto(FrozenObject):
+    task: str
+    output: str
+
+    def to_binding(self) -> Binding:
+        return Binding(task=self.task, output=self.output)
 
 
 class DefinitionDto(FrozenObject):
@@ -34,11 +43,17 @@ class DefinitionDto(FrozenObject):
     optional: tuple[OptionalToolDto, ...] = ()
     split_from: str | None = None
     profile: str | None = None
+    bindings: dict[str, BindingDto] | None = None
 
     def definition(self) -> TaskDefinition:
-        fields = self.model_dump(exclude={"optional"})
+        fields = self.model_dump(exclude={"optional", "bindings"})
         optional = tuple(OptionalTool(**t.model_dump()) for t in self.optional)
-        return TaskDefinition(**fields, optional=optional)
+        bindings = (
+            None
+            if self.bindings is None
+            else {name: b.to_binding() for name, b in self.bindings.items()}
+        )
+        return TaskDefinition(**fields, optional=optional, bindings=bindings)
 
 
 class EvidenceDto(FrozenObject):
