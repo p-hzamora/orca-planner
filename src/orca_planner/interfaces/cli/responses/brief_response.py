@@ -12,6 +12,7 @@ class BriefResponse(Response):
     prior_conclusions: tuple[str, ...]
     content: str
     warnings: tuple[str, ...]
+    instance: str | None = None
 
 
 class DecisionBriefResponse(Response):
@@ -31,3 +32,4 @@ class DecisionBriefResponse(Response):
     when: dict[str, str] = {}
     rounds: int = 0
     max_loops: int = 3
+    instance: str | None = None
