@@ -6,7 +6,11 @@ from orca_planner.bounded_context.planning.application.dtos.brief_dto import (
     BriefDto,
     DecisionBriefDto,
 )
-from orca_planner.bounded_context.planning.application.dtos.task_dto import DefinitionDto
+from orca_planner.bounded_context.planning.application.dtos.task_dto import (
+    BindingDto,
+    DefinitionDto,
+)
+from orca_planner.bounded_context.planning.domain.entities.task import Binding
 from orca_planner.utils import FrozenObject
 
 
@@ -33,6 +37,19 @@ class CompiledWorkflowDto(FrozenObject):
     params: dict[str, str]
     tasks: tuple[DefinitionDto, ...]
     gates: dict[str, GateSpecDto]
+    # Nested workflow instances, path -> "id@v"; empty unless the workflow uses workflows.
+    instances: dict[str, str] = {}
+    # Global-context names -> producers; None unless the workflow uses workflows.
+    exports: dict[str, tuple[BindingDto, ...]] | None = None
+
+    def pins(self) -> tuple[str, ...]:
+        """Top ref first, then every distinct nested ref, in path order."""
+        return tuple(dict.fromkeys([self.ref, *self.instances.values()]))
+
+    def to_exports(self) -> dict[str, tuple[Binding, ...]] | None:
+        if self.exports is None:
+            return None
+        return {n: tuple(b.to_binding() for b in bs) for n, bs in self.exports.items()}
 
 
 class RunDto(FrozenObject):

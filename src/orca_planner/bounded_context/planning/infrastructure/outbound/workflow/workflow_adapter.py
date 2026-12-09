@@ -5,6 +5,7 @@ from orca_planner.bounded_context.planning.application.dtos.brief_dto import (
     DecisionBriefDto,
 )
 from orca_planner.bounded_context.planning.application.dtos.task_dto import (
+    BindingDto,
     DefinitionDto,
     OptionalToolDto,
 )
@@ -23,6 +24,8 @@ from orca_planner.bounded_context.workflow.domain.entities.step import (
     Step,
     StepRef,
 )
+from orca_planner.bounded_context.workflow.domain.entities.workflow import Workflow
+from orca_planner.bounded_context.workflow.domain.services import composition
 from orca_planner.bounded_context.workflow.domain.services.brief import (
     BriefContext,
     DecisionContext,
@@ -30,9 +33,19 @@ from orca_planner.bounded_context.workflow.domain.services.brief import (
     render_decision_brief,
     resolve_params,
 )
-from orca_planner.exceptions.workflow_errors import InvalidParameter, InvalidWorkflow
+from orca_planner.bounded_context.workflow.domain.services.composition import Binding
+from orca_planner.exceptions.workflow_errors import (
+    InvalidParameter,
+    InvalidWorkflow,
+    UnknownStep,
+    UnknownWorkflow,
+)
 
 _OPEN_INPUT = "that no earlier node produces"
+
+
+def to_binding_dto(binding: Binding) -> BindingDto:
+    return BindingDto(task=binding.task, output=binding.output)
 
 
 class WorkflowCatalog:
@@ -42,14 +55,19 @@ class WorkflowCatalog:
     def compile(self, ref: str, params: dict[str, str]) -> CompiledWorkflowDto:
         parsed = StepRef.parse(ref)
         workflow, _ = self.workflows.resolve(parsed.id, parsed.version)
-        try:
-            self.workflows.check(workflow)
-        except InvalidWorkflow as error:
-            # An input no earlier node produces may come from another plan of a program. The
-            # plan refuses it at seal time when nothing supplies it.
-            problems = error.metadata.get("errors", [])
-            if not problems or any(_OPEN_INPUT not in p["message"] for p in problems):
-                raise
+        composed = composition.compose(workflow, self._flows, self._steps)
+        # The union of node-local problems and composition problems, in this order (AM-3).
+        problems = list(
+            dict.fromkeys([*workflow.problems(self._steps, self._flows), *composed.problems])
+        )
+        # An input no earlier node produces may come from another plan of a program. The
+        # plan refuses it at seal time when nothing supplies it.
+        if problems and any(_OPEN_INPUT not in message for _, message in problems):
+            errors = [{"node": node, "line": None, "message": m} for node, m in problems]
+            text = "; ".join(f"{node + ': ' if node else ''}{m}" for node, m in problems)
+            raise InvalidWorkflow(
+                f"Workflow {workflow.id!r} is invalid: {text}", {"errors": errors}
+            )
         if unknown := sorted(set(params) - set(workflow.params)):
             raise InvalidParameter(
                 f"Workflow {workflow.id!r} has no parameters {unknown}.",
@@ -62,22 +80,25 @@ class WorkflowCatalog:
         for name, value in resolved.items():
             if workflow.params[name].type == "bool" and value not in ("true", "false"):
                 raise InvalidParameter(f"Parameter {name!r} must be true or false.")
+        expansion = composition.expand(composed.tree, resolved)
         tasks: list[DefinitionDto] = []
         gates: dict[str, GateSpecDto] = {}
-        for key, node in workflow.nodes.items():
-            requires = workflow.predecessors(key)
-            if node.kind == "task":
+        for flat in expansion.nodes:
+            node = flat.node
+            step = flat.step
+            if step is None:  # pragma: no cover - compose refused unresolved steps
                 step, _ = self.workflows.steps.resolve(node.uses)
+            if node.kind == "task":
                 tasks.append(
                     DefinitionDto(
-                        id=key,
+                        id=flat.id,
                         objective=step.description,
                         instructions=step.prompt,
                         inputs=step.inputs,
                         constraints=(),
                         outputs=step.outputs,
                         criteria=step.done_when,
-                        requires=requires,
+                        requires=flat.requires,
                         step=str(step.ref),
                         params=resolve_params(step, node.with_),
                         writes=step.writes,
@@ -92,19 +113,23 @@ class WorkflowCatalog:
                             for t in step.optional
                         ),
                         profile=step.profile,
+                        bindings=(
+                            None
+                            if flat.bindings is None
+                            else {n: to_binding_dto(b) for n, b in flat.bindings.items()}
+                        ),
                     )
                 )
             else:
-                step, _ = self.workflows.steps.resolve(node.uses)
-                gates[key] = GateSpecDto(
+                gates[flat.id] = GateSpecDto(
                     kind="decision" if node.kind == "decision" else "approval",
-                    requires=requires,
-                    branches=workflow.branches(key),
-                    loops=workflow.loop_branches(key),
+                    requires=flat.requires,
+                    branches=dict(flat.branches),
+                    loops=dict(flat.loops),
                     when=dict(node.when),
                     max_loops=node.max_loops or 3,
                     label=node.label,
-                    resolution=node.resolve.choose(resolved) if node.resolve else None,
+                    resolution=node.resolve.choose(flat.params) if node.resolve else None,
                     decider="rule" if node.resolve else node.decider or "person",
                     step=str(step.ref),
                     objective=step.description,
@@ -115,7 +140,28 @@ class WorkflowCatalog:
             params=resolved,
             tasks=tuple(tasks),
             gates=gates,
+            instances=dict(expansion.instances),
+            exports=(
+                None
+                if expansion.exports is None
+                else {
+                    name: tuple(to_binding_dto(b) for b in bindings)
+                    for name, bindings in expansion.exports.items()
+                }
+            ),
         )
+
+    def _steps(self, ref: StepRef) -> Step | None:
+        try:
+            return self.workflows.steps.resolve(ref)[0]
+        except UnknownStep:
+            return None
+
+    def _flows(self, ref: StepRef) -> Workflow | None:
+        try:
+            return self.workflows.resolve(ref.id, ref.version)[0]
+        except UnknownWorkflow:
+            return None
 
     def pin(self, ref: str, plan_id: str) -> None:
         self.workflows.pin(ref, plan_id)
@@ -156,7 +202,13 @@ class WorkflowBriefRenderer:
         for dep, outputs in brief.upstream_outputs.items():
             constraints += [f"Upstream {dep} produced {name}: {v}" for name, v in outputs.items()]
         context = BriefContext(
-            title=f"{task.id} ({task.step})" if task.step else task.id,
+            title=(
+                f"{task.id} ({task.step}, in {brief.instance})"
+                if task.step and brief.instance
+                else f"{task.id} ({task.step})"
+                if task.step
+                else task.id
+            ),
             request=brief.request,
             inputs=brief.inputs,
             params=task.params,
@@ -170,7 +222,13 @@ class WorkflowBriefRenderer:
         reason = ' --reason "<why, citing the evidence>"'
         return render_decision_brief(
             DecisionContext(
-                title=f"{node} ({brief.step})" if brief.step else node,
+                title=(
+                    f"{node} ({brief.step}, in {brief.instance})"
+                    if brief.step and brief.instance
+                    else f"{node} ({brief.step})"
+                    if brief.step
+                    else node
+                ),
                 description=brief.objective or brief.label,
                 instructions=brief.instructions,
                 branches=brief.branches,
