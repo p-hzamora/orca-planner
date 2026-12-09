@@ -1,6 +1,6 @@
 """Use cases for workflows: decision diagrams whose nodes pin step versions."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 
 from orca_planner.bounded_context.workflow.application.dtos.step_dto import DeletedDto
@@ -27,7 +27,9 @@ from orca_planner.bounded_context.workflow.application.ports.i_workflow_store im
 )
 from orca_planner.bounded_context.workflow.domain.entities.run import RunRecord
 from orca_planner.bounded_context.workflow.domain.entities.step import Step, StepRef, next_version
-from orca_planner.bounded_context.workflow.domain.entities.workflow import Workflow
+from orca_planner.bounded_context.workflow.domain.entities.workflow import Problem, Workflow
+from orca_planner.bounded_context.workflow.domain.services import composition, drawing
+from orca_planner.bounded_context.workflow.domain.services.composition import Instance
 from orca_planner.exceptions.workflow_errors import (
     BundleConflict,
     InvalidWorkflow,
@@ -37,23 +39,26 @@ from orca_planner.exceptions.workflow_errors import (
     UnknownWorkflow,
     WorkflowExists,
 )
+from orca_planner.shared import mermaid_draw
 
-_SHAPES = {"task": ('["', '"]'), "decision": ('{"', '"}'), "approval": ('(("', '"))')}
+
+def render_mermaid(
+    workflow: Workflow, tree: Instance | None = None, expand: Collection[str] = ()
+) -> str:
+    """The diagram with every node labelled by the step version it runs.
+
+    A workflow node is drawn collapsed unless its path is in `expand` ("all" opens every one).
+    """
+    drawn = drawing.draw_workflow(workflow, tree)
+    return mermaid_draw.render(drawn, mermaid_draw.normalize_expand(expand, drawn))
 
 
-def render_mermaid(workflow: Workflow) -> str:
-    """The diagram with every node labelled by the step version it runs."""
-    header = workflow.diagram.strip().splitlines()[0].split()
-    direction = header[1] if len(header) > 1 else "TD"
-    lines = [f"flowchart {direction}"]
-    for key, node in workflow.nodes.items():
-        left, right = _SHAPES[node.kind]
-        label = (node.label or key).replace('"', "'")
-        lines.append(f"  {key}{left}{label}<br/>{node.uses}{right}")
-    for edge in workflow.edges:
-        arrow = f"-->|{edge.label}|" if edge.label else "-->"
-        lines.append(f"  {edge.source} {arrow} {edge.target}")
-    return "\n".join(lines) + "\n"
+def _message(workflow: Workflow, problems: list[Problem], where: str = "") -> InvalidWorkflow:
+    errors = [{"node": node, "line": None, "message": m} for node, m in problems]
+    text = "; ".join(f"{node + ': ' if node else ''}{m}" for node, m in problems)
+    return InvalidWorkflow(
+        f"Workflow {workflow.id!r}{where} is invalid: {text}", {"errors": errors}
+    )
 
 
 @dataclass(frozen=True)
@@ -95,13 +100,38 @@ class WorkflowService:
         except UnknownStep:
             return None
 
-    def check(self, workflow: Workflow) -> None:
-        if problems := workflow.problems(self._lookup):
-            errors = [{"node": node, "line": None, "message": m} for node, m in problems]
-            text = "; ".join(f"{node + ': ' if node else ''}{m}" for node, m in problems)
-            raise InvalidWorkflow(
-                f"Workflow {workflow.id!r} is invalid: {text}", {"errors": errors}
-            )
+    def _workflow_lookup(
+        self, ref: StepRef, extra: Mapping[tuple[str, int], Workflow] | None = None
+    ) -> Workflow | None:
+        if ref.version is not None and extra and (ref.id, ref.version) in extra:
+            return extra[(ref.id, ref.version)]
+        try:
+            return self.resolve(ref.id, ref.version)[0]
+        except UnknownWorkflow:
+            return None
+
+    def _tree(self, workflow: Workflow) -> Instance:
+        return composition.compose(workflow, self._workflow_lookup, self._lookup).tree
+
+    def _problems(
+        self,
+        workflow: Workflow,
+        flows: Callable[[StepRef], Workflow | None],
+        steps: Callable[[StepRef], Step | None],
+    ) -> list[Problem]:
+        """The workflow's own problems, then the composition's, each reported once."""
+        own = workflow.problems(steps, flows)
+        composed = composition.compose(workflow, flows, steps).problems
+        return list(dict.fromkeys([*own, *composed]))
+
+    def check(
+        self, workflow: Workflow, extra: Mapping[tuple[str, int], Workflow] | None = None
+    ) -> None:
+        def flows(ref: StepRef) -> Workflow | None:
+            return self._workflow_lookup(ref, extra)
+
+        if problems := self._problems(workflow, flows, self._lookup):
+            raise _message(workflow, problems)
 
     def resolve(self, workflow_id: str, version: int | None = None) -> tuple[Workflow, str]:
         found = self.store.versions(workflow_id)
@@ -114,14 +144,14 @@ class WorkflowService:
         layer, number = max(found, key=lambda item: (item[1], -order[item[0]]))
         return self.store.load(workflow_id, number, layer), layer
 
-    def entry(self, workflow: Workflow, layer: str, outcome: str) -> WorkflowEntryDto:
+    def entry(
+        self, workflow: Workflow, layer: str, outcome: str, expand: Collection[str] = ()
+    ) -> WorkflowEntryDto:
+        tree = self._tree(workflow)
         skills: dict[str, None] = {}
         agents: dict[str, None] = {}
         warnings: dict[str, None] = {}
-        for node in workflow.nodes.values():
-            step = self._lookup(node.uses)
-            if step is None:
-                continue
+        for step in (s for instance in tree.walk() for s in instance.steps.values()):
             report = self.steps.capabilities(step)
             skills.update(dict.fromkeys(report.missing_skills))
             agents.update(dict.fromkeys(report.missing_agents))
@@ -139,18 +169,21 @@ class WorkflowService:
                 k: WorkflowNodeDto(
                     kind=n.kind,
                     label=n.label,
-                    uses=str(n.uses),
+                    uses=n.reference,
                     with_params=dict(n.with_),
                     resolve=None if n.resolve is None else str(n.resolve),
                     by=n.decider,
                     when=dict(n.when),
                     max_loops=n.max_loops,
+                    outputs=dict(n.outputs),
                 )
                 for k, n in workflow.nodes.items()
             },
             edges=tuple(
                 EdgeDto(source=e.source, target=e.target, label=e.label) for e in workflow.edges
             ),
+            inputs=workflow.inputs,
+            outputs=workflow.outputs,
         )
         return WorkflowEntryDto.model_validate(
             {
@@ -158,12 +191,13 @@ class WorkflowService:
                 "layer": layer,
                 "versions": tuple(sorted({v for _, v in self.store.versions(workflow.id)})),
                 "pinned_by": self.usage.pinned_by(workflow.id, workflow.version),
-                "needs_human": workflow.unresolved_decisions(),
+                "needs_human": composition.unresolved_decisions(tree),
                 "missing_skills": tuple(skills),
                 "missing_agents": tuple(agents),
                 "warnings": tuple(warnings),
                 "stats": self._stats(workflow),
-                "mermaid": render_mermaid(workflow),
+                "mermaid": render_mermaid(workflow, tree, expand),
+                "paths": composition.paths(tree),
                 "outcome": outcome,
             }
         )
@@ -229,6 +263,12 @@ class WorkflowService:
             raise UnknownWorkflow(f"No workflow {name!r} in the {command.layer} workflow store.")
         pins = {v: self.usage.pinned_by(command.workflow_id, v) for v in versions}
         busy = {f"{command.workflow_id}@{v}": list(p) for v, p in pins.items() if p}
+        if any(entry.startswith("workflow:") for held in busy.values() for entry in held):
+            raise ItemInUse(
+                f"Workflow {command.workflow_id!r} is used by other workflows; delete or edit "
+                "them first (--force does not apply, the files would break).",
+                {"pinned_by": busy},
+            )
         if busy and not command.force:
             raise ItemInUse(
                 f"Workflow {command.workflow_id!r} is pinned by plans; plans keep their own "
@@ -255,7 +295,10 @@ class WorkflowService:
         self.usage.pin(parsed.id, parsed.version, plan_id)
 
     def _stats(self, workflow: Workflow) -> RunStatsDto:
-        started = [p for p in self.usage.pinned_by(workflow.id, workflow.version)]
+        # Only plan pins are runs; a workflow file that uses this version is not.
+        started = [
+            p for p in self.usage.pinned_by(workflow.id, workflow.version) if p.startswith("plan:")
+        ]
         runs = self.runs.runs(workflow.id, workflow.version)
         return RunStatsDto(
             started=len(started),
@@ -282,6 +325,19 @@ class WorkflowService:
         workflow, layer = self.resolve(parsed.id, parsed.version)
         if workflow.status == "tested":
             return self.entry(workflow, layer, "unchanged")
+        drafts = tuple(
+            dict.fromkeys(
+                instance.ref
+                for instance in self._tree(workflow).walk()
+                if instance.parent is not None and instance.workflow.status != "tested"
+            )
+        )
+        if drafts:
+            raise PromotionRefused(
+                f"Workflow {workflow.id}@{workflow.version} uses sub-workflows that are not "
+                f"tested: {list(drafts)}",
+                {"drafts": list(drafts)},
+            )
         runs = self.runs.runs(workflow.id, workflow.version)
         if not any(r.passed for r in runs):
             raise PromotionRefused(
@@ -303,15 +359,18 @@ class WorkflowService:
         workflow, _ = self.resolve(parsed.id, parsed.version)
         self.check(workflow)
         steps: dict[str, Step] = {}
-        for node in workflow.nodes.values():
-            step, _ = self.steps.resolve(node.uses)
-            steps[str(step.ref)] = step
+        flows: dict[str, Workflow] = {}
+        for instance in self._tree(workflow).walk():
+            flows.setdefault(instance.ref, instance.workflow)
+            for step in instance.steps.values():
+                steps[str(step.ref)] = step
         content = self.bundles.encode(
-            [self.steps.codec.encode(s) for s in steps.values()], [self.codec.encode(workflow)]
+            [self.steps.codec.encode(s) for s in steps.values()],
+            [self.codec.encode(w) for w in flows.values()],
         )
         return BundleDto(
             steps=tuple(steps),
-            workflows=(f"{workflow.id}@{workflow.version}",),
+            workflows=tuple(flows),
             outcome="exported",
             content=content,
         )
@@ -347,12 +406,14 @@ class WorkflowService:
                 return incoming[(ref.id, ref.version)]
             return self._lookup(ref)
 
+        arriving = {(w.id, w.version): w for w in workflows}
+
+        def flows(ref: StepRef) -> Workflow | None:
+            return self._workflow_lookup(ref, arriving)
+
         for workflow in new_workflows:
-            if problems := workflow.problems(lookup):
-                raise InvalidWorkflow(
-                    f"Workflow {workflow.id!r} in the bundle is invalid: "
-                    + "; ".join(f"{n + ': ' if n else ''}{m}" for n, m in problems),
-                )
+            if problems := self._problems(workflow, flows, lookup):
+                raise _message(workflow, problems, " in the bundle")
         for step in new_steps:
             self.steps.store.save(step, layer)
         for workflow in new_workflows:
@@ -380,10 +441,10 @@ class WorkflowService:
                 return True
         return False
 
-    def show(self, ref: str) -> WorkflowEntryDto:
+    def show(self, ref: str, expand: Collection[str] = ()) -> WorkflowEntryDto:
         parsed = StepRef.parse(ref)  # workflow refs share the ID@VERSION syntax
         workflow, layer = self.resolve(parsed.id, parsed.version)
-        return self.entry(workflow, layer, "current")
+        return self.entry(workflow, layer, "current", expand)
 
     def document(self, ref: str) -> str:
         parsed = StepRef.parse(ref)

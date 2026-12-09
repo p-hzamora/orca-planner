@@ -1,0 +1,12 @@
+id: jira-intake
+kind: task
+description: Read the Jira ticket the request names and record it.
+outputs:
+- ticket
+prompt: |
+  Read the Jira ticket the request names: summary, description, acceptance criteria, links.
+  Write them to one Markdown file, quoting the ticket's own words, and hand it on as ticket.
+  If the request names no ticket, stop and report it.
+done_when:
+- the ticket key and summary are recorded
+- the ticket's acceptance criteria are quoted verbatim

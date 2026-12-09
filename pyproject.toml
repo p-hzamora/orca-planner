@@ -125,3 +125,28 @@ forbidden_modules = [
     "orca_planner.bounded_context.planning.domain.entities.program",
     "orca_planner.bounded_context.planning.domain.services.program_readiness",
 ]
+
+[[tool.importlinter.contracts]]
+name = "Drawing primitives are independent of yaml and the diagram parser"
+type = "forbidden"
+source_modules = ["orca_planner.shared.mermaid_draw"]
+forbidden_modules = ["yaml", "orca_planner.shared.mermaid"]
+
+[[tool.importlinter.contracts]]
+name = "Planning domain and application do not import the workflow context"
+type = "forbidden"
+source_modules = [
+    "orca_planner.bounded_context.planning.domain",
+    "orca_planner.bounded_context.planning.application",
+]
+forbidden_modules = ["orca_planner.bounded_context.workflow"]
+
+[[tool.importlinter.contracts]]
+name = "Only the planning workflow adapter imports workflow domain services"
+type = "forbidden"
+source_modules = ["orca_planner.bounded_context.planning"]
+forbidden_modules = ["orca_planner.bounded_context.workflow.domain.services"]
+allow_indirect_imports = true
+ignore_imports = [
+    "orca_planner.bounded_context.planning.infrastructure.outbound.workflow.workflow_adapter -> orca_planner.bounded_context.workflow.domain.services.**",
+]

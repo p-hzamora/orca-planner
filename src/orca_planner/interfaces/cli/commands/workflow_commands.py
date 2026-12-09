@@ -9,7 +9,11 @@ from orca_planner.bounded_context.workflow.application.handlers.workflow_handler
     EditWorkflow,
 )
 from orca_planner.interfaces.cli.bootstrap import build_workflows
-from orca_planner.interfaces.cli.commands.plan_commands import document
+from orca_planner.interfaces.cli.commands.plan_commands import (
+    ExpandOption,
+    check_expand,
+    document,
+)
 from orca_planner.interfaces.cli.commands.step_commands import (
     FromOption,
     LayerOption,
@@ -126,10 +130,13 @@ def show(
     mermaid: Annotated[
         bool, typer.Option("--mermaid", help="Print only the Mermaid diagram.")
     ] = False,
+    expand: ExpandOption = None,
     machine: JsonOption = False,
 ) -> None:
     """Show a workflow, the steps it pins and what it needs to run."""
-    entry = WorkflowEntryResponse.model_validate(build_workflows().show(ref))
+    wanted = tuple(expand or ())
+    entry = WorkflowEntryResponse.model_validate(build_workflows().show(ref, wanted))
+    check_expand(wanted, entry.paths)
     if mermaid and not machine:
         typer.echo(entry.mermaid, nl=False)
         return

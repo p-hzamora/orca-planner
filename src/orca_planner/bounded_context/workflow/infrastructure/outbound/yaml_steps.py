@@ -7,6 +7,7 @@ import re
 import shlex
 import subprocess
 import tempfile
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -402,6 +403,34 @@ class RegisteringStore[T: _Item]:
         self._inner.delete(item_id, version, layer)
 
 
+_WORKFLOW_USES = re.compile(r"""uses:\s*["']?workflow:([a-z][a-z0-9-]*)@([1-9][0-9]*)""")
+
+
+def _workflow_files(project: Path, user: Path) -> Iterator[tuple[str, str]]:
+    """(reference name, text) of every workflow file: this project, the user store, then every
+    other registered project. Files of other projects carry their root in the name."""
+    roots: list[tuple[Path, str]] = [(project, "")]
+    if user.resolve() != project.resolve():
+        roots.append((user, ""))
+    roots += [(other, f" ({other})") for other in ProjectRegistry(user, project).others()]
+    for root, suffix in roots:
+        folder = root / "workflows"
+        try:
+            if not folder.is_dir():
+                continue
+            paths = sorted(folder.rglob("*.yaml"))
+        except OSError:
+            continue
+        for path in paths:
+            try:
+                text = path.read_text(encoding="utf-8")
+            except OSError, UnicodeError:
+                continue
+            relative = path.relative_to(folder).with_suffix("")
+            name = "@".join(relative.parts) if len(relative.parts) == 2 else str(relative)
+            yield f"workflow:{name}{suffix}", text
+
+
 class WorkflowStepUsage:
     """Finds pins by scanning workflow files for `uses: ID@VERSION`: this project, the user
     store, then every other registered project."""
@@ -409,35 +438,64 @@ class WorkflowStepUsage:
     def __init__(self, project: Path, user: Path) -> None:
         self._project = project
         self._user = user
-        self._registry = ProjectRegistry(user, project)
 
     def pinned_by(self, step_id: str, version: int) -> tuple[str, ...]:
-        roots: list[tuple[Path, str]] = [(self._project, "")]
-        if self._user.resolve() != self._project.resolve():
-            roots.append((self._user, ""))
-        roots += [(other, f" ({other})") for other in self._registry.others()]
-        found: list[str] = []
-        for root, suffix in roots:
-            folder = root / "workflows"
-            try:
-                if not folder.is_dir():
-                    continue
-                paths = sorted(folder.rglob("*.yaml"))
-            except OSError:
-                continue
-            for path in paths:
-                try:
-                    text = path.read_text(encoding="utf-8")
-                except OSError, UnicodeError:
-                    continue
-                if any(
-                    (m.group(1), int(m.group(2))) == (step_id, version)
-                    for m in _USES.finditer(text)
-                ):
-                    relative = path.relative_to(folder).with_suffix("")
-                    name = "@".join(relative.parts) if len(relative.parts) == 2 else relative
-                    found.append(f"workflow:{name}{suffix}")
-        return tuple(found)
+        return tuple(
+            name
+            for name, text in _workflow_files(self._project, self._user)
+            if any(
+                (m.group(1), int(m.group(2))) == (step_id, version) for m in _USES.finditer(text)
+            )
+        )
+
+
+class WorkflowReferenceUsageAdapter:
+    """Finds workflows that use a workflow by scanning workflow files for
+    `uses: workflow:ID@V`, over the same roots as WorkflowStepUsage.
+    `pinned_by(id, v)` -> `('workflow:outer@1', ...)`."""
+
+    def __init__(self, project: Path, user: Path) -> None:
+        self._project = project
+        self._user = user
+
+    def pinned_by(self, workflow_id: str, version: int) -> tuple[str, ...]:
+        return tuple(
+            name
+            for name, text in _workflow_files(self._project, self._user)
+            if any(
+                (m.group(1), int(m.group(2))) == (workflow_id, version)
+                for m in _WORKFLOW_USES.finditer(text)
+            )
+        )
+
+
+class _PinLog(Protocol):
+    def pinned_by(self, workflow_id: str, version: int) -> tuple[str, ...]: ...
+
+    def pin(self, workflow_id: str, version: int, plan_id: str) -> None: ...
+
+    def forget(self, workflow_id: str, version: int) -> None: ...
+
+
+class WorkflowUsageAdapter:
+    """IWorkflowUsage for workflows: plan pins first, then the workflows that use the version.
+    `pin` and `forget` go to the pin registry."""
+
+    def __init__(self, pins: _PinLog, references: WorkflowReferenceUsageAdapter) -> None:
+        self._pins = pins
+        self._references = references
+
+    def pinned_by(self, workflow_id: str, version: int) -> tuple[str, ...]:
+        return (
+            *self._pins.pinned_by(workflow_id, version),
+            *self._references.pinned_by(workflow_id, version),
+        )
+
+    def pin(self, workflow_id: str, version: int, plan_id: str) -> None:
+        self._pins.pin(workflow_id, version, plan_id)
+
+    def forget(self, workflow_id: str, version: int) -> None:
+        self._pins.forget(workflow_id, version)
 
 
 class CommandCapabilityProbe:
