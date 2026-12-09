@@ -18,3 +18,12 @@ Decided by the user at the approval gate. These override `contract.md` and
 - **Q-002.** The verify rule counts step id `verify` or profile `verify` for composed plans
   only; flat plans keep step id `verify` (D-020).
 - **Q-003 to Q-009.** Accepted as the contract proposes.
+
+## Settled during implementation (plan `sub-workflows-impl`)
+
+- **Q-I-001, standalone validation of an intermediate workflow (refines Q-A; user, 2026-12-09).**
+  Pass-through applies when the intermediate workflow is validated or expanded inside an
+  enclosing workflow: `deep@1` validates with `mid@1` declaring no `inputs:`. A standalone
+  `workflow validate mid@1` is refused with `needs inputs ['ticket'] that no enclosing context
+  provides`. AC5, T2c and T4c stay as written; only T2b's first assertion changes
+  (impl/contract.md A-1, A-2, section 1.1).
