@@ -11,6 +11,7 @@ ARTIFACT = re.compile(r"[a-z][a-z0-9_]{0,63}")
 REF = re.compile(r"([a-z][a-z0-9-]{0,63})(?:@([1-9][0-9]*))?")
 StepKind = Literal["task", "decision", "approval"]
 KINDS: tuple[StepKind, ...] = ("task", "decision", "approval")
+WORKFLOW_PREFIX = "workflow:"
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +61,14 @@ class StepRef:
 
     def __str__(self) -> str:
         return self.id if self.version is None else f"{self.id}@{self.version}"
+
+
+def parse_uses(text: str) -> tuple[Literal["step", "workflow"], StepRef]:
+    """`workflow:ID@V` is a workflow reference; anything else is a step reference."""
+    stripped = text.strip()
+    if stripped.startswith(WORKFLOW_PREFIX):
+        return "workflow", StepRef.parse(stripped.removeprefix(WORKFLOW_PREFIX))
+    return "step", StepRef.parse(stripped)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
