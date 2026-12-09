@@ -10,7 +10,7 @@ class WorkflowParamResponse(Response):
 
 
 class WorkflowNodeResponse(Response):
-    kind: Literal["task", "decision", "approval"]
+    kind: Literal["task", "decision", "approval", "workflow"]
     label: str
     uses: str
     with_params: dict[str, str]
@@ -18,6 +18,7 @@ class WorkflowNodeResponse(Response):
     by: str | None = None
     when: dict[str, str] = {}
     max_loops: int | None = None
+    outputs: dict[str, str] = {}
 
 
 class EdgeResponse(Response):
@@ -35,6 +36,8 @@ class WorkflowResponse(Response):
     diagram: str
     nodes: dict[str, WorkflowNodeResponse]
     edges: tuple[EdgeResponse, ...]
+    inputs: tuple[str, ...] = ()
+    outputs: tuple[str, ...] = ()
 
 
 class RunStatsResponse(Response):
@@ -63,6 +66,7 @@ class WorkflowEntryResponse(Response):
     stats: RunStatsResponse
     mermaid: str
     outcome: Literal["created", "saved", "versioned", "unchanged", "current", "valid", "promoted"]
+    paths: tuple[str, ...] = ()
 
 
 class WorkflowListResponse(Response):
