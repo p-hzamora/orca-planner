@@ -17,9 +17,10 @@ from orca_planner.shared.graph import cyclic, loop_edges
 
 NODE_ID = re.compile(r"[a-z][a-z0-9_-]*")
 _HEADER = re.compile(r"flowchart\s+(TD|LR)")
-_NODE = re.compile(r"\s*([A-Za-z][\w-]*)(\(\([^()]*\)\)|\[[^\]]*\]|\{[^}]*\})?")
+_NODE = re.compile(r"\s*([A-Za-z][\w-]*)(\[\[[^\]]*\]\]|\(\([^()]*\)\)|\[[^\]]*\]|\{[^}]*\})?")
 _ARROW = re.compile(r"\s*-->\s*(?:\|([^|]*)\|)?")
 _KINDS = {"[": "task", "{": "decision", "(": "approval"}
+_WORKFLOW_ONLY = "workflow nodes ([[...]]) are only allowed in workflows"
 
 
 @dataclass
@@ -63,7 +64,9 @@ def diagram_start(text: str) -> int:
     return 1
 
 
-def statement(line: str, graph: Graph, number: int, report: Report) -> None:
+def statement(
+    line: str, graph: Graph, number: int, report: Report, *, workflows: bool = False
+) -> None:
     position, previous, label = 0, None, None
     while True:
         match = _NODE.match(line, position)
@@ -71,8 +74,11 @@ def statement(line: str, graph: Graph, number: int, report: Report) -> None:
             return report.add(None, f"unsupported statement {line.strip()!r}", number)
         key, shape = match.group(1), match.group(2)
         if shape:
-            kind = _KINDS[shape[0]]
-            inner = shape[2:-2] if shape.startswith("((") else shape[1:-1]
+            double = shape.startswith(("((", "[["))
+            kind = "workflow" if shape.startswith("[[") else _KINDS[shape[0]]
+            inner = shape[2:-2] if double else shape[1:-1]
+            if kind == "workflow" and not workflows and key not in graph.kinds:
+                report.add(key, _WORKFLOW_ONLY, number)
             graph.labels.setdefault(key, inner.strip())
             if graph.kinds.setdefault(key, kind) != kind:
                 report.add(key, "is drawn with two different shapes", number)
@@ -93,7 +99,7 @@ def statement(line: str, graph: Graph, number: int, report: Report) -> None:
         position = arrow.end()
 
 
-def parse_flowchart(diagram: str, offset: int, report: Report) -> Graph:
+def parse_flowchart(diagram: str, offset: int, report: Report, *, workflows: bool = False) -> Graph:
     graph = Graph()
     header = False
     for index, raw in enumerate(diagram.splitlines()):
@@ -105,7 +111,7 @@ def parse_flowchart(diagram: str, offset: int, report: Report) -> Graph:
             if not _HEADER.fullmatch(line.strip()):
                 report.add(None, "only 'flowchart TD' or 'flowchart LR' is supported", number)
             continue
-        statement(line, graph, number, report)
+        statement(line, graph, number, report, workflows=workflows)
     if not graph.kinds:
         report.add(None, "the diagram has no nodes")
     return graph
