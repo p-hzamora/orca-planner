@@ -10,7 +10,7 @@ class WorkflowParamDto(FrozenObject):
 
 
 class WorkflowNodeDto(FrozenObject):
-    kind: Literal["task", "decision", "approval"]
+    kind: Literal["task", "decision", "approval", "workflow"]
     label: str
     uses: str
     with_params: dict[str, str]
@@ -18,6 +18,7 @@ class WorkflowNodeDto(FrozenObject):
     by: str | None = None
     when: dict[str, str] = {}
     max_loops: int | None = None
+    outputs: dict[str, str] = {}
 
 
 class EdgeDto(FrozenObject):
@@ -35,6 +36,8 @@ class WorkflowDto(FrozenObject):
     diagram: str
     nodes: dict[str, WorkflowNodeDto]
     edges: tuple[EdgeDto, ...]
+    inputs: tuple[str, ...] = ()
+    outputs: tuple[str, ...] = ()
 
 
 class RunStatsDto(FrozenObject):
@@ -66,3 +69,4 @@ class WorkflowEntryDto(FrozenObject):
     stats: RunStatsDto
     mermaid: str
     outcome: Literal["created", "saved", "versioned", "unchanged", "current", "valid", "promoted"]
+    paths: tuple[str, ...] = ()
