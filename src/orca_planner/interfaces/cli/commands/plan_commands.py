@@ -36,6 +36,23 @@ def document(path: Path) -> str:
         raise UnreadableDocument(f"Cannot read {path}.") from error
 
 
+ExpandOption = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--expand", help="Draw the sub-workflow at PATH as a subgraph; 'all' for every one."
+    ),
+]
+
+
+def check_expand(wanted: tuple[str, ...], paths: tuple[str, ...]) -> None:
+    """Refuse an --expand value that names no sub-workflow node (exit 2)."""
+    for value in wanted:
+        if value != "all" and value not in paths:
+            raise InvalidUsage(
+                f"No workflow node {value!r} to expand.", metadata={"valid": list(paths)}
+            )
+
+
 def describe(plan: PlanResponse) -> str:
     policy = "human in the loop" if plan.hitl else "no human in the loop"
     source = f"workflow {plan.workflow}" if plan.workflow else "manual decomposition"
@@ -56,6 +73,10 @@ def describe(plan: PlanResponse) -> str:
         state = "skipped" if gate.skipped else gate.resolution or "open"
         lines.append(f"{key} [{gate.kind}]: {state}")
     lines += [f"Warning: {w}" for w in plan.warnings]
+    if plan.pins:
+        lines.append("Pins: " + ", ".join(plan.pins))
+    if plan.mermaid:
+        lines += ["", plan.mermaid]
     return "\n".join(lines)
 
 
@@ -112,10 +133,24 @@ def create(
 
 
 @plan_app.command()
-def show(ctx: typer.Context, plan_id: str, machine: JsonOption = False) -> None:
+def show(
+    ctx: typer.Context,
+    plan_id: str,
+    expand: ExpandOption = None,
+    mermaid: Annotated[
+        bool, typer.Option("--mermaid", help="Print only the Mermaid diagram.")
+    ] = False,
+    machine: JsonOption = False,
+) -> None:
     """Show the plan: policy, workflow, parameters, tasks, gates and the next step."""
-    dto = asyncio.run(cast(CliState, ctx.obj).build().show.handle(ShowPlan(plan_id)))
-    emit(PlanResponse.model_validate(dto), describe)
+    wanted = tuple(expand or ())
+    dto = asyncio.run(cast(CliState, ctx.obj).build().show.handle(ShowPlan(plan_id, wanted)))
+    response = PlanResponse.model_validate(dto)
+    check_expand(wanted, response.paths)
+    if mermaid and not machine:
+        typer.echo(response.mermaid, nl=False)
+        return
+    emit(response, describe)
 
 
 def _list_text(listing: PlanListResponse) -> str:
