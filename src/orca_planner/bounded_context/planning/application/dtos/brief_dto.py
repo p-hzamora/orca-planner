@@ -17,6 +17,8 @@ class BriefDto(FrozenObject):
     # The executor brief in the fixed section layout.
     content: str = ""
     warnings: tuple[str, ...] = ()
+    # "id@version" of the sub-workflow a task of a composed plan belongs to.
+    instance: str | None = None
 
     @classmethod
     def from_plan(cls, plan: Plan, key: str) -> BriefDto:
@@ -27,6 +29,7 @@ class BriefDto(FrozenObject):
             task=DefinitionDto.model_validate(plan.tasks[key].definition),
             upstream_outputs=upstream,
             inputs=plan.artifacts(key),
+            instance=plan.instance_of(key),
         )
 
 
@@ -49,6 +52,7 @@ class DecisionBriefDto(FrozenObject):
     rounds: int = 0
     max_loops: int = 3
     content: str = ""
+    instance: str | None = None
 
     @classmethod
     def from_plan(cls, plan: Plan, key: str) -> DecisionBriefDto:
@@ -70,4 +74,5 @@ class DecisionBriefDto(FrozenObject):
             max_loops=gate.max_loops,
             resolution=gate.resolution,
             upstream_outputs=upstream,
+            instance=plan.instance_of(key),
         )

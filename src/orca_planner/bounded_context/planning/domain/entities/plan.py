@@ -5,6 +5,7 @@ from graphlib import CycleError, TopologicalSorter
 from orca_planner.bounded_context.planning.domain.entities.gate import Gate
 from orca_planner.bounded_context.planning.domain.entities.task import (
     Attempt,
+    Binding,
     Dispatch,
     Evidence,
     Task,
@@ -33,6 +34,12 @@ class WorkflowPin:
 
     ref: str
     params: dict[str, str] = field(default_factory=dict)
+    # Nested workflow instances: path -> "id@version"; "" is the top. Empty for a flat plan.
+    instances: dict[str, str] = field(default_factory=dict)
+
+    def refs(self) -> tuple[str, ...]:
+        """Distinct workflow versions: the top ref first, then each instance in path order."""
+        return tuple(dict.fromkeys([self.ref, *self.instances.values()]))
 
 
 @dataclass
@@ -50,6 +57,8 @@ class Plan:
     # Step inputs another plan hands over through a program link. No task of this plan
     # produces them. Sorted and unique; empty for every plan outside a program.
     imports: tuple[str, ...] = ()
+    # Global-context names -> the producers behind them. None: every task output is global.
+    exports: dict[str, tuple[Binding, ...]] | None = None
 
     @classmethod
     def create(
@@ -92,6 +101,7 @@ class Plan:
             tuple(TopologicalSorter(graph).static_order())
         except CycleError as error:
             raise WorkflowGate(f"Dependency cycle: {error.args[1]}.") from error
+        self._check_bindings()
         if missing_inputs := self._missing_inputs(list(self.tasks)):
             raise WorkflowGate(
                 "Some inputs are produced by no earlier task: "
@@ -114,17 +124,92 @@ class Plan:
         self.settle()
         return True
 
+    def _check_bindings(self) -> None:
+        """Every binding names an upstream task that declares the output; so does every export."""
+        bad_bindings: dict[str, list[str]] = {}
+        for key, task in self.tasks.items():
+            bindings = task.definition.bindings
+            if bindings is None:
+                continue
+            upstream = self.ancestors(key)
+            bad = [
+                name
+                for name, b in bindings.items()
+                if name not in task.definition.inputs
+                or b.task not in self.tasks
+                or b.task not in upstream
+                or b.output not in self.tasks[b.task].definition.outputs
+            ]
+            if bad:
+                bad_bindings[key] = bad
+        bad_exports = [
+            name
+            for name, bs in (self.exports or {}).items()
+            if any(
+                b.task not in self.tasks or b.output not in self.tasks[b.task].definition.outputs
+                for b in bs
+            )
+        ]
+        if bad_bindings or bad_exports:
+            metadata: dict[str, object] = {}
+            if bad_bindings:
+                metadata["bad_bindings"] = bad_bindings
+            if bad_exports:
+                metadata["bad_exports"] = bad_exports
+            raise WorkflowGate(
+                "Some bindings name a task that is not an upstream producer: "
+                f"{bad_bindings or bad_exports}.",
+                metadata,
+            )
+
     @property
     def finished(self) -> bool:
         return self.next_step == "review"
 
     @property
+    def composed(self) -> bool:
+        return bool(self.workflow and self.workflow.instances)
+
+    def _is_verify(self, key: str) -> bool:
+        definition = self.tasks[key].definition
+        return definition.step_id == "verify" or (self.composed and definition.profile == "verify")
+
+    def verified_in(self, path: str) -> bool:
+        """A task under the instance path ran a `verify` step (or profile, when composed)."""
+        return any(self.status(k) == "completed" and self._is_verify(k) for k in self.scope(path))
+
+    @property
     def verified(self) -> bool:
         """A task running a workflow `verify` step completed, with evidence for every check."""
-        return any(
-            t.definition.step_id == "verify" and self.status(k) == "completed"
-            for k, t in self.tasks.items()
+        return self.verified_in("")
+
+    def _origin(self, key: str) -> str:
+        while (t := self.tasks.get(key)) is not None and t.definition.split_from:
+            key = t.definition.split_from
+        return key
+
+    def instance_path(self, key: str) -> str:
+        """The path of the instance a node belongs to; '' for a top-level node."""
+        return self._origin(key).rpartition(".")[0]
+
+    def instance_of(self, key: str) -> str | None:
+        """The "id@version" of the nested instance a node belongs to; None at the top."""
+        path = self.instance_path(key)
+        return self.workflow.instances.get(path) if self.workflow and path else None
+
+    def scope(self, path: str) -> tuple[str, ...]:
+        """Task IDs under the instance path ('' = all); a split child counts under its origin."""
+        return tuple(
+            k
+            for k in self.tasks
+            if path == "" or (p := self.instance_path(k)) == path or p.startswith(path + ".")
         )
+
+    def finished_in(self, path: str) -> bool:
+        return all(self.status(k) in {"completed", "skipped"} for k in self.scope(path))
+
+    def failed_attempts_in(self, path: str) -> int:
+        return sum(a.failure is not None for k in self.scope(path) for a in self.tasks[k].attempts)
 
     @property
     def failed_attempts(self) -> int:
@@ -239,12 +324,23 @@ class Plan:
         )
 
     def producers(self, output: str) -> tuple[str, ...]:
-        """Workflow-defined tasks (split_from is None) that declare `output`, in task order."""
+        """Workflow-defined tasks (split_from is None) that declare `output`, in task order.
+
+        With exports, the producers behind that global name.
+        """
+        if self.exports is not None:
+            return tuple(b.task for b in self.exports.get(output, ()))
         return tuple(
             key
             for key, task in self.tasks.items()
             if task.definition.split_from is None and output in task.definition.outputs
         )
+
+    def exported_name(self, output: str) -> str:
+        """The producing task's own name for a global name; `output` itself without exports."""
+        if self.exports is None or not (found := self.exports.get(output)):
+            return output
+        return found[0].output
 
     def importers(self, name: str) -> tuple[str, ...]:
         """Leaf tasks (no children) that need imported input `name`.
@@ -255,6 +351,11 @@ class Plan:
         found: list[str] = []
         for key, task in self.tasks.items():
             if task.children or not self._takes(key, name):
+                continue
+            bindings = task.definition.bindings
+            if bindings is not None:
+                if name != "request" and name not in bindings:
+                    found.append(key)
                 continue
             if any(
                 node in self.tasks and name in self.tasks[node].definition.outputs
@@ -361,9 +462,12 @@ class Plan:
             if definition.step is None:
                 continue
             produced = {"request", *self.imports}
-            for node in self._ancestors(key):
-                if node in self.tasks:
-                    produced.update(self.tasks[node].definition.outputs)
+            if definition.bindings is not None:
+                produced.update(definition.bindings)
+            else:
+                for node in self._ancestors(key):
+                    if node in self.tasks:
+                        produced.update(self.tasks[node].definition.outputs)
             if absent := [name for name in definition.inputs if name not in produced]:
                 missing[key] = absent
         return missing
@@ -451,6 +555,7 @@ class Plan:
             requires=(*parent.requires, *child.requires),
             step=child.step or parent.step,
             params=child.params or dict(parent.params),
+            bindings=child.bindings if child.bindings is not None else parent.bindings,
             reads_forbidden=tuple(dict.fromkeys((*parent.reads_forbidden, *child.reads_forbidden))),
             skills=child.skills or parent.skills,
             agents=child.agents or parent.agents,
@@ -511,6 +616,8 @@ class Plan:
         definition = self.task(key).definition
         if definition.step is None:
             return {}
+        if definition.bindings is not None:
+            return self._bound(definition)
         order: list[str] = []
         frontier = list(definition.requires)
         while frontier:  # breadth first: nearer ancestors win
@@ -532,11 +639,25 @@ class Plan:
                     found[name] = self.request
         return found
 
+    def _bound(self, definition: TaskDefinition) -> dict[str, str]:
+        """Each input read through its binding; nothing is searched upstream."""
+        found: dict[str, str] = {}
+        bindings = definition.bindings or {}
+        for name in definition.inputs:
+            if (b := bindings.get(name)) is not None:
+                delivered = self._delivered(b.task) if b.task in self.tasks else None
+                if delivered and b.output in delivered:
+                    found[name] = delivered[b.output]
+            elif name == "request":
+                found[name] = self.request
+        return found
+
     def compile(
         self,
         definitions: list[TaskDefinition],
         gates: dict[str, Gate],
         imports: tuple[str, ...] = (),
+        exports: dict[str, tuple[Binding, ...]] | None = None,
     ) -> bool:
         """Store a whole harness and seal it; the same harness again changes nothing."""
         wanted = tuple(sorted(set(imports)))
@@ -547,12 +668,14 @@ class Plan:
             if (
                 same
                 and wanted == self.imports
+                and exports == self.exports
                 and self.gates.keys() == gates.keys()
                 and all(self.gates[k].same_shape(g) for k, g in gates.items())
             ):
                 return False
             raise WorkflowGate("The task graph is sealed with a different harness.")
         self.imports = wanted
+        self.exports = exports
         for definition in definitions:
             self.put(definition)
         self.gates = gates
