@@ -169,7 +169,7 @@ class WorkflowService:
                 k: WorkflowNodeDto(
                     kind=n.kind,
                     label=n.label,
-                    uses=str(n.uses),
+                    uses=n.reference,
                     with_params=dict(n.with_),
                     resolve=None if n.resolve is None else str(n.resolve),
                     by=n.decider,
@@ -295,7 +295,10 @@ class WorkflowService:
         self.usage.pin(parsed.id, parsed.version, plan_id)
 
     def _stats(self, workflow: Workflow) -> RunStatsDto:
-        started = [p for p in self.usage.pinned_by(workflow.id, workflow.version)]
+        # Only plan pins are runs; a workflow file that uses this version is not.
+        started = [
+            p for p in self.usage.pinned_by(workflow.id, workflow.version) if p.startswith("plan:")
+        ]
         runs = self.runs.runs(workflow.id, workflow.version)
         return RunStatsDto(
             started=len(started),
