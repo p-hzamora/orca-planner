@@ -2,7 +2,7 @@
 
 ```text
 orca-planner workflow list [--status draft|tested]
-orca-planner workflow show ID[@V] [--mermaid]
+orca-planner workflow show ID[@V] [--mermaid] [--expand PATH|all]...
 orca-planner workflow validate FILE|ID[@V]
 orca-planner workflow create ID [--from FILE] [--user] --yes
 orca-planner workflow edit ID [--from FILE] [--user] --yes
@@ -23,13 +23,16 @@ orca-planner repo is a worked example (steps, workflow, `install.sh`).
 - `create` writes draft version 1. `edit` changes an unpinned draft in place; a tested or pinned
   version gets a new draft.
 - `promote` marks a version `tested`; refused with `promotion_refused` until a plan from it
-  finished with its `verify` step completed.
-- `export` writes the workflow and every step version it pins to one bundle. `import` adds the
+  finished with its `verify` step completed, or while it uses a `draft` sub-workflow
+  (`metadata.drafts`).
+- `export` writes the workflow, every sub-workflow and every step version they pin to one bundle. `import` adds the
   bundle's new versions, all or nothing: a version present with different content is refused with
   `bundle_conflict`.
 - `delete` removes one version, or every version in the chosen layer (project, or `--user`).
   Refused with `in_use` (`metadata.pinned_by`) while plans pin it. Plans copy their tasks at
   creation, so `--force` is safe for them: it deletes the version and drops its pins and runs.
+  A version another workflow uses (`workflow:W@V` in `pinned_by`) is refused even with
+  `--force`: edit or delete that workflow first.
 
 ## Workflow file (`workflows/ID/V.yaml`)
 
@@ -97,4 +100,47 @@ the evidence, stop if nothing supports a branch), lists the branches and the nod
 to, then the step's prompt, the request and what earlier tasks produced. Record the answer with
 `decision resolve PLAN NODE BRANCH --reason "WHY" --yes`; the reason is required and lands on
 the gate (`reason`) and in the `decided` event (`by: agent`).
+## Sub-workflows
+
+A node may run a whole workflow: `uses: workflow:ID@V`, drawn `[[Label]]`. Only `uses`,
+`with` and `outputs` are allowed on it; the version must be pinned. `examples/jira-workflow/`
+in the orca-planner repo wraps `feature-tdd` this way.
+
+```yaml
+id: jira-workflow
+params:
+  merge_request: {type: bool, default: 'true'}
+diagram: |
+  flowchart TD
+    intake[Read ticket] --> build[[Build with feature-tdd]]
+    build --> close[Close ticket]
+nodes:
+  intake: {uses: jira-intake@1}
+  build:  {uses: workflow:feature-tdd@1, with: {merge_request: params.merge_request}}
+  close:  {uses: jira-close@1}
+```
+
+- Interface: a workflow may list `inputs: [NAME, ...]` (names it takes from the enclosing
+  context) and `outputs: [NAME, ...]` (names it publishes, each produced by one inner node).
+  Without them it publishes nothing.
+- Contexts: a step's input resolves from its own workflow first, then each enclosing one, then
+  the global (top) one; the nearest producer wins. Only declared `outputs` reach the enclosing
+  context. Two producers of one name in a context are refused; rename on the using node with
+  `outputs: {INNER: OUTER}`, e.g. the same sub-workflow used twice.
+- Pass-through: a name in the innermost workflow's `inputs:` resolves outward through levels
+  that do not declare it. Validated alone, such an intermediate workflow is refused (`needs
+  inputs [...] that no enclosing context provides`): give it `inputs:` to save it on its own.
+- `with:` sets inner params: a literal, or `params.X` to forward the outer param. Unknown
+  params, wrong types and unset params without default are refused.
+- A cycle of workflows is refused, naming each one (`a@1 -> b@1 -> a@1`).
+- `plan create` expands it once: inner tasks and gates get the node path as prefix
+  (`build.specify`, nested `build.review.check`). Edges into the node lead to its entry nodes,
+  edges out leave from its exit nodes. Inner gates are resolved by path:
+  `decision resolve PLAN build.approve approved --yes`. `needs_human` lists them by path.
+- An outer loop back before the node reopens every inner node that ran; an inner loop stays
+  inside.
+- `workflow show` and `plan show` draw it collapsed; `--expand PATH` (repeat it for nested
+  paths) or `--expand all` draws it as a subgraph, with task statuses in `plan show`. An
+  unknown path is refused with `invalid_usage` (`metadata.valid`).
+
 Errors: `invalid_workflow` (`metadata.errors`), `unknown_workflow`.

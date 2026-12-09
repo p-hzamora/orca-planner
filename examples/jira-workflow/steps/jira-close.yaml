@@ -1,0 +1,13 @@
+id: jira-close
+kind: task
+description: Comment on the Jira ticket with what was delivered and move it to Done.
+inputs:
+- ticket
+outputs:
+- ticket_update
+prompt: |
+  Comment on the ticket with a short summary of the change and a link to the merge request or
+  commit that delivered it. Then move the ticket to Done. Record the comment and the new status.
+done_when:
+- the ticket has a comment that links the delivery
+- the ticket is in Done

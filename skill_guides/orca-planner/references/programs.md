@@ -38,6 +38,9 @@ of plan `a`; list several with commas. Every edge names at least one output.
   cycles between plans, an output the producer does not declare or declares twice, one from a
   task that may not run, an output no consumer task takes, and with `hitl: false` any open
   decision. Same file again: `unchanged`; another file with the same ID: `program_exists`.
+- With sub-workflows an edge names only global-context outputs: top-level ones and those a
+  sub-workflow publishes in its `outputs:`. An inner private output is refused as not declared.
+  An inner step that takes an imported output needs the name in the top workflow's `inputs:`.
 - A consumer task waits only for the producer task of the output it imports, not the whole
   producer plan. Its brief's `imports` point at that task's archived output.
 - Tasks of different plans whose `writes` overlap run in program order. A failed producer blocks

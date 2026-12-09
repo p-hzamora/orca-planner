@@ -67,6 +67,6 @@ Load a reference only when its condition applies:
 | Linking several plans that hand outputs to each other (`program compile`, `--program`) | `programs` |
 | Building a plan by hand: `task put`, `plan seal`, or a harness with `diagram compile` | `diagrams` |
 | Listing, writing, editing or previewing reusable steps (`step ...`) | `steps` |
-| Listing, writing, validating, promoting, exporting or importing workflows (`workflow ...`) | `workflows` |
+| Listing, writing, validating, promoting, exporting or importing workflows (`workflow ...`); sub-workflows (`uses: workflow:ID@V`, `build.specify` task IDs, `--expand`) | `workflows` |
 | Prior conclusions in briefs, the `conclude` step, memory adapters | `memory` |
 | Store location, backends, settings, `config.toml`, where files live, any error code | `store` |
