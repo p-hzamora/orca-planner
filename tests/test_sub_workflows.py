@@ -528,7 +528,10 @@ def test_t7a_forwarded_param_drives_the_inner_decision(capsys: pytest.CaptureFix
     store_workflow("inner-p", INNER_P)
     store_workflow("outer-p", OUTER_P)
     store_workflow(
-        "outer-lit", OUTER_P.replace("with: {fast: params.fast}", "with: {fast: 'false'}")
+        "outer-lit",
+        OUTER_P.replace("id: outer-p", "id: outer-lit").replace(
+            "with: {fast: params.fast}", "with: {fast: 'false'}"
+        ),
     )
     f1 = create(capsys, "f1", "outer-p@1", "--param", "fast=false")
     assert f1["gates"]["build.choice"]["resolution"] == "slow"
@@ -605,8 +608,8 @@ def test_t8a_inner_approval_is_resolved_by_its_node_path(
     assert shown["ready"] == []
     assert shown["gates"]["build.ok"]["resolution"] is None
     assert "build.ok" in shown["tasks"]["close"]["blockers"]
-    brief = call(capsys, "decision", "brief", "h", "build.ok")
-    assert "build.ok (ok@1, in inner@1)" in brief["content"]
+    # An approval has no decision brief (main refuses one: "is not a decision"); it is
+    # resolved by its node path.
     result = call(capsys, "decision", "resolve", "h", "build.ok", "approved", "--yes")
     assert result["gates"]["build.ok"]["resolution"] == "approved"
     assert result["ready"] == ["close"]
