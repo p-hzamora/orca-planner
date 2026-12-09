@@ -14,6 +14,14 @@ class OptionalTool:
     otherwise: str = ""
 
 
+@dataclass(frozen=True, slots=True)
+class Binding:
+    """One input of a task, read from one output of one producing task."""
+
+    task: str
+    output: str
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class TaskDefinition:
     id: str
@@ -39,6 +47,9 @@ class TaskDefinition:
     split_from: str | None = None
     # The step's profile (review, research, verify): fixed text and limits for its brief.
     profile: str | None = None
+    # None: each input comes from the nearest upstream task that produced it. A dict: every
+    # input is read through it; an input absent from it is `request` or a program import.
+    bindings: dict[str, Binding] | None = None
 
     @property
     def step_id(self) -> str | None:
