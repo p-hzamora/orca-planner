@@ -84,7 +84,9 @@ from orca_planner.bounded_context.workflow.infrastructure.outbound.yaml_steps im
     Layer,
     ProjectRegistry,
     RegisteringStore,
+    WorkflowReferenceUsageAdapter,
     WorkflowStepUsage,
+    WorkflowUsageAdapter,
     YamlStepCodec,
     step_store,
 )
@@ -155,7 +157,9 @@ def build_workflows() -> WorkflowService:
         store=RegisteringStore(workflow_store(layers), ProjectRegistry(user, project)),
         codec=YamlWorkflowCodec(),
         steps=build_steps(),
-        usage=PinRegistry(layers),
+        usage=WorkflowUsageAdapter(
+            PinRegistry(layers), WorkflowReferenceUsageAdapter(project, user)
+        ),
         runs=RunRegistry(layers),
         bundles=YamlBundleCodec(),
     )

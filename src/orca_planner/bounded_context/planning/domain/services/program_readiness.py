@@ -185,5 +185,5 @@ def imported_inputs(
     found: dict[str, ImportedInput] = {}
     for name, source in taken:
         delivered = plans[source.plan].delivery(source.task) or {}
-        found[name] = ImportedInput(name, source, delivered[name])
+        found[name] = ImportedInput(name, source, delivered[plans[source.plan].exported_name(name)])
     return found

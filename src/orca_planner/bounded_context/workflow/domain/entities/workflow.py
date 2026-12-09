@@ -8,8 +8,8 @@ from typing import Literal
 from orca_planner.bounded_context.workflow.domain.entities.step import (
     ARTIFACT,
     STEP_ID,
+    WORKFLOW_PREFIX,
     Step,
-    StepKind,
     StepRef,
 )
 from orca_planner.shared.graph import loop_edges
@@ -18,6 +18,8 @@ from orca_planner.shared.paths import conflicts
 WorkflowStatus = Literal["draft", "tested", "deprecated"]
 STATUSES: tuple[WorkflowStatus, ...] = ("draft", "tested", "deprecated")
 ParamType = Literal["bool", "str"]
+NodeKind = Literal["task", "decision", "approval", "workflow"]
+FORWARD = "params."
 _RULE = re.compile(
     r"\s*(?P<then>[^\s]+)\s+if\s+params\.(?P<param>[a-z][a-z0-9_]*)"
     r"(?:\s*==\s*(?P<quote>['\"]?)(?P<value>[^'\"]*)(?P=quote))?\s+else\s+(?P<otherwise>[^\s]+)\s*"
@@ -70,8 +72,9 @@ class WorkflowParam:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class WorkflowNode:
     key: str
-    kind: StepKind
+    kind: NodeKind
     label: str
+    # A step or, when kind is "workflow", a workflow.
     uses: StepRef
     with_: Mapping[str, str] = field(default_factory=dict)
     resolve: Resolve | None = None
@@ -81,6 +84,13 @@ class WorkflowNode:
     when: Mapping[str, str] = field(default_factory=dict)
     # How many times a branch that loops back may be taken; None means the default.
     max_loops: int | None = None
+    # Workflow nodes only: the sub-workflow's output name -> the name used in this workflow.
+    outputs: Mapping[str, str] = field(default_factory=dict)
+
+    @property
+    def reference(self) -> str:
+        """`workflow:id@v` for a workflow node, else the step reference."""
+        return f"{WORKFLOW_PREFIX}{self.uses}" if self.kind == "workflow" else str(self.uses)
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,6 +113,12 @@ class Workflow:
     nodes: Mapping[str, WorkflowNode]
     edges: tuple[Edge, ...]
     params: Mapping[str, WorkflowParam] = field(default_factory=dict)
+    # Names needed from the enclosing context, and names published to it.
+    inputs: tuple[str, ...] = ()
+    outputs: tuple[str, ...] = ()
+
+    def has_workflows(self) -> bool:
+        return any(node.kind == "workflow" for node in self.nodes.values())
 
     def loops(self) -> set[tuple[str, str]]:
         """Edges that go back to an earlier node: the labelled branches that loop."""
@@ -170,6 +186,8 @@ class Workflow:
     def _steps(self, lookup: Callable[[StepRef], Step | None]) -> dict[str, Step]:
         found: dict[str, Step] = {}
         for key, node in self.nodes.items():
+            if node.kind == "workflow":
+                continue
             step = lookup(node.uses) if node.uses.version is not None else None
             if step is not None:
                 found[key] = step
@@ -180,7 +198,7 @@ class Workflow:
         steps = self._steps(lookup)
         missing: dict[str, list[str]] = {}
         for key, step in steps.items():
-            produced = {"request"}
+            produced = {"request", *self.inputs}
             for node in self.ancestors(key) & steps.keys():
                 produced.update(steps[node].outputs)
             if absent := [name for name in step.inputs if name not in produced]:
@@ -207,8 +225,18 @@ class Workflow:
             )
         return found
 
-    def problems(self, lookup: Callable[[StepRef], Step | None]) -> list[Problem]:
-        """Every rule this workflow breaks, each with the node it concerns."""
+    def problems(
+        self,
+        lookup: Callable[[StepRef], Step | None],
+        flows: Callable[[StepRef], Workflow | None] | None = None,
+        *,
+        check_inputs: bool = True,
+    ) -> list[Problem]:
+        """Every rule this workflow breaks, each with the node it concerns.
+
+        Composition owns input resolution for workflows that use workflows, and for nested
+        ones (`check_inputs=False`).
+        """
         found: list[Problem] = []
         if not STEP_ID.fullmatch(self.id):
             found.append((None, f"id {self.id!r} must match [a-z][a-z0-9-]*"))
@@ -223,16 +251,90 @@ class Workflow:
                 found.append((None, f"param {name!r} must match [a-z][a-z0-9_]*"))
             if param.type == "bool" and param.default not in (None, "true", "false"):
                 found.append((None, f"bool param {name!r} needs a true or false default"))
+        found += [(None, message) for message in self._interface_problems()]
         for key, node in self.nodes.items():
-            found += [(key, message) for message in self._node_problems(node, lookup)]
-        for key, names in self.missing_inputs(lookup).items():
-            found.append((key, f"needs inputs {names} that no earlier node produces"))
+            found += [(key, message) for message in self._node_problems(node, lookup, flows)]
+        if check_inputs and not self.has_workflows():
+            for key, names in self.missing_inputs(lookup).items():
+                found.append((key, f"needs inputs {names} that no earlier node produces"))
+        return found
+
+    def _interface_problems(self) -> list[str]:
+        found: list[str] = []
+        for name in ("inputs", "outputs"):
+            values: tuple[str, ...] = getattr(self, name)
+            found += [
+                f"{name} entry {value!r} must match [a-z][a-z0-9_]*"
+                for value in values
+                if not ARTIFACT.fullmatch(value)
+            ]
+            if len(values) != len(set(values)):
+                found.append(f"{name} repeats an entry")
+        if overlap := sorted(set(self.inputs) & set(self.outputs)):
+            found.append(f"{overlap} are both inputs and outputs")
+        return found
+
+    def _workflow_node_problems(
+        self, node: WorkflowNode, flows: Callable[[StepRef], Workflow | None] | None
+    ) -> list[str]:
+        if node.uses.version is None:
+            return [f"pin a workflow version: uses {WORKFLOW_PREFIX}{node.uses.id}@VERSION"]
+        found: list[str] = []
+        target = flows(node.uses) if flows is not None else None
+        if flows is not None and target is None:
+            return [f"uses unknown workflow {node.uses}"]
+        if (
+            node.resolve is not None
+            or node.decider is not None
+            or node.when
+            or node.max_loops is not None
+        ):
+            found.append("a workflow node allows only uses, with and outputs")
+        if target is not None and (unknown := sorted(set(node.with_) - set(target.params))):
+            found.append(f"sets parameters {unknown} that {node.uses} does not declare")
+        for name, value in node.with_.items():
+            param = target.params.get(name) if target is not None else None
+            if value.startswith(FORWARD):
+                source = self.params.get(value.removeprefix(FORWARD))
+                if source is None:
+                    found.append(f"{value} is not a parameter of this workflow")
+                elif param is not None and source.type != param.type:
+                    found.append(
+                        f"forwards {source.type} parameter {value.removeprefix(FORWARD)!r} "
+                        f"into {param.type} parameter {name!r}"
+                    )
+            elif param is not None and param.type == "bool" and value not in ("true", "false"):
+                found.append(f"parameter {name!r} must be true or false")
+        if target is not None and (
+            unknown := [name for name in node.outputs if name not in target.outputs]
+        ):
+            found += [
+                f"renames output {name!r} that {node.uses} does not publish" for name in unknown
+            ]
+        found += [
+            f"output name {value!r} must match [a-z][a-z0-9_]*"
+            for value in node.outputs.values()
+            if not ARTIFACT.fullmatch(value)
+        ]
+        renamed = list(node.outputs.values())
+        found += [
+            f"renames two outputs to {value!r}"
+            for value in dict.fromkeys(renamed)
+            if renamed.count(value) > 1
+        ]
         return found
 
     def _node_problems(
-        self, node: WorkflowNode, lookup: Callable[[StepRef], Step | None]
+        self,
+        node: WorkflowNode,
+        lookup: Callable[[StepRef], Step | None],
+        flows: Callable[[StepRef], Workflow | None] | None = None,
     ) -> list[str]:
+        if node.kind == "workflow":
+            return self._workflow_node_problems(node, flows)
         found: list[str] = []
+        if node.outputs:
+            found.append("outputs is only for workflow nodes")
         if node.uses.version is None:
             found.append(f"pin a step version: uses {node.uses.id}@VERSION")
             return found

@@ -49,6 +49,11 @@ class PlanDto:
     gates: dict[str, GateDto]
     # Problems that did not stop the command, such as an unreachable memory store.
     warnings: tuple[str, ...] = ()
+    # Composed plans only: every workflow version, the instance paths and their drawing.
+    pins: tuple[str, ...] = ()
+    instances: dict[str, str] = field(default_factory=dict)
+    mermaid: str = ""
+    paths: tuple[str, ...] = ()
 
     @classmethod
     def from_plan(
@@ -57,6 +62,7 @@ class PlanDto:
         outcome: Literal["saved", "unchanged", "current"],
         warnings: tuple[str, ...] = (),
     ) -> Self:
+        instances = dict(plan.workflow.instances) if plan.workflow else {}
         return cls(
             plan.id,
             plan.request,
@@ -97,6 +103,8 @@ class PlanDto:
                 for k, g in plan.gates.items()
             },
             warnings,
+            plan.workflow.refs() if plan.workflow and instances else (),
+            instances,
         )
 
 

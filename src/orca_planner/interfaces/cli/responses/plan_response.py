@@ -10,6 +10,11 @@ class OptionalToolResponse(Response):
     otherwise: str = ""
 
 
+class BindingResponse(Response):
+    task: str
+    output: str
+
+
 class DefinitionResponse(Response):
     id: str
     objective: str
@@ -30,6 +35,7 @@ class DefinitionResponse(Response):
     optional: tuple[OptionalToolResponse, ...] = ()
     split_from: str | None = None
     profile: str | None = None
+    bindings: dict[str, BindingResponse] | None = None
 
 
 class EvidenceResponse(Response):
@@ -96,6 +102,10 @@ class PlanResponse(Response):
     ready: tuple[str, ...]
     gates: dict[str, GateResponse] = {}
     warnings: tuple[str, ...] = ()
+    pins: tuple[str, ...] = ()
+    instances: dict[str, str] = {}
+    mermaid: str = ""
+    paths: tuple[str, ...] = ()
 
 
 class PlanSummaryResponse(Response):
