@@ -30,12 +30,17 @@ class CreatePlanHandler:
         pin = None
         if command.workflow is not None:
             compiled = self.catalog.compile(command.workflow, command.params)
-            pin = WorkflowPin(ref=compiled.ref, params=dict(compiled.params))
+            pin = WorkflowPin(
+                ref=compiled.ref,
+                params=dict(compiled.params),
+                instances=dict(compiled.instances),
+            )
         plan = Plan.create(command.id, command.request, hitl=command.hitl, workflow=pin)
         if compiled is not None:
             plan.compile(
                 [d.definition() for d in compiled.tasks],
                 {k: Gate(**g.model_dump()) for k, g in compiled.gates.items()},
+                exports=compiled.to_exports(),
             )
         async with self.uow.write(create=True) as repository:
             existing = await repository.find(plan.id)
@@ -47,10 +52,11 @@ class CreatePlanHandler:
                 ):
                     return PlanDto.from_plan(existing, "unchanged")
                 raise PlanExists(f"Plan {plan.id!r} already exists with different inputs.")
-            if compiled is not None:
+            if pin is not None:
                 # Pin before saving: a stale pin only freezes a version, a missing one would
                 # let the workflow change under a running plan.
-                self.catalog.pin(compiled.ref, plan.id)
+                for ref in pin.refs():
+                    self.catalog.pin(ref, plan.id)
             await repository.save(plan)
             await repository.log(plan.id, transitions(None, plan))
             return PlanDto.from_plan(plan, "saved")
