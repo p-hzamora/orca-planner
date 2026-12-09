@@ -12,9 +12,10 @@ from typing import Any, cast
 import yaml
 
 from orca_planner.bounded_context.workflow.domain.entities.run import RunRecord
-from orca_planner.bounded_context.workflow.domain.entities.step import StepKind, StepRef
+from orca_planner.bounded_context.workflow.domain.entities.step import parse_uses
 from orca_planner.bounded_context.workflow.domain.entities.workflow import (
     Edge,
+    NodeKind,
     ParamType,
     Resolve,
     Workflow,
@@ -37,8 +38,18 @@ from orca_planner.shared.mermaid import (
     parse_flowchart,
 )
 
-FIELDS = {"id", "version", "status", "description", "params", "diagram", "nodes"}
-NODE_FIELDS = {"uses", "with", "resolve", "by", "when", "max_loops"}
+FIELDS = {
+    "id",
+    "version",
+    "status",
+    "description",
+    "params",
+    "inputs",
+    "outputs",
+    "diagram",
+    "nodes",
+}
+NODE_FIELDS = {"uses", "with", "resolve", "by", "when", "max_loops", "outputs"}
 
 
 def _scalar(value: object) -> str:
@@ -69,6 +80,15 @@ def _params(raw: object, report: Report) -> dict[str, WorkflowParam]:
     return params
 
 
+def _names(raw: object, key: str, report: Report) -> tuple[str, ...]:
+    if raw is None:
+        return ()
+    if not isinstance(raw, list) or not all(isinstance(item, str) for item in raw):
+        report.add(None, f"{key} must be a list of names")
+        return ()
+    return tuple(raw)
+
+
 class YamlWorkflowCodec:
     def decode(self, text: str) -> Workflow:
         report = Report()
@@ -92,13 +112,15 @@ class YamlWorkflowCodec:
             version = 1
         status = data.get("status", "draft")
         params = _params(data.get("params"), report)
+        inputs = _names(data.get("inputs"), "inputs", report)
+        outputs = _names(data.get("outputs"), "outputs", report)
         raw_nodes = data.get("nodes")
         if not isinstance(raw_nodes, dict):
             report.add(None, "nodes must map each diagram node to the step it uses")
             raw_nodes = {}
         if not isinstance(data.get("diagram"), str):
             report.raise_if_any(InvalidWorkflow)
-        graph = parse_flowchart(data["diagram"], diagram_start(text), report)
+        graph = parse_flowchart(data["diagram"], diagram_start(text), report, workflows=True)
         check_branches(graph, report, outcomes=True)
         check_cycles(graph, report, loops=True)
         nodes: dict[str, WorkflowNode] = {}
@@ -110,14 +132,30 @@ class YamlWorkflowCodec:
             if not isinstance(spec, dict) or set(spec) - NODE_FIELDS or "uses" not in spec:
                 report.add(
                     key,
-                    "needs a map with uses, and optionally with, resolve, by, when and max_loops",
+                    "needs a map with uses, and optionally with, resolve, by, when, max_loops and outputs",
                 )
                 continue
             try:
-                uses = StepRef.parse(str(spec["uses"]))
+                use_kind, uses = parse_uses(str(spec["uses"]))
             except PlannerError as error:
                 report.add(key, error.message, graph.lines[key])
                 continue
+            if kind == "workflow" and use_kind != "workflow":
+                report.add(
+                    key,
+                    "is drawn [[...]] but uses a step; use workflow:ID@V",
+                    graph.lines[key],
+                )
+                continue
+            if kind != "workflow" and use_kind == "workflow":
+                report.add(key, "uses a workflow, so draw it [[Label]]", graph.lines[key])
+                continue
+            renames = spec.get("outputs") or {}
+            if not isinstance(renames, dict) or not all(
+                isinstance(k, str) and isinstance(v, str) for k, v in renames.items()
+            ):
+                report.add(key, "outputs must map output names to names")
+                renames = {}
             given = spec.get("with") or {}
             if not isinstance(given, dict):
                 report.add(key, "with must map step parameters to values")
@@ -146,7 +184,7 @@ class YamlWorkflowCodec:
                 max_loops = None
             nodes[key] = WorkflowNode(
                 key=key,
-                kind=cast(StepKind, kind),
+                kind=cast(NodeKind, kind),
                 label=graph.labels.get(key, ""),
                 uses=uses,
                 with_={str(k): _scalar(v) for k, v in given.items()},
@@ -154,6 +192,7 @@ class YamlWorkflowCodec:
                 decider=decider,
                 when={str(k): v for k, v in when.items()},
                 max_loops=max_loops,
+                outputs=dict(renames),
             )
         for key in raw_nodes:
             if key not in graph.kinds:
@@ -168,6 +207,8 @@ class YamlWorkflowCodec:
             nodes=nodes,
             edges=tuple(Edge(s, t, label) for s, t, label, _ in graph.edges),
             params=params,
+            inputs=inputs,
+            outputs=outputs,
         )
 
     def encode(self, workflow: Workflow) -> str:
@@ -182,12 +223,18 @@ class YamlWorkflowCodec:
                 name: {"type": p.type, "default": p.default, "description": p.description}
                 for name, p in workflow.params.items()
             }
+        if workflow.inputs:
+            document["inputs"] = list(workflow.inputs)
+        if workflow.outputs:
+            document["outputs"] = list(workflow.outputs)
         document["diagram"] = workflow.diagram.rstrip("\n") + "\n"
         nodes: dict[str, Any] = {}
         for key, node in workflow.nodes.items():
-            entry: dict[str, Any] = {"uses": str(node.uses)}
+            entry: dict[str, Any] = {"uses": node.reference}
             if node.with_:
                 entry["with"] = dict(node.with_)
+            if node.outputs:
+                entry["outputs"] = dict(node.outputs)
             if node.resolve is not None:
                 entry["resolve"] = str(node.resolve)
             if node.decider is not None:
