@@ -12,7 +12,7 @@ from orca_planner.bounded_context.workflow.domain.entities.step import (
     StepKind,
     StepRef,
 )
-from orca_planner.shared.graph import back_edges
+from orca_planner.shared.graph import loop_edges
 from orca_planner.shared.paths import conflicts
 
 WorkflowStatus = Literal["draft", "tested", "deprecated"]
@@ -106,7 +106,17 @@ class Workflow:
 
     def loops(self) -> set[tuple[str, str]]:
         """Edges that go back to an earlier node: the labelled branches that loop."""
-        return back_edges(self.nodes, ((e.source, e.target) for e in self.edges))
+        return loop_edges(
+            self.nodes,
+            (
+                (e.source, e.target, e.label is not None and self._kind(e.source) != "task")
+                for e in self.edges
+            ),
+        )
+
+    def _kind(self, key: str) -> str | None:
+        node = self.nodes.get(key)
+        return node.kind if node else None
 
     def _labelled(self, key: str, back: bool) -> dict[str, tuple[str, ...]]:
         loops = self.loops()

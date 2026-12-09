@@ -13,7 +13,7 @@ from typing import Any
 import yaml
 
 from orca_planner.exceptions.base import PlannerError
-from orca_planner.shared.graph import back_edges
+from orca_planner.shared.graph import cyclic, loop_edges
 
 NODE_ID = re.compile(r"[a-z][a-z0-9_-]*")
 _HEADER = re.compile(r"flowchart\s+(TD|LR)")
@@ -114,17 +114,21 @@ def parse_flowchart(diagram: str, offset: int, report: Report) -> Graph:
 def check_cycles(graph: Graph, report: Report, *, loops: bool = False) -> None:
     """Refuse cycles; with `loops`, a labelled branch of a decision or approval may go back."""
     if loops:
-        back = back_edges(graph.kinds, ((s, t) for s, t, _, _ in graph.edges))
-        for source, target, label, number in graph.edges:
-            if (source, target) not in back:
-                continue
-            if graph.kinds.get(source) == "task" or label is None:
-                report.add(
-                    source,
-                    f"the edge to {target} goes back to an earlier node; only a labelled "
-                    "branch of a decision or approval can loop back",
-                    number,
-                )
+        back = loop_edges(
+            graph.kinds,
+            (
+                (s, t, lb is not None and graph.kinds.get(s) != "task")
+                for s, t, lb, _ in graph.edges
+            ),
+        )
+        rest = [(s, t) for s, t, _, _ in graph.edges if (s, t) not in back]
+        for key in sorted(cyclic(graph.kinds, rest), key=list(graph.kinds).index):
+            report.add(
+                key,
+                "is part of a dependency cycle; only a labelled branch of a decision or "
+                "approval can loop back",
+                graph.lines[key],
+            )
         return
     successors: dict[str, set[str]] = {key: set() for key in graph.kinds}
     for source, target, _, _ in graph.edges:

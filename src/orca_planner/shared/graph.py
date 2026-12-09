@@ -3,34 +3,58 @@
 from collections.abc import Iterable
 
 
-def back_edges(nodes: Iterable[str], edges: Iterable[tuple[str, str]]) -> set[tuple[str, str]]:
-    """Edges that close a cycle, found depth-first from the nodes in their drawn order.
+def _reaches(successors: dict[str, set[str]], start: str, goal: str) -> bool:
+    seen: set[str] = set()
+    stack = [start]
+    while stack:
+        node = stack.pop()
+        if node == goal:
+            return True
+        if node not in seen:
+            seen.add(node)
+            stack.extend(successors.get(node, ()))
+    return False
 
-    Removing them leaves the graph acyclic, so the rest gives the run order and these are
-    the loops: an edge to a node still on the current path goes back to an earlier node.
+
+def loop_edges(
+    nodes: Iterable[str], edges: Iterable[tuple[str, str, bool]]
+) -> set[tuple[str, str]]:
+    """The branches that go back to an earlier node.
+
+    `edges` are (source, target, is_branch); only a branch (a labelled edge out of a decision
+    or approval) can loop. Every other edge is kept. Branches then join one by one, those
+    pointing to a node drawn later first; a branch that would close a cycle is a loop. What
+    remains is acyclic unless plain edges form a cycle on their own, which callers report.
     """
-    order = list(dict.fromkeys(nodes))
-    successors: dict[str, list[str]] = {key: [] for key in order}
-    for source, sink in edges:
-        successors.setdefault(source, []).append(sink)
-        successors.setdefault(sink, [])
+    order = {key: i for i, key in enumerate(dict.fromkeys(nodes))}
+    successors: dict[str, set[str]] = {}
+    branches: list[tuple[str, str]] = []
+    for source, target, branch in edges:
+        if branch:
+            branches.append((source, target))
+        else:
+            successors.setdefault(source, set()).add(target)
+
+    def backwards(edge: tuple[str, str]) -> bool:
+        return order.get(edge[1], len(order)) < order.get(edge[0], len(order))
+
+    branches.sort(key=backwards)  # stable: branches to later nodes join first
     found: set[tuple[str, str]] = set()
-    done: set[str] = set()
-    for root in [*order, *successors]:
-        if root in done:
-            continue
-        path = {root}
-        stack = [(root, iter(successors[root]))]
-        while stack:
-            node, rest = stack[-1]
-            target = next(rest, None)
-            if target is None:
-                stack.pop()
-                path.discard(node)
-                done.add(node)
-            elif target in path:
-                found.add((node, target))
-            elif target not in done:
-                path.add(target)
-                stack.append((target, iter(successors[target])))
+    for source, target in branches:
+        if _reaches(successors, target, source):
+            found.add((source, target))
+        else:
+            successors.setdefault(source, set()).add(target)
     return found
+
+
+def cyclic(nodes: Iterable[str], edges: Iterable[tuple[str, str]]) -> set[str]:
+    """Nodes that lie on a cycle."""
+    successors: dict[str, set[str]] = {}
+    for source, target in edges:
+        successors.setdefault(source, set()).add(target)
+    return {
+        key
+        for key in nodes
+        if any(_reaches(successors, nxt, key) for nxt in successors.get(key, ()))
+    }
