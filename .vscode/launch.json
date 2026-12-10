@@ -1,0 +1,18 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "orca-planner CLI (any command)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/scripts/debug_cli.py",
+      "args": ["${input:commandLine}"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": false
+    }
+  ],
+  "inputs": [
+    { "id": "commandLine", "type": "promptString", "description": "full command, e.g. plan list --json", "default": "--help" }
+  ]
+}
