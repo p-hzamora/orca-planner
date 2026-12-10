@@ -34,7 +34,7 @@ orca-planner repo is a worked example (steps, workflow, `install.sh`).
   A version another workflow uses (`workflow:W@V` in `pinned_by`) is refused even with
   `--force`: edit or delete that workflow first.
 
-## Workflow file (`workflows/ID/V.yaml`)
+## Workflow file (`workflows/ID@V.yaml`)
 
 ```yaml
 id: review

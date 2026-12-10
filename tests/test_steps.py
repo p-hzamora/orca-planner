@@ -70,7 +70,7 @@ def test_create_is_idempotent_and_refuses_existing_ids(
         "project",
         1,
     )
-    assert Path(".orca-planner/steps/lint/1.yaml").is_file()
+    assert Path(".orca-planner/steps/lint@1.yaml").is_file()
     assert call(capsys, "step", "create", "lint", "--from", path, "--yes")["outcome"] == "unchanged"
     changed = write("lint2.yaml", STEP.replace("Lint the code.", "Lint everything."))
     error = call(capsys, "step", "create", "lint", "--from", changed, "--yes", code=1)
@@ -101,22 +101,22 @@ def test_invalid_steps_list_every_problem(
 
 def test_editing_keeps_pinned_versions_immutable(capsys: pytest.CaptureFixture[str]) -> None:
     call(capsys, "step", "create", "lint", "--from", write("a.yaml", STEP), "--yes")
-    first = Path(".orca-planner/steps/lint/1.yaml").read_text()
+    first = Path(".orca-planner/steps/lint@1.yaml").read_text()
     edited = write("b.yaml", STEP.replace("Lint the code.", "Lint the code base."))
     assert call(capsys, "step", "edit", "lint", "--from", edited, "--yes")["outcome"] == "saved"
-    assert not Path(".orca-planner/steps/lint/2.yaml").exists()
+    assert not Path(".orca-planner/steps/lint@2.yaml").exists()
     assert call(capsys, "step", "edit", "lint", "--from", edited, "--yes")["outcome"] == "unchanged"
-    Path(".orca-planner/workflows/review").mkdir(parents=True)
-    Path(".orca-planner/workflows/review/1.yaml").write_text("nodes:\n  l: {uses: lint@1}\n")
+    Path(".orca-planner/workflows").mkdir(parents=True)
+    Path(".orca-planner/workflows/review@1.yaml").write_text("nodes:\n  l: {uses: lint@1}\n")
     pinned = call(capsys, "step", "show", "lint@1")
     assert pinned["pinned_by"] == ["workflow:review@1"]
-    pinned_text = Path(".orca-planner/steps/lint/1.yaml").read_text()
+    pinned_text = Path(".orca-planner/steps/lint@1.yaml").read_text()
     assert pinned_text != first
     again = write("c.yaml", STEP.replace("Lint the code.", "Lint and format."))
     versioned = call(capsys, "step", "edit", "lint", "--from", again, "--yes")
     assert (versioned["outcome"], versioned["step"]["version"]) == ("versioned", 2)
     assert versioned["versions"] == [1, 2]
-    assert Path(".orca-planner/steps/lint/1.yaml").read_text() == pinned_text
+    assert Path(".orca-planner/steps/lint@1.yaml").read_text() == pinned_text
     assert call(capsys, "step", "show", "lint")["step"]["version"] == 2
     assert call(capsys, "step", "show", "lint@1")["step"]["description"] == "Lint the code base."
 
@@ -166,7 +166,7 @@ def test_user_store(capsys: pytest.CaptureFixture[str]) -> None:
         capsys, "step", "create", "lint", "--from", write("a.yaml", STEP), "--user", "--yes"
     )
     assert entry["layer"] == "user"
-    assert Path("home/steps/lint/1.yaml").is_file()
+    assert Path("home/steps/lint@1.yaml").is_file()
 
 
 def test_brief_uses_the_fixed_layout(capsys: pytest.CaptureFixture[str]) -> None:

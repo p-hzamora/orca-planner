@@ -143,7 +143,7 @@ def test_string_parameters_compare_with_equals(capsys: pytest.CaptureFixture[str
 def test_create_edit_and_freeze(capsys: pytest.CaptureFixture[str]) -> None:
     created = call(capsys, "workflow", "create", "review", "--from", write(WORKFLOW), "--yes")
     assert (created["outcome"], created["workflow"]["status"]) == ("created", "draft")
-    assert Path(".orca-planner/workflows/review/1.yaml").is_file()
+    assert Path(".orca-planner/workflows/review@1.yaml").is_file()
     assert sorted(call(capsys, "step", "show", "merge")["pinned_by"]) == [
         "workflow:feature-tdd@1",
         "workflow:review@1",
@@ -153,7 +153,7 @@ def test_create_edit_and_freeze(capsys: pytest.CaptureFixture[str]) -> None:
     edited = WORKFLOW.replace("Implement, verify", "Build, verify")
     saved = call(capsys, "workflow", "edit", "review", "--from", write(edited), "--yes")
     assert (saved["outcome"], saved["workflow"]["version"]) == ("saved", 1)
-    path = Path(".orca-planner/workflows/review/1.yaml")
+    path = Path(".orca-planner/workflows/review@1.yaml")
     path.write_text(path.read_text().replace("status: draft", "status: tested"))
     frozen = path.read_text()
     changed = edited.replace("Build, verify", "Build, check")
@@ -220,7 +220,7 @@ def test_user_workflow_pins_are_seen_from_every_project(
     Path("edit.yaml").write_text(SHARED.replace("Capture a request.", "Changed from B."))
     edited = call(capsys, "workflow", "edit", "shared", "--from", "edit.yaml", "--user", "--yes")
     assert (edited["outcome"], edited["workflow"]["version"]) == ("versioned", 2)
-    original = tmp_path / "home/workflows/shared/1.yaml"
+    original = tmp_path / "home/workflows/shared@1.yaml"
     assert "Capture a request." in original.read_text()
 
     # A plan with the same ID in project B is a separate pin.

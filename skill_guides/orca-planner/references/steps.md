@@ -24,7 +24,7 @@ orca-planner step brief ID[@V] [--request FILE] [--input NAME=FILE]... [--param 
   `edit` then writes a new version and `delete` is refused. Removed projects are ignored.
 - `brief` previews exactly what a task running this step receives.
 
-## Step file (`steps/ID/V.yaml`)
+## Step file (`steps/ID@V.yaml`)
 
 ```yaml
 id: verify                 # [a-z][a-z0-9-]*

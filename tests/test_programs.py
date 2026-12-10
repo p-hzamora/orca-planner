@@ -79,11 +79,11 @@ def _write_workflows() -> None:
         "exclusive": (EXCLUSIVE, ""),
     }
     for name, (text, _) in defs.items():
-        path = steps / name / "1.yaml"
+        path = steps / f"{name}@1.yaml"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text.replace('writes: ["api/**"]', 'writes: ["api/**"]'))
     # The contract node writes api/contract/**, the rest node writes api/**.
-    contract = steps / "pcontract" / "1.yaml"
+    contract = steps / "pcontract@1.yaml"
     contract.write_text(contract.read_text().replace('["api/**"]', '["api/contract/**"]'))
     workflows = {
         "producer": (
@@ -99,7 +99,7 @@ def _write_workflows() -> None:
     }
     for name, (diagram, nodes) in workflows.items():
         body = "".join(f"  {line}\n" for line in diagram.splitlines())
-        path = flows / name / "1.yaml"
+        path = flows / f"{name}@1.yaml"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
             f"id: {name}\nversion: 1\nstatus: draft\ndescription: {name}.\n"

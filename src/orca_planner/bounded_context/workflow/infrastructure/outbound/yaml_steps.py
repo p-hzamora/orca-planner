@@ -1,4 +1,4 @@
-"""Steps as YAML files: ``<store>/steps/<id>/<version>.yaml``, one file per version."""
+"""Steps as YAML files: ``<store>/steps/<id>@<version>.yaml``, one file per version."""
 
 import hashlib
 import json
@@ -220,7 +220,12 @@ class Layer:
     writable: bool
 
 
-_VERSION_FILE = re.compile(r"([1-9][0-9]*)\.yaml")
+_VERSION_FILE = re.compile(r"([a-z][a-z0-9-]{0,63})@([1-9][0-9]*)\.yaml")
+
+
+def version_file(folder: Path, item_id: str, version: int) -> Path:
+    """`<folder>/<id>@<version>.yaml`, named like the `uses: id@version` reference."""
+    return folder / f"{item_id}@{version}.yaml"
 
 
 class _Item(Protocol):
@@ -238,7 +243,7 @@ class _Codec[T](Protocol):
 
 
 class YamlVersionedStore[T: _Item]:
-    """`<store>/<folder>/<id>/<version>.yaml` in every layer."""
+    """`<store>/<folder>/<id>@<version>.yaml` in every layer."""
 
     def __init__(
         self, layers: list[Layer], folder: str, codec: _Codec[T], error: type[PlannerError]
@@ -254,32 +259,30 @@ class YamlVersionedStore[T: _Item]:
     def writable(self, layer: str) -> bool:
         return self._layers[layer].writable
 
-    def _dir(self, layer: str, item_id: str) -> Path:
-        return self._layers[layer].root / self._folder / item_id
+    def _root(self, layer: str) -> Path:
+        return self._layers[layer].root / self._folder
+
+    def _found(self, layer: str) -> set[tuple[str, int]]:
+        """Every (id, version) one layer holds."""
+        folder = self._root(layer)
+        if not folder.is_dir():
+            return set()
+        matches = (_VERSION_FILE.fullmatch(p.name) for p in folder.iterdir() if p.is_file())
+        return {(m.group(1), int(m.group(2))) for m in matches if m}
 
     def ids(self) -> set[str]:
-        found: set[str] = set()
-        for layer in self._layers.values():
-            folder = layer.root / self._folder
-            if folder.is_dir():
-                found |= {
-                    p.name for p in folder.iterdir() if p.is_dir() and STEP_ID.fullmatch(p.name)
-                }
-        return {i for i in found if self.versions(i)}
+        return {item_id for layer in self._layers for item_id, _ in self._found(layer)}
 
     def versions(self, item_id: str) -> list[tuple[str, int]]:
         if not STEP_ID.fullmatch(item_id):
             return []
         found: list[tuple[str, int]] = []
         for name in self._layers:
-            folder = self._dir(name, item_id)
-            if folder.is_dir():
-                numbers = (_VERSION_FILE.fullmatch(p.name) for p in folder.iterdir())
-                found += sorted((name, int(m.group(1))) for m in numbers if m)
+            found += sorted((name, v) for i, v in self._found(name) if i == item_id)
         return found
 
     def load(self, item_id: str, version: int, layer: str) -> T:
-        path = self._dir(layer, item_id) / f"{version}.yaml"
+        path = version_file(self._root(layer), item_id, version)
         try:
             item = self._codec.decode(path.read_text(encoding="utf-8"))
         except PlannerError as error:
@@ -291,21 +294,18 @@ class YamlVersionedStore[T: _Item]:
         return item
 
     def save(self, item: T, layer: str) -> None:
-        path = self._dir(layer, item.id) / f"{item.version}.yaml"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        fd, temp = tempfile.mkstemp(dir=path.parent, prefix=".item-", suffix=".yaml")
+        folder = self._root(layer)
+        folder.mkdir(parents=True, exist_ok=True)
+        fd, temp = tempfile.mkstemp(dir=folder, prefix=".item-", suffix=".yaml")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as file:
                 file.write(self._codec.encode(item))
-            os.replace(temp, path)
+            os.replace(temp, version_file(folder, item.id, item.version))
         finally:
             Path(temp).unlink(missing_ok=True)
 
     def delete(self, item_id: str, version: int, layer: str) -> None:
-        folder = self._dir(layer, item_id)
-        (folder / f"{version}.yaml").unlink(missing_ok=True)
-        if folder.is_dir() and not any(folder.iterdir()):
-            folder.rmdir()
+        version_file(self._root(layer), item_id, version).unlink(missing_ok=True)
 
 
 def step_store(layers: list[Layer]) -> YamlVersionedStore[Step]:
@@ -418,7 +418,7 @@ def _workflow_files(project: Path, user: Path) -> Iterator[tuple[str, str]]:
         try:
             if not folder.is_dir():
                 continue
-            paths = sorted(folder.rglob("*.yaml"))
+            paths = sorted(folder.glob("*@*.yaml"))
         except OSError:
             continue
         for path in paths:
@@ -426,9 +426,7 @@ def _workflow_files(project: Path, user: Path) -> Iterator[tuple[str, str]]:
                 text = path.read_text(encoding="utf-8")
             except OSError, UnicodeError:
                 continue
-            relative = path.relative_to(folder).with_suffix("")
-            name = "@".join(relative.parts) if len(relative.parts) == 2 else str(relative)
-            yield f"workflow:{name}{suffix}", text
+            yield f"workflow:{path.stem}{suffix}", text
 
 
 class WorkflowStepUsage:

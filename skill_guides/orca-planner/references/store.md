@@ -27,7 +27,7 @@ probe = "my-probe --json"    # prints {"skills": [...], "agents": [...]}
 ```text
 .orca-planner/
   config.toml
-  steps/ID/V.yaml, workflows/ID/V.yaml   project workflow store
+  steps/ID@V.yaml, workflows/ID@V.yaml   project workflow store
   plans/ID/plan.json, events.jsonl       file backend
   plans/ID/evidence/TASK/ASSIGNMENT/     archived outputs (both backends)
   programs/ID/program.json               file backend

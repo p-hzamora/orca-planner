@@ -10,8 +10,8 @@ run from request to finished plan, see [walkthrough.md](walkthrough.md).
 flowchart LR
   subgraph Store["Workflow store (YAML files, versioned)"]
     direction TB
-    S["Steps<br/>steps/ID/V.yaml<br/>prompt, inputs, outputs,<br/>writes, requires, done_when"]
-    W["Workflows<br/>workflows/ID/V.yaml<br/>Mermaid diagram,<br/>node uses STEP@V"]
+    S["Steps<br/>steps/ID@V.yaml<br/>prompt, inputs, outputs,<br/>writes, requires, done_when"]
+    W["Workflows<br/>workflows/ID@V.yaml<br/>Mermaid diagram,<br/>node uses STEP@V"]
     S -->|pinned by| W
   end
 
@@ -261,7 +261,7 @@ checkout, `orca-ide` on Linux, `orca` elsewhere. Create a Run first with
 
 ## File formats
 
-### Step (`steps/ID/V.yaml`)
+### Step (`steps/ID@V.yaml`)
 
 ```yaml
 id: verify                 # [a-z][a-z0-9-]*
@@ -284,7 +284,7 @@ done_when:
   - every test passes
 ```
 
-### Workflow (`workflows/ID/V.yaml`)
+### Workflow (`workflows/ID@V.yaml`)
 
 ```yaml
 id: review
@@ -447,8 +447,8 @@ remember = "noesis remember --file {path}"
 ```text
 .orca-planner/                   project (this directory)
   config.toml
-  steps/ID/V.yaml                project workflow store (wins over the user store)
-  workflows/ID/V.yaml
+  steps/ID@V.yaml                project workflow store (wins over the user store)
+  workflows/ID@V.yaml
   plans/ID/plan.json             file backend
   plans/ID/events.jsonl
   plans/ID/evidence/...          archived outputs (both backends)
@@ -458,7 +458,7 @@ remember = "noesis remember --file {path}"
   runs/WF@V/PLAN.json            finished runs of those versions, for statistics and promotion
   memory/index.jsonl, PLAN.md    file memory
 ~/.orca-planner/                 user workflow store (ORCA_PLANNER_HOME), shared by every project
-  steps/ID/V.yaml, workflows/ID/V.yaml   written with --user
+  steps/ID@V.yaml, workflows/ID@V.yaml   written with --user
   pins/, runs/                   pins and runs of user workflows, from every project
   projects/<tag>                 projects that saved a workflow; their workflows protect user steps
 <package>/skill_guides/          agent guides (skill_guides/ in the repo)

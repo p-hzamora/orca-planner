@@ -27,6 +27,7 @@ from orca_planner.bounded_context.workflow.infrastructure.outbound.yaml_steps im
     Layer,
     YamlVersionedStore,
     dump_yaml,
+    version_file,
 )
 from orca_planner.exceptions.base import PlannerError
 from orca_planner.exceptions.workflow_errors import InvalidBundle, InvalidWorkflow
@@ -271,7 +272,7 @@ class _LayeredRecords:
 
     def owner(self, workflow_id: str, version: int) -> Path:
         for layer in self.layers:
-            if (layer.root / "workflows" / workflow_id / f"{version}.yaml").is_file():
+            if version_file(layer.root / "workflows", workflow_id, version).is_file():
                 return layer.root
         return self.project
 

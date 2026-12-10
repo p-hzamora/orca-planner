@@ -31,7 +31,7 @@ A step is a file in the step library. It describes what to do and how to tell wh
 not where it sits in a workflow.
 
 ```yaml
-# .orca-planner/steps/write-tests/3.yaml   (one file per version)
+# .orca-planner/steps/write-tests@3.yaml   (one file per version)
 id: write-tests
 version: 3
 kind: task                    # task | decision | approval
@@ -321,7 +321,7 @@ outcome: delivered | abandoned | failed
 
 Decisions taken while building, recorded so later milestones follow them.
 
-- **Library layout (O3).** Each step version is its own file, `steps/<id>/<version>.yaml`,
+- **Library layout (O3).** Each step version is its own file, `steps/<id>@<version>.yaml`,
   in the project (`.orca-planner/`), user (`$ORCA_PLANNER_HOME` or `~/.orca-planner/`) or
   built-in (`orca_planner/library/`) library. A bare `id` resolves to the highest version
   across layers; on equal versions the project wins, then the user library.
@@ -336,7 +336,7 @@ Decisions taken while building, recorded so later milestones follow them.
   a shell, that prints `{"skills": [...], "agents": [...]}`. A bare requirement such as
   `pytest` also matches a namespaced install such as `python-suite:pytest`. Without a probe,
   or when it fails, requirements are reported as unchecked rather than missing.
-- **Workflows (O4).** Workflows use the same layout, `workflows/<id>/<version>.yaml`, and the
+- **Workflows (O4).** Workflows use the same layout, `workflows/<id>@<version>.yaml`, and the
   same diagram subset as harnesses; the parser now lives in `orca_planner.shared.mermaid`.
   Every node must pin `uses: STEP@VERSION`, its shape must match the step kind, and `with`
   may only set parameters the step declares. `resolve` accepts

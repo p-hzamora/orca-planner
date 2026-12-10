@@ -133,7 +133,7 @@ def test_a_user_workflow_is_promoted_in_the_user_store(
     assert plan["next_step"] == "review"
     promoted = call(capsys, "workflow", "promote", "feature-tdd@1", "--yes")
     assert (promoted["layer"], promoted["workflow"]["status"]) == ("user", "tested")
-    assert Path("home/workflows/feature-tdd/1.yaml").read_text().count("status: tested") == 1
+    assert Path("home/workflows/feature-tdd@1.yaml").read_text().count("status: tested") == 1
     assert not Path(".orca-planner/workflows").exists()
     assert call(capsys, "workflow", "show", "feature-tdd")["workflow"]["status"] == "tested"
 

@@ -125,7 +125,7 @@ uv run orca-planner step create lint --from lint.yaml --yes
 uv run orca-planner step edit lint --yes        # opens $EDITOR
 ```
 
-Project steps live in `.orca-planner/steps/<id>/<version>.yaml` and user steps in
+Project steps live in `.orca-planner/steps/<id>@<version>.yaml` and user steps in
 `~/.orca-planner/steps/` (or `$ORCA_PLANNER_HOME`). A version that a workflow or plan pins
 is never changed: editing it writes the next version. To check required skills and agents,
 configure a probe that prints `{"skills": [...], "agents": [...]}`:

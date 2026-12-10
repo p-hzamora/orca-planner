@@ -147,13 +147,13 @@ def wf(wid: str, diagram: str, nodes: str, extra: str = "") -> str:
 
 
 def store_step(step: str, text: str) -> None:
-    path = Path(f".orca-planner/steps/{step}/1.yaml")
+    path = Path(f".orca-planner/steps/{step}@1.yaml")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
 
 
 def store_workflow(wid: str, text: str, version: int = 1) -> None:
-    path = Path(f".orca-planner/workflows/{wid}/{version}.yaml")
+    path = Path(f".orca-planner/workflows/{wid}@{version}.yaml")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text.replace("version: 1\n", f"version: {version}\n", 1))
 
@@ -842,7 +842,7 @@ def test_t10d_delete_of_a_used_version_is_refused_with_in_use(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """T10d. Kind: new. AC11, Q-005."""
-    inner_file = Path(".orca-planner/workflows/inner/1.yaml")
+    inner_file = Path(".orca-planner/workflows/inner@1.yaml")
     original = inner_file.read_text()
     Path("inner2.yaml").write_text(
         original.replace("description: inner.", "description: inner, edited.")

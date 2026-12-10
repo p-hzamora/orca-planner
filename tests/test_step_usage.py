@@ -67,7 +67,7 @@ def test_another_repos_workflow_protects_a_user_step(
     label = f"workflow:checks@1 ({origin})"
     assert call(capsys, "step", "show", "probe@1")["pinned_by"] == [label]
 
-    original = tmp_path / "home/steps/probe/1.yaml"
+    original = tmp_path / "home/steps/probe@1.yaml"
     before = original.read_text()
     edited = write("edited.yaml", PROBE.replace("Report it.", "Report it fully."))
     entry = call(capsys, "step", "edit", "probe", "--from", edited, "--user", "--yes")

@@ -380,7 +380,7 @@ sees it as tested.
   plans/issue-42/evidence/TASK/ATTEMPT/...   archived outputs
   memory/index.jsonl, issue-42.md     the conclusion, recalled by later plans
 ~/.orca-planner/
-  steps/, workflows/feature-tdd/1.yaml   the user workflow store (now marked tested)
+  steps/, workflows/feature-tdd@1.yaml   the user workflow store (now marked tested)
   pins/feature-tdd@1/issue-42~TAG     this plan pins that version (TAG names the project)
   runs/feature-tdd@1/issue-42~TAG.json   run statistics, used by promote
 ```
