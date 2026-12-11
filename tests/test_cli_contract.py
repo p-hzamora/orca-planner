@@ -1,4 +1,6 @@
 import json
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -121,29 +123,42 @@ def test_unexpected_error_is_logged(
 
 
 def test_skill_stub_install_status_uninstall(
-    capsys: pytest.CaptureFixture[str], tmp_path: Path
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    folder = str(tmp_path / "skills")
+    folder = tmp_path / "orca-planner"
+    commands: list[list[str]] = []
+
+    def npx(command: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        args = command[3:]
+        commands.append(args)
+        listed: list[dict[str, str]] = []
+        if args[0] == "add":
+            shutil.copytree(Path(args[1]) / "orca-planner", folder, dirs_exist_ok=True)
+        elif args[0] == "remove":
+            shutil.rmtree(folder)
+        elif folder.exists():
+            listed = [{"name": "orca-planner", "path": str(folder)}]
+        return subprocess.CompletedProcess(command, 0, json.dumps(listed), "")
+
+    monkeypatch.setattr(shutil, "which", lambda _: "npx")
+    monkeypatch.setattr(subprocess, "run", npx)
 
     def skills(*args: str, code: int = 0) -> Any:
-        assert run(["skills", *args, "--dir", folder, "--json"]) == code
+        assert run(["skills", *args, "--json"]) == code
         return json.loads(capsys.readouterr().out)
 
-    assert skills("status")["result"]["skills"][0]["status"] == "missing"
-    assert skills("install", code=2)["error"]["code"] == "confirmation_required"
-    (stub,) = skills("install", "--yes")["result"]["skills"]
-    assert (stub["name"], stub["status"]) == ("orca-planner", "created")
-    text = Path(stub["path"]).read_text()
-    assert "name: orca-planner" in text and "skills get orca-planner" in text
-    assert skills("install", "--yes")["result"]["skills"][0]["status"] == "unchanged"
-    Path(stub["path"]).write_text("old")
-    assert skills("status")["result"]["skills"][0]["status"] == "stale"
-    assert skills("install", "--yes")["result"]["skills"][0]["status"] == "updated"
-    assert skills("uninstall", "--yes")["result"]["skills"][0]["status"] == "removed"
-    assert not (tmp_path / "skills/orca-planner").exists()
-    assert skills("uninstall", "--yes")["result"]["skills"][0]["status"] == "absent"
+    def status(*args: str) -> str:
+        (stub,) = skills(*args)["result"]["skills"]
+        return str(stub["status"])
 
-    elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
-    (tmp_path / "skills/orca-planner").symlink_to(elsewhere)
-    assert skills("install", "--yes", code=2)["error"]["code"] == "skill_path_is_link"
+    assert status("status") == "missing"
+    assert skills("install", code=2)["error"]["code"] == "confirmation_required"
+    assert status("install", "--yes") == "current"
+    (folder / "SKILL.md").write_text("old")
+    assert status("status") == "stale"
+    assert status("uninstall", "--yes") == "missing"
+    assert status("uninstall", "--yes") == "missing"
+    assert [c[0] for c in commands].count("remove") == 1
+
+    monkeypatch.setattr(shutil, "which", lambda _: None)
+    assert skills("status", code=2)["error"]["code"] == "npx_missing"

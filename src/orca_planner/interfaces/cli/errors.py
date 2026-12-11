@@ -26,9 +26,14 @@ class UnknownGuide(InterfaceException):
     next_steps = ("Run 'orca-planner skills list'.",)
 
 
-class SkillPathIsLink(InterfaceException):
-    __error_code__ = "skill_path_is_link"
-    next_steps = ("Remove the link and run the command again, or pass --dir with another folder.",)
+class NpxMissing(InterfaceException):
+    __error_code__ = "npx_missing"
+    next_steps = ("Install Node.js, which provides npx, and run the command again.",)
+
+
+class NpxFailed(InterfaceException):
+    __error_code__ = "npx_failed"
+    next_steps = ("Run the 'npx skills' command by hand to see what failed.",)
 
 
 class UnexpectedFailure(PlannerError):

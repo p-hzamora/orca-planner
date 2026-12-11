@@ -24,7 +24,7 @@ class VersionResponse(Response):
 
 class SkillStubResponse(Response):
     name: str
-    path: str
+    path: str | None = None
     status: str
 
 

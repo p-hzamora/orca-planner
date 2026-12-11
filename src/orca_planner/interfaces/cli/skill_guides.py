@@ -1,7 +1,6 @@
 """Agent guides shipped in `skill_guides/` (`<guide>.md` plus `<guide>/references/<name>.md`)
-and the skill stubs in `skills/<name>/SKILL.md` that `skills install` copies for agents."""
+and the skill stubs in `skills/<name>/SKILL.md` that `skills install` hands to `npx skills`."""
 
-import os
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 from pathlib import Path
@@ -47,21 +46,16 @@ STUBS_FOLDER = "skills"
 STUB_FILE = "SKILL.md"
 
 
+def stubs_folder() -> Path:
+    """Folder of skill stubs this version ships, as a real path other tools can read."""
+    packaged = files("orca_planner").joinpath(STUBS_FOLDER)
+    return Path(str(packaged)) if packaged.is_dir() else SOURCE_ROOT.parent / STUBS_FOLDER
+
+
 def stubs() -> dict[str, str]:
     """Skill name to the SKILL.md this version ships."""
-    packaged = files("orca_planner").joinpath(STUBS_FOLDER)
-    folder: Traversable | Path = (
-        packaged if packaged.is_dir() else SOURCE_ROOT.parent / STUBS_FOLDER
-    )
     return {
-        item.name: item.joinpath(STUB_FILE).read_text(encoding="utf-8")
-        for item in folder.iterdir()
-        if item.is_dir() and item.joinpath(STUB_FILE).is_file()
+        item.name: (item / STUB_FILE).read_text(encoding="utf-8")
+        for item in stubs_folder().iterdir()
+        if (item / STUB_FILE).is_file()
     }
-
-
-def skills_dir(override: Path | None) -> Path:
-    """`--dir`, else `$CLAUDE_CONFIG_DIR/skills`, else `~/.claude/skills`."""
-    if override is not None:
-        return override.expanduser()
-    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude").expanduser() / "skills"
