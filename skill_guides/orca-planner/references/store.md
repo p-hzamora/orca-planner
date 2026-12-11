@@ -62,5 +62,5 @@ is never changed from any project: an edit writes the next version.
 | `bundle_conflict` | A version exists with different content; nothing imported. |
 | `orca_unavailable` | Orca failed or timed out; `orca reconcile` before retrying. |
 | `store_error`, `invalid_plan` | The store is unreadable or not where expected. |
-| `skill_path_is_link` | `skills install` refuses to write through a symlink; remove it or pass `--dir`. |
+| `npx_missing`, `npx_failed` | `skills install`, `status` and `uninstall` run `npx skills`; install Node.js, or read the `output` metadata. |
 | `CMN-500` | Unexpected; see `${XDG_STATE_HOME:-~/.local/state}/orca-planner/errors.log`. |
