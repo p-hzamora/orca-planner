@@ -376,9 +376,7 @@ def validate_text(capsys: pytest.CaptureFixture[str], kind: str, worker: str, co
         Path("v.yaml").write_text(step_text("v", worker=worker))
         return call(capsys, "step", "validate", "v.yaml", code=code)
     store_step("s", step_text("s"))
-    Path("v.yaml").write_text(
-        workflow_text("v", "t[T]", f"t: {{uses: s@1, worker: {worker}}}")
-    )
+    Path("v.yaml").write_text(workflow_text("v", "t[T]", f"t: {{uses: s@1, worker: {worker}}}"))
     return call(capsys, "workflow", "validate", "v.yaml", code=code)
 
 
