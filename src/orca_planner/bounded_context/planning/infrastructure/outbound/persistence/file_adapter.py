@@ -157,8 +157,10 @@ class FilePlanRepository:
         if None in program_targets.values():
             bad = sorted(k for k, v in program_targets.items() if v is None)
             raise InvalidPlan(f"Program IDs {bad} cannot be stored.")
+        # A compact file means "same as the default at write time": changing a
+        # model default is therefore a migration of existing plan.json files.
         documents: list[tuple[Path, bytes]] = [
-            (path, _DOCUMENT.dump_json(self.pending[plan_id], indent=2))
+            (path, _DOCUMENT.dump_json(self.pending[plan_id], indent=2, exclude_defaults=True))
             for plan_id, path in targets.items()
             if path is not None
         ]
