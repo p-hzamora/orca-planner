@@ -55,6 +55,9 @@ class TaskDefinition:
     bindings: dict[str, Binding] | None = None
     # Who should run the task (node over step); a suggestion, None when nothing declares one.
     worker: WorkerPreference | None = None
+    # Set when the step was chosen late: the role a node asked for and the variant it bound.
+    role: str | None = None
+    variant: str | None = None
 
     @property
     def step_id(self) -> str | None:

@@ -8,6 +8,7 @@ class WorkflowParamDto(FrozenObject):
     type: Literal["bool", "str"]
     default: str | None
     description: str
+    values: tuple[str, ...] = ()
 
 
 class WorkflowNodeDto(FrozenObject):
@@ -21,6 +22,7 @@ class WorkflowNodeDto(FrozenObject):
     max_loops: int | None = None
     outputs: dict[str, str] = {}
     worker: WorkerDto | None = None
+    variant: str | None = None
 
 
 class EdgeDto(FrozenObject):

@@ -95,7 +95,13 @@ def _task_tree(plan: PlanResponse, keys: list[str], depth: int = 0) -> list[str]
         task = plan.tasks[key]
         waiting = f", waiting on {list(task.blockers)}" if task.blockers else ""
         indent = "  " * depth
-        lines.append(f"{indent}{key}: {task.definition.objective} ({task.status}{waiting})")
+        bound = (
+            f" [role:{task.definition.role} variant:{task.definition.variant} "
+            f"-> {task.definition.step}]"
+            if task.definition.role
+            else ""
+        )
+        lines.append(f"{indent}{key}: {task.definition.objective}{bound} ({task.status}{waiting})")
         if task.children:
             lines.append(f"{indent}  split: {task.split_reason}")
             lines += _task_tree(plan, list(task.children), depth + 1)

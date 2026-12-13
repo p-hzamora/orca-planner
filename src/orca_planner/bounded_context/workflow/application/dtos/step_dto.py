@@ -42,6 +42,8 @@ class StepDto(FrozenObject):
     done_when: tuple[str, ...] = ()
     profile: str | None = None
     worker: WorkerDto | None = None
+    implements: str | None = None
+    variant: str | None = None
 
 
 class CapabilityReportDto(FrozenObject):

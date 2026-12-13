@@ -11,7 +11,9 @@ ARTIFACT = re.compile(r"[a-z][a-z0-9_]{0,63}")
 REF = re.compile(r"([a-z][a-z0-9-]{0,63})(?:@([1-9][0-9]*))?")
 StepKind = Literal["task", "decision", "approval"]
 KINDS: tuple[StepKind, ...] = ("task", "decision", "approval")
+ROLE_KEY = re.compile(r"[a-z][a-z0-9-]{0,63}")
 WORKFLOW_PREFIX = "workflow:"
+ROLE_PREFIX = "role:"
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,11 +85,36 @@ class StepRef:
         return self.id if self.version is None else f"{self.id}@{self.version}"
 
 
-def parse_uses(text: str) -> tuple[Literal["step", "workflow"], StepRef]:
-    """`workflow:ID@V` is a workflow reference; anything else is a step reference."""
+@dataclass(frozen=True, slots=True)
+class RoleRef:
+    """`role:ROLE`: a step chosen late, by the variant a node names; never pinned."""
+
+    role: str
+
+    @classmethod
+    def parse(cls, text: str) -> RoleRef:
+        stripped = text.strip()
+        if ROLE_KEY.fullmatch(stripped) is None:
+            raise InvalidStep(
+                f"{text!r} is not a role; use role:ROLE with ROLE matching [a-z][a-z0-9-]* "
+                "and no @VERSION."
+            )
+        return cls(stripped)
+
+    def __str__(self) -> str:
+        return self.role
+
+
+def parse_uses(
+    text: str,
+) -> tuple[Literal["step", "workflow", "role"], StepRef | RoleRef]:
+    """`workflow:ID@V` is a workflow reference, `role:ROLE` a late-bound role, and anything
+    else a step reference."""
     stripped = text.strip()
     if stripped.startswith(WORKFLOW_PREFIX):
         return "workflow", StepRef.parse(stripped.removeprefix(WORKFLOW_PREFIX))
+    if stripped.startswith(ROLE_PREFIX):
+        return "role", RoleRef.parse(stripped.removeprefix(ROLE_PREFIX))
     return "step", StepRef.parse(stripped)
 
 
@@ -138,6 +165,9 @@ class Step:
     profile: str | None = None
     # Who should run the task; a suggestion the plan carries, never enforced.
     worker: Worker | None = None
+    # The role this step implements and which variant of it: both or neither (task steps only).
+    implements: str | None = None
+    variant: str | None = None
 
     @property
     def ref(self) -> StepRef:
@@ -169,6 +199,14 @@ class Step:
                 found.append(f"a {self.profile} step changes no files: remove writes")
         if self.worker is not None:
             found += self.worker.problems("worker")
+        if (self.implements is None) != (self.variant is None):
+            found.append("implements and variant go together: set both or neither")
+        for name in ("implements", "variant"):
+            value: str | None = getattr(self, name)
+            if value is not None and not ROLE_KEY.fullmatch(value):
+                found.append(f"{name} {value!r} must match [a-z][a-z0-9-]* (at most 64 characters)")
+        if self.implements is not None and self.kind != "task":
+            found.append("only task steps implement a role")
         if self.kind == "task" and not self.done_when:
             found.append("a task step needs at least one done_when check")
         for name in ("inputs", "outputs"):

@@ -23,7 +23,12 @@ class IVersionedStore[T](Protocol):
     def delete(self, item_id: str, version: int, layer: str) -> None: ...
 
 
-class IStepStore(IVersionedStore[Step], Protocol): ...
+class IStepStore(IVersionedStore[Step], Protocol):
+    def find_by_role(self, role: str, variant: str | None = None) -> list[tuple[str, Step]]:
+        """The latest version of every step that implements the role (and the variant, when
+        given), per layer, as (layer, step) in `layers()` order. No precedence is applied
+        and nothing is raised: an unreadable step is left out."""
+        ...
 
 
 class IStepCodec(Protocol):

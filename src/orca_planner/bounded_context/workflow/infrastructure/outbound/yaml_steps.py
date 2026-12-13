@@ -43,6 +43,8 @@ FIELDS = {
     "done_when",
     "profile",
     "worker",
+    "implements",
+    "variant",
 }
 _LISTS = ("inputs", "outputs", "writes", "reads_forbidden", "done_when")
 
@@ -141,6 +143,13 @@ class YamlStepCodec:
         if profile is not None and not isinstance(profile, str):
             problems.append("profile must be text")
             profile = None
+        role_fields: dict[str, str | None] = {}
+        for name in ("implements", "variant"):
+            item = data.get(name)
+            if item is not None and not isinstance(item, str):
+                problems.append(f"{name} must be text")
+                item = None
+            role_fields[name] = item
         worker = read_worker(data.get("worker"), problems)
         if worker == Worker():
             worker = None
@@ -188,6 +197,8 @@ class YamlStepCodec:
             params=params,
             profile=profile,
             worker=worker,
+            implements=role_fields["implements"],
+            variant=role_fields["variant"],
             **lists,
         )
         if problems:
@@ -219,6 +230,10 @@ def encode(step: Step) -> str:
         document["profile"] = step.profile
     if step.worker is not None:
         document["worker"] = encode_worker(step.worker)
+    if step.implements is not None:
+        document["implements"] = step.implements
+    if step.variant is not None:
+        document["variant"] = step.variant
     for name in ("inputs", "outputs", "writes", "reads_forbidden"):
         if values := getattr(step, name):
             document[name] = list(values)
@@ -344,8 +359,27 @@ class YamlVersionedStore[T: _Item]:
         version_file(self._root(layer), item_id, version).unlink(missing_ok=True)
 
 
-def step_store(layers: list[Layer]) -> YamlVersionedStore[Step]:
-    return YamlVersionedStore(layers, "steps", YamlStepCodec(), InvalidStep)
+class YamlStepStore(YamlVersionedStore[Step]):
+    """The step files, plus the lookup of steps by the role they implement."""
+
+    def find_by_role(self, role: str, variant: str | None = None) -> list[tuple[str, Step]]:
+        found: list[tuple[str, Step]] = []
+        for layer in self.layers():
+            latest: dict[str, int] = {}
+            for step_id, version in self._found(layer):
+                latest[step_id] = max(version, latest.get(step_id, 0))
+            for step_id in sorted(latest):
+                try:
+                    step = self.load(step_id, latest[step_id], layer)
+                except PlannerError:
+                    continue
+                if step.implements == role and (variant is None or step.variant == variant):
+                    found.append((layer, step))
+        return found
+
+
+def step_store(layers: list[Layer]) -> YamlStepStore:
+    return YamlStepStore(layers, "steps", YamlStepCodec(), InvalidStep)
 
 
 _USES = re.compile(r"""uses:\s*["']?([a-z][a-z0-9-]*)@([1-9][0-9]*)""")

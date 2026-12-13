@@ -87,6 +87,8 @@ def describe(entry: StepEntryResponse) -> str:
         lines.append(f"Pinned by: {', '.join(entry.pinned_by)}")
     if step.inputs or step.outputs:
         lines.append(f"Inputs: {list(step.inputs)} -> outputs: {list(step.outputs)}")
+    if step.implements is not None:
+        lines.append(f"Implements: role:{step.implements} variant {step.variant}")
     if step.worker is not None:
         parts = [
             f"{name} {value}"

@@ -56,6 +56,8 @@ class DefinitionDto(FrozenObject):
     profile: str | None = None
     bindings: dict[str, BindingDto] | None = None
     worker: WorkerPreferenceDto | None = None
+    role: str | None = None
+    variant: str | None = None
 
     def definition(self) -> TaskDefinition:
         fields = self.model_dump(exclude={"optional", "bindings", "worker"})
