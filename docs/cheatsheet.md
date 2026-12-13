@@ -340,6 +340,31 @@ one, then the top. `plan create` expands the node: inner IDs get the path prefix
 (`build.specify`, `build.approve`), so `decision resolve PLAN build.approve approved --yes`.
 Example: [`examples/jira-workflow/`](../examples/jira-workflow/).
 
+### Late-bound step node (role and variant)
+
+```yaml
+# steps/implement-ts@1.yaml (and implement-py@1.yaml with variant: python)
+implements: write-code
+variant: typescript
+# workflows/wf@1.yaml
+params:
+  code: {type: str, default: python, values: [python, typescript]}
+nodes:
+  impl: {uses: 'role:write-code', variant: params.code}
+```
+
+A step may declare `implements: ROLE` and `variant: KEY` (both or neither, task steps only,
+`[a-z][a-z0-9-]*`). Every variant of a role must have the same `inputs` and `outputs`:
+`step create` and `step validate` refuse one that differs (`invalid_step`, naming the
+difference). A node `uses: role:ROLE` with `variant:` (a literal, or `params.NAME` of a `str`
+param; an optional `values: [..]` on the param lists the allowed keys) is checked by
+`workflow validate` for every candidate variant. `plan create --param code=typescript` finds the
+step (project layer before user layer), pins `implement-ts@N` and shows
+`[role:write-code variant:typescript -> implement-ts@1]` on the task; creating the same plan
+again is `unchanged`. A missing or ambiguous variant names the role and variant.
+`workflow show` and `plan show --mermaid` label the node with role and variant. v1 covers
+steps only (no sub-workflow roles).
+
 ### Program (`program compile`)
 
 ```yaml
