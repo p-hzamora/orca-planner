@@ -44,6 +44,7 @@
   "orca dispatch": [
     "--agent",
     "--base",
+    "--effort",
     "--json",
     "--repo",
     "--run",
