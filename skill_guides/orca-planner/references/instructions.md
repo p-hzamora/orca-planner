@@ -17,6 +17,12 @@ byte-identical for the same state, so rerunning it is always safe.
   `blocked_by`, and `plan` (set in program mode).
 - `blocked[]`: `node`, `waiting_for` (task or gate IDs; `plan:task` in program mode), `plan`.
 
+A `dispatch` step also carries `missing_skills` and `missing_agents`: what its task requires and
+this machine does not have (from the `[capabilities] probe`; empty when there is no probe or it
+fails). When either is not empty, do not dispatch: tell the user what is missing, and wait for them
+to install it or move the run. Claiming is refused with `missing_requirements`; pass
+`--allow-missing` only when the user says to go ahead.
+
 | `kind` | Do |
 |---|---|
 | `dispatch` | Run the task: `orca dispatch` to a worker, or `task claim` and do it yourself. Then `task complete` or `task fail`. |
