@@ -22,7 +22,7 @@ orca-planner step brief ID[@V] [--request FILE] [--input NAME=FILE]... [--param 
   every other project that has saved a workflow (those register in `~/.orca-planner/projects/`).
   `show` labels a use from another project with its path, `workflow:W@V (/repo/.orca-planner)`;
   `edit` then writes a new version and `delete` is refused. Removed projects are ignored.
-- `brief` previews exactly what a task running this step receives.
+- `brief` previews exactly what a task running this step receives. The brief is the full message an executor receives, not a summary: the step's instructions plus the plan's request, inputs, parameters and checks.
 
 ## Step file (`steps/ID@V.yaml`)
 
