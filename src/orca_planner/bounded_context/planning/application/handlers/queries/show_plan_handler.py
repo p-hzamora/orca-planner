@@ -21,7 +21,8 @@ class ShowPlanHandler:
 
     async def handle(self, query: ShowPlan) -> PlanDto:
         dto = await self.repository.show(query.id)
-        if not dto.instances:
+        late_bound = any(task.definition.role for task in dto.tasks.values())
+        if not dto.instances and not late_bound:
             return dto
         drawing = draw_plan(dto)
         return dataclasses.replace(
