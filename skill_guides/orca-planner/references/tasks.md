@@ -20,7 +20,7 @@ the task completes when all of them do). A task on a branch a decision did not c
 - `claim`: exactly one of two racing claims wins. The assignment ID is retry-safe: the same
   claim again reports `unchanged`. Completing an assignment you did not claim is refused
   ("Assignment is stale or belongs to a different worker").
-- `brief`: the self-contained executor brief. Text mode prints Markdown; `--json` returns
+- `brief`: the self-contained executor brief. The brief is the full message an executor receives, not a summary: the step's instructions plus the plan's request, inputs, parameters and checks. Text mode prints Markdown; `--json` returns
   `plan_id`, `request`, `task`, `content` (the brief), `inputs` (outputs of earlier tasks it
   consumes, pointing at archived copies), `upstream_outputs`, `imports` (outputs from other plans
   of a program), `prior_conclusions`, `warnings`. Hand `content` to the executor.
