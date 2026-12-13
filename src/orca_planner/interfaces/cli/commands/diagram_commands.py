@@ -94,7 +94,12 @@ def resolve(
 
 @decision_app.command()
 def brief(ctx: typer.Context, plan_id: str, node: str, machine: JsonOption = False) -> None:
-    """Export the brief an agent needs to make a decision: branches, request and inputs."""
+    """The brief is the full message an executor receives, not a summary: the step's
+    instructions plus the plan's request, inputs, parameters and checks.
+
+    Export it for a decision node: the branches and where they lead, the step prompt, the
+    request and upstream outputs.
+    """
     query = DecisionBrief(plan_id=plan_id, node=node)
     dto = asyncio.run(cast(CliState, ctx.obj).build().decision_brief.handle(query))
     emit(DecisionBriefResponse.model_validate(dto), lambda r: r.content)

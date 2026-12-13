@@ -211,7 +211,11 @@ def brief(
     prior: Annotated[Path | None, typer.Option(help="Prior conclusions to include.")] = None,
     machine: JsonOption = False,
 ) -> None:
-    """Preview the executor brief for a step: its prompt inside the fixed layout."""
+    """The brief is the full message an executor receives, not a summary: the step's
+    instructions plus the plan's request, inputs, parameters and checks.
+
+    Preview it for a step: its prompt inside the fixed layout.
+    """
     inputs = {k: document(Path(v)) for k, v in _pairs(input_, "--input").items()}
     command = RenderBrief(
         ref,

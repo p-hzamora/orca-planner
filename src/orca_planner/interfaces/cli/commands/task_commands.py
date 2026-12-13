@@ -92,7 +92,11 @@ def seal(
 
 @task_app.command()
 def brief(ctx: typer.Context, plan_id: str, task_id: str, machine: JsonOption = False) -> None:
-    """Export a self-contained executor brief, including upstream results."""
+    """The brief is the full message an executor receives, not a summary: the step's
+    instructions plus the plan's request, inputs, parameters and checks.
+
+    Export it for a task, including the results of upstream tasks.
+    """
     query = TaskBrief(plan_id=plan_id, task_id=task_id)
     dto = asyncio.run(cast(CliState, ctx.obj).build().brief.handle(query))
     emit(BriefResponse.model_validate(dto), lambda r: r.content)
