@@ -44,6 +44,9 @@ optional:                  # used only where the executor has them
   - skill: noesis          # one of skill | agent | tool
     use: Run `noesis search` on the request's topics and apply the prior decisions it returns.
     otherwise: Search the repository and its docs for the context you need.
+worker: {agent: codex, effort: high}   # optional suggestion; both keys optional strings
+implements: write-code     # optional, with `variant`: this step is one variant of a role
+variant: typescript        # [a-z][a-z0-9-]*, task steps only; all variants of a role share inputs and outputs
 params:
   runner: {default: uv run pytest, description: Command that runs the tests.}
 prompt: |                  # fixed text: `{{` or `{%` is rejected
@@ -68,6 +71,11 @@ Decision and approval steps take no profile: their kind already sets the frame (
 skills and tools" as "If the skill `noesis` is available: USE. Otherwise: OTHERWISE.", and tells
 the executor to fall back instead of stopping. A name may be required or optional, not both;
 `use` is required, `otherwise` is optional. Use `requires` only for what the step cannot run without.
+
+`worker` is only a suggestion for `orca dispatch` and `instructions`; a node may replace it
+(reference `workflows`). `implements` and `variant` come together; `step create` and `step
+validate` refuse a variant whose `inputs` or `outputs` differ from another variant of the role
+(`invalid_step`).
 
 Missing skills and agents are found by the probe in `config.toml` (reference `store`).
 Errors: `invalid_step` (`metadata.errors`), `unknown_step`.

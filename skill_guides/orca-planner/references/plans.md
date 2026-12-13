@@ -6,6 +6,7 @@ orca-planner plan list
 orca-planner plan show PLAN_ID [--mermaid] [--expand PATH|all]...
 orca-planner plan events PLAN_ID
 orca-planner plan seal PLAN_ID --yes
+orca-planner plan delete PLAN_ID [--force] --yes
 orca-planner decision resolve PLAN_ID NODE BRANCH [--reason TEXT] --yes
 orca-planner decision brief PLAN_ID NODE
 ```
@@ -32,6 +33,15 @@ orca-planner decision brief PLAN_ID NODE
   after a restart.
 - `plan seal` (manual plans only) checks prerequisites, cycles, step inputs and open decisions,
   then freezes the graph.
+
+- `plan delete` removes the plan, its events, archived evidence, and the pin and run records that
+  name it (both stores, matched by exact plan ID). Refused first: `unknown_plan`; `plan_in_program`
+  (even with `--force`; the error names the program); `plan_unfinished` unless `--force`. Then,
+  without `--yes`, it lists the counts and exits 2 (`confirmation_required`); nothing changes. The result is
+  `{plan_id, evidence_files, pins, runs, outcome}`, counting what this call removed. A deleted
+  plan frees its workflow version for `workflow delete`.
+- A node bound by role (`uses: role:ROLE`, reference `workflows`) shows on its task as
+  `[role:ROLE variant:KEY -> step@N]`; `plan show --mermaid` labels the node with role and variant.
 
 ## Human in the loop
 
