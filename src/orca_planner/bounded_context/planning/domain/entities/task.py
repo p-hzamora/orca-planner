@@ -1,7 +1,10 @@
 from dataclasses import dataclass, field
 from typing import Literal
 
-from orca_planner.exceptions.planning_errors import WorkflowGate
+from orca_planner.bounded_context.planning.domain.entities.worker_preference import (
+    WorkerPreference,
+)
+from orca_planner.exceptions.planning_errors import MissingWorkerAgent, WorkflowGate
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -50,10 +53,28 @@ class TaskDefinition:
     # None: each input comes from the nearest upstream task that produced it. A dict: every
     # input is read through it; an input absent from it is `request` or a program import.
     bindings: dict[str, Binding] | None = None
+    # Who should run the task (node over step); a suggestion, None when nothing declares one.
+    worker: WorkerPreference | None = None
 
     @property
     def step_id(self) -> str | None:
         return self.step.partition("@")[0] if self.step else None
+
+    def dispatch_worker(self, agent: str | None, effort: str | None) -> tuple[str, str | None]:
+        """The agent and effort to launch with: a flag wins over the declared worker.
+
+        The declared effort is inherited only when the launch uses the declared agent (or
+        nothing declares one), so a flag agent never runs at another agent's effort.
+        """
+        worker = self.worker
+        chosen = agent or (worker.agent if worker else None)
+        if chosen is None:
+            raise MissingWorkerAgent(self.id)
+        if effort is not None:
+            return chosen, effort
+        if worker is None or agent is None or worker.agent is None or agent == worker.agent:
+            return chosen, worker.effort if worker else None
+        return chosen, None
 
     def validate(self) -> None:
         for name in ("id", "objective", "instructions"):
@@ -83,6 +104,7 @@ class Dispatch:
     repo: str
     agent: str
     base: str | None
+    effort: str | None = None
     remote_task: str | None = None
     dispatch_id: str | None = None
     workspace: str | None = None

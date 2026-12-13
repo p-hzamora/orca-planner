@@ -6,6 +6,7 @@ from orca_planner.bounded_context.planning.application.dtos.task_dto import (
     AttemptDto,
     DefinitionDto,
     TaskDto,
+    WorkerPreferenceDto,
 )
 from orca_planner.bounded_context.planning.domain.entities.plan import Plan
 
@@ -25,6 +26,7 @@ class GateDto:
     when: dict[str, str] = field(default_factory=dict)
     max_loops: int = 3
     rounds: int = 0
+    worker: WorkerPreferenceDto | None = None
 
     @property
     def options(self) -> tuple[str, ...]:
@@ -99,6 +101,7 @@ class PlanDto:
                     dict(g.when),
                     g.max_loops,
                     g.rounds,
+                    None if g.worker is None else WorkerPreferenceDto.model_validate(g.worker),
                 )
                 for k, g in plan.gates.items()
             },

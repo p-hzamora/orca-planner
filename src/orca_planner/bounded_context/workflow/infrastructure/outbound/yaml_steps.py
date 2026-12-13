@@ -22,6 +22,7 @@ from orca_planner.bounded_context.workflow.domain.entities.step import (
     Param,
     Requirements,
     Step,
+    Worker,
 )
 from orca_planner.exceptions.base import PlannerError
 from orca_planner.exceptions.workflow_errors import InvalidStep
@@ -41,6 +42,7 @@ FIELDS = {
     "params",
     "done_when",
     "profile",
+    "worker",
 }
 _LISTS = ("inputs", "outputs", "writes", "reads_forbidden", "done_when")
 
@@ -52,6 +54,34 @@ def _strings(value: object, name: str, problems: list[str]) -> tuple[str, ...]:
         problems.append(f"{name} must be a list of strings")
         return ()
     return tuple(value)
+
+
+def read_worker(value: object, problems: list[str]) -> Worker | None:
+    """`worker: {agent, effort}`; absent is None, and an empty map is an empty Worker."""
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        problems.append("worker must be a map with agent and effort")
+        return None
+    if unknown := sorted(str(k) for k in set(value) - {"agent", "effort"}):
+        problems.append(f"worker has unknown keys {unknown}")
+    texts: dict[str, str | None] = {}
+    for name in ("agent", "effort"):
+        item = value.get(name)
+        if item is not None and not isinstance(item, str):
+            problems.append(f"worker.{name} must be text")
+            item = None
+        texts[name] = item
+    return Worker(agent=texts["agent"], effort=texts["effort"])
+
+
+def encode_worker(worker: Worker) -> dict[str, str]:
+    """Only the keys the worker sets."""
+    return {
+        name: value
+        for name, value in (("agent", worker.agent), ("effort", worker.effort))
+        if value is not None
+    }
 
 
 def _optional(value: object, problems: list[str]) -> tuple[OptionalTool, ...]:
@@ -111,6 +141,9 @@ class YamlStepCodec:
         if profile is not None and not isinstance(profile, str):
             problems.append("profile must be text")
             profile = None
+        worker = read_worker(data.get("worker"), problems)
+        if worker == Worker():
+            worker = None
         if data.get("kind") not in KINDS:
             problems.append(f"kind must be one of {list(KINDS)}")
         lists = {name: _strings(data.get(name), name, problems) for name in _LISTS}
@@ -154,6 +187,7 @@ class YamlStepCodec:
             optional=optional,
             params=params,
             profile=profile,
+            worker=worker,
             **lists,
         )
         if problems:
@@ -183,6 +217,8 @@ def encode(step: Step) -> str:
     }
     if step.profile is not None:
         document["profile"] = step.profile
+    if step.worker is not None:
+        document["worker"] = encode_worker(step.worker)
     for name in ("inputs", "outputs", "writes", "reads_forbidden"):
         if values := getattr(step, name):
             document[name] = list(values)

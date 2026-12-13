@@ -9,7 +9,9 @@ from orca_planner.bounded_context.planning.application.dtos.brief_dto import (
 from orca_planner.bounded_context.planning.application.dtos.task_dto import (
     BindingDto,
     DefinitionDto,
+    WorkerPreferenceDto,
 )
+from orca_planner.bounded_context.planning.domain.entities.gate import Gate
 from orca_planner.bounded_context.planning.domain.entities.task import Binding
 from orca_planner.utils import FrozenObject
 
@@ -28,6 +30,12 @@ class GateSpecDto(FrozenObject):
     loops: dict[str, tuple[str, ...]] = {}
     when: dict[str, str] = {}
     max_loops: int = 3
+    worker: WorkerPreferenceDto | None = None
+
+    def to_gate(self) -> Gate:
+        fields = self.model_dump(exclude={"worker"})
+        worker = None if self.worker is None else self.worker.to_preference()
+        return Gate(**fields, worker=worker)
 
 
 class CompiledWorkflowDto(FrozenObject):

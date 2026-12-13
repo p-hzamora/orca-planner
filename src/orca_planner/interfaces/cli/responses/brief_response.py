@@ -1,5 +1,8 @@
 from orca_planner.interfaces.cli.responses import Response
-from orca_planner.interfaces.cli.responses.plan_response import DefinitionResponse
+from orca_planner.interfaces.cli.responses.plan_response import (
+    DefinitionResponse,
+    WorkerPreferenceResponse,
+)
 
 
 class BriefResponse(Response):
@@ -33,3 +36,4 @@ class DecisionBriefResponse(Response):
     rounds: int = 0
     max_loops: int = 3
     instance: str | None = None
+    worker: WorkerPreferenceResponse | None = None

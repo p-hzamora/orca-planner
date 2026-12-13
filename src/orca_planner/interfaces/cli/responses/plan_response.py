@@ -15,6 +15,11 @@ class BindingResponse(Response):
     output: str
 
 
+class WorkerPreferenceResponse(Response):
+    agent: str | None = None
+    effort: str | None = None
+
+
 class DefinitionResponse(Response):
     id: str
     objective: str
@@ -36,6 +41,7 @@ class DefinitionResponse(Response):
     split_from: str | None = None
     profile: str | None = None
     bindings: dict[str, BindingResponse] | None = None
+    worker: WorkerPreferenceResponse | None = None
 
 
 class EvidenceResponse(Response):
@@ -50,6 +56,7 @@ class DispatchResponse(Response):
     repo: str
     agent: str
     base: str | None
+    effort: str | None = None
     remote_task: str | None
     dispatch_id: str | None
     workspace: str | None
@@ -87,6 +94,7 @@ class GateResponse(Response):
     when: dict[str, str] = {}
     max_loops: int = 3
     rounds: int = 0
+    worker: WorkerPreferenceResponse | None = None
 
 
 class PlanResponse(Response):

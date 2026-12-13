@@ -11,6 +11,7 @@ from orca_planner.bounded_context.workflow.domain.entities.step import (
     WORKFLOW_PREFIX,
     Step,
     StepRef,
+    Worker,
 )
 from orca_planner.shared.graph import loop_edges
 from orca_planner.shared.paths import conflicts
@@ -86,6 +87,8 @@ class WorkflowNode:
     max_loops: int | None = None
     # Workflow nodes only: the sub-workflow's output name -> the name used in this workflow.
     outputs: Mapping[str, str] = field(default_factory=dict)
+    # Overrides the step's worker wholesale; an empty Worker clears it.
+    worker: Worker | None = None
 
     @property
     def reference(self) -> str:
@@ -288,6 +291,7 @@ class Workflow:
             or node.decider is not None
             or node.when
             or node.max_loops is not None
+            or node.worker is not None
         ):
             found.append("a workflow node allows only uses, with and outputs")
         if target is not None and (unknown := sorted(set(node.with_) - set(target.params))):
@@ -338,9 +342,11 @@ class Workflow:
         if node.uses.version is None:
             found.append(f"pin a step version: uses {node.uses.id}@VERSION")
             return found
+        if node.worker is not None:
+            found += node.worker.problems("worker")
         step = lookup(node.uses)
         if step is None:
-            return [f"uses unknown step {node.uses}"]
+            return [*found, f"uses unknown step {node.uses}"]
         if step.kind != node.kind:
             found.append(f"is drawn as a {node.kind} but {node.uses} is a {step.kind} step")
         if unknown := sorted(set(node.with_) - set(step.params)):
