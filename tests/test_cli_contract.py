@@ -63,6 +63,16 @@ def test_settings_file_selects_the_store(capsys: pytest.CaptureFixture[str]) -> 
     assert json.loads(capsys.readouterr().out)["result"]["next_step"] == "decomposition"
 
 
+def test_plan_delete_is_listed_with_its_options(capsys: pytest.CaptureFixture[str]) -> None:
+    """Kind: new. The command and its options are part of the CLI surface."""
+    assert run(["plan", "--help"]) == 0
+    assert "delete" in capsys.readouterr().out
+    assert run(["plan", "delete", "--help"]) == 0
+    help_text = capsys.readouterr().out
+    for option in ("--force", "--yes", "-y", "--json"):
+        assert option in help_text
+
+
 def test_interrupted(monkeypatch: pytest.MonkeyPatch) -> None:
     def interrupted(self: CliState) -> None:
         raise KeyboardInterrupt
