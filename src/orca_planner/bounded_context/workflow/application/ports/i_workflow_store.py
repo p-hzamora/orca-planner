@@ -27,6 +27,17 @@ class IWorkflowUsage(Protocol):
         """Drop every pin of a deleted version."""
         ...
 
+    def holds(self, workflow_id: str, version: int, plan_id: str) -> int:
+        """How many pin files of this plan and version exist. Changes nothing."""
+        ...
+
+    def release(self, workflow_id: str, version: int, plan_id: str) -> int:
+        """Remove this plan's pin files of the version, in every writable root.
+
+        Returns how many existed at that moment.
+        """
+        ...
+
 
 class IRunLog(Protocol):
     def record(self, workflow_id: str, version: int, run: RunRecord) -> None: ...
@@ -35,6 +46,17 @@ class IRunLog(Protocol):
 
     def forget(self, workflow_id: str, version: int) -> None:
         """Drop every run record of a deleted version."""
+        ...
+
+    def holds(self, workflow_id: str, version: int, plan_id: str) -> int:
+        """How many run records of this plan and version exist. Changes nothing."""
+        ...
+
+    def release(self, workflow_id: str, version: int, plan_id: str) -> int:
+        """Remove this plan's run records of the version, in every writable root.
+
+        Returns how many existed at that moment.
+        """
         ...
 
 

@@ -12,6 +12,15 @@ def require_confirmation(value: bool) -> bool:
 
 
 JsonOption = Annotated[bool, typer.Option("--json", help="Emit one JSON envelope.")]
+# `--yes` without a callback: the command itself reports a dry run and exits 2.
+PreviewYesOption = Annotated[
+    bool,
+    typer.Option(
+        "--yes",
+        "-y",
+        help="Delete for real. Without it the command lists what it would remove and exits 2.",
+    ),
+]
 YesOption = Annotated[
     bool,
     typer.Option(

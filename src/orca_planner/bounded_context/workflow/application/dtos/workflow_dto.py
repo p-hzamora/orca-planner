@@ -49,6 +49,13 @@ class RunStatsDto(FrozenObject):
     failed_attempts: int
 
 
+class RecordsDto(FrozenObject):
+    """Pin files and run records one plan holds for one workflow version."""
+
+    pins: int
+    runs: int
+
+
 class BundleDto(FrozenObject):
     steps: tuple[str, ...]
     workflows: tuple[str, ...]

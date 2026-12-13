@@ -4,6 +4,7 @@ import re
 import shutil
 from pathlib import Path
 
+from orca_planner.bounded_context.planning.domain.entities.plan import PLAN_ID
 from orca_planner.exceptions.planning_errors import StoreError
 
 _UNSAFE = re.compile(r"[^A-Za-z0-9._-]")
@@ -57,3 +58,42 @@ class EvidenceArchive:
                 ) from error
             kept[name] = str(target)
         return kept
+
+    def _evidence(self, plan_id: str) -> Path | None:
+        if not PLAN_ID.fullmatch(plan_id):
+            return None
+        folder = self.plans / _segment(plan_id) / "evidence"
+        if not folder.is_relative_to(self.plans) or not (folder.is_symlink() or folder.is_dir()):
+            return None
+        return folder
+
+    @staticmethod
+    def _files(folder: Path) -> int:
+        # Symlinked directories are not followed.
+        return sum(1 for path in folder.rglob("*") if path.is_file())
+
+    def count(self, plan_id: str) -> int:
+        """Regular files in the plan's evidence; 0 when there are none."""
+        folder = self._evidence(plan_id)
+        if folder is None or folder.is_symlink():
+            return 0
+        return self._files(folder)
+
+    def discard(self, plan_id: str) -> int:
+        """Remove the plan's evidence and return how many files it held."""
+        folder = self._evidence(plan_id)
+        if folder is None:
+            return 0
+        try:
+            if folder.is_symlink():
+                folder.unlink()
+                return 0
+            files = self._files(folder)
+            shutil.rmtree(folder)
+        except OSError as error:
+            raise StoreError(f"Cannot remove the evidence of plan {plan_id!r}: {error}") from error
+        try:
+            folder.parent.rmdir()
+        except OSError:
+            pass  # still holds plan.json (file backend); the repository finishes the removal
+        return files

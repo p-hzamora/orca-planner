@@ -11,6 +11,9 @@ from orca_planner.bounded_context.planning.application.handlers.commands.compile
 from orca_planner.bounded_context.planning.application.handlers.commands.create_plan_handler import (
     CreatePlanHandler,
 )
+from orca_planner.bounded_context.planning.application.handlers.commands.delete_plan_handler import (
+    DeletePlanHandler,
+)
 from orca_planner.bounded_context.planning.application.handlers.commands.keep_conclusion import (
     MemoryKeeper,
 )
@@ -115,6 +118,7 @@ class Handlers:
     compile_program: CompileProgramHandler
     show_program: ShowProgramHandler
     program_instructions: ProgramInstructionsHandler
+    delete_plan: DeletePlanHandler
 
 
 CONFIG = Path(".orca-planner/config.toml")
@@ -269,4 +273,5 @@ class CliState:
             CompileProgramHandler(adapter, catalog, ProgramParser()),
             ShowProgramHandler(adapter),
             ProgramInstructionsHandler(adapter),
+            DeletePlanHandler(adapter, catalog, archive),
         )

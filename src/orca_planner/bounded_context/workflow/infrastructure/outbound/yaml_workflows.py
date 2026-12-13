@@ -263,7 +263,8 @@ class _LayeredRecords:
     the same ID in different projects do not collide.
     """
 
-    def __init__(self, layers: list[Layer], folder: str) -> None:
+    def __init__(self, layers: list[Layer], folder: str, suffix: str = "") -> None:
+        self.suffix = suffix
         self.layers = [layer for layer in layers if layer.writable]
         self.project = self.layers[0].root
         self.folder = folder
@@ -287,6 +288,31 @@ class _LayeredRecords:
     def forget(self, workflow_id: str, version: int) -> None:
         for _, folder in self.folders(workflow_id, version):
             shutil.rmtree(folder, ignore_errors=True)
+
+    def record_files(self, workflow_id: str, version: int, plan_id: str) -> list[Path]:
+        """This plan's record in each root: the exact name, never a glob or a prefix scan."""
+        files = (
+            folder / (self.name(root, plan_id) + self.suffix)
+            for root, folder in self.folders(workflow_id, version)
+        )
+        return [path for path in files if path.is_file()]
+
+    def holds(self, workflow_id: str, version: int, plan_id: str) -> int:
+        return len(self.record_files(workflow_id, version, plan_id))
+
+    def release(self, workflow_id: str, version: int, plan_id: str) -> int:
+        """Remove this plan's records; returns the ones that existed.
+
+        Empty folders stay: `pin` recreates them, and removing one could race a pin.
+        """
+        removed = 0
+        for path in self.record_files(workflow_id, version, plan_id):
+            try:
+                path.unlink()
+            except FileNotFoundError:
+                continue
+            removed += 1
+        return removed
 
 
 class PinRegistry(_LayeredRecords):
@@ -324,7 +350,7 @@ class RunRegistry(_LayeredRecords):
     """One JSON file per finished plan: `<root>/runs/<workflow>@<version>/<plan-id>.json`."""
 
     def __init__(self, layers: list[Layer]) -> None:
-        super().__init__(layers, "runs")
+        super().__init__(layers, "runs", ".json")
 
     def record(self, workflow_id: str, version: int, run: RunRecord) -> None:
         root = self.owner(workflow_id, version)
