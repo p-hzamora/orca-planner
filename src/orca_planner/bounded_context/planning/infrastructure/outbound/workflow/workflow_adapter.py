@@ -8,6 +8,7 @@ from orca_planner.bounded_context.planning.application.dtos.task_dto import (
     BindingDto,
     DefinitionDto,
     OptionalToolDto,
+    WorkerPreferenceDto,
 )
 from orca_planner.bounded_context.planning.application.ports.i_workflows import (
     CompiledWorkflowDto,
@@ -25,6 +26,7 @@ from orca_planner.bounded_context.workflow.domain.entities.step import (
     Requirements,
     Step,
     StepRef,
+    Worker,
 )
 from orca_planner.bounded_context.workflow.domain.entities.workflow import Workflow
 from orca_planner.bounded_context.workflow.domain.services import composition
@@ -36,6 +38,7 @@ from orca_planner.bounded_context.workflow.domain.services.brief import (
     resolve_params,
 )
 from orca_planner.bounded_context.workflow.domain.services.composition import Binding
+from orca_planner.bounded_context.workflow.domain.services.worker import effective_worker
 from orca_planner.exceptions.planning_errors import StoreError
 from orca_planner.exceptions.workflow_errors import (
     InvalidParameter,
@@ -49,6 +52,11 @@ _OPEN_INPUT = "that no earlier node produces"
 
 def to_binding_dto(binding: Binding) -> BindingDto:
     return BindingDto(task=binding.task, output=binding.output)
+
+
+def _pref(worker: Worker | None) -> WorkerPreferenceDto | None:
+    """The only place a workflow Worker becomes planning's own preference."""
+    return None if worker is None else WorkerPreferenceDto(agent=worker.agent, effort=worker.effort)
 
 
 def to_released_dto(records: RecordsDto) -> ReleasedDto:
@@ -120,6 +128,7 @@ class WorkflowCatalog:
                             for t in step.optional
                         ),
                         profile=step.profile,
+                        worker=_pref(effective_worker(node, step)),
                         bindings=(
                             None
                             if flat.bindings is None
@@ -141,6 +150,11 @@ class WorkflowCatalog:
                     step=str(step.ref),
                     objective=step.description,
                     instructions=step.prompt,
+                    worker=(
+                        _pref(effective_worker(node, step))
+                        if node.kind == "decision" and not node.resolve and node.decider == "agent"
+                        else None
+                    ),
                 )
         return CompiledWorkflowDto(
             ref=f"{workflow.id}@{workflow.version}",

@@ -1,6 +1,9 @@
 from dataclasses import dataclass, field
 from typing import Literal
 
+from orca_planner.bounded_context.planning.domain.entities.worker_preference import (
+    WorkerPreference,
+)
 from orca_planner.exceptions.planning_errors import WorkflowGate
 
 
@@ -30,6 +33,8 @@ class Gate:
     max_loops: int = 3
     rounds: int = 0
     looped: str | None = None
+    # Who should settle an agent-decided gate; a suggestion, None otherwise.
+    worker: WorkerPreference | None = None
 
     @property
     def options(self) -> tuple[str, ...]:

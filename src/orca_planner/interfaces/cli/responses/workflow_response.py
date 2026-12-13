@@ -1,6 +1,7 @@
 from typing import Literal
 
 from orca_planner.interfaces.cli.responses import Response
+from orca_planner.interfaces.cli.responses.step_response import WorkerResponse
 
 
 class WorkflowParamResponse(Response):
@@ -19,6 +20,7 @@ class WorkflowNodeResponse(Response):
     when: dict[str, str] = {}
     max_loops: int | None = None
     outputs: dict[str, str] = {}
+    worker: WorkerResponse | None = None
 
 
 class EdgeResponse(Response):

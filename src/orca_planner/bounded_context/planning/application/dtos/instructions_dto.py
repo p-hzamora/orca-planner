@@ -1,5 +1,8 @@
 from typing import Literal
 
+from orca_planner.bounded_context.planning.application.dtos.task_dto import (
+    WorkerPreferenceDto,
+)
 from orca_planner.utils import FrozenObject
 
 StepKind = Literal["dispatch", "decide", "approve", "wait", "retry", "done"]
@@ -13,6 +16,7 @@ class StepDto(FrozenObject):
     options: dict[str, tuple[str, ...]]
     blocked_by: tuple[str, ...]
     plan: str | None = None  # set only in program instructions
+    worker: WorkerPreferenceDto | None = None
 
 
 class BlockedDto(FrozenObject):

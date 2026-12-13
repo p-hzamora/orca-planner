@@ -222,15 +222,23 @@ class ReserveDispatch(FrozenObject):
     marker: str
     run: str
     repo: str
-    agent: str
+    agent: str | None = None
     base: str | None
+    effort: str | None = None
 
     def apply(self, plan: Plan) -> bool:
+        # Resolved before the claim, so a task without an agent writes nothing.
+        agent, effort = plan.task(self.key).definition.dispatch_worker(self.agent, self.effort)
         return plan.reserve_dispatch(
             self.key,
             self.assignment,
             Dispatch(
-                marker=self.marker, run=self.run, repo=self.repo, agent=self.agent, base=self.base
+                marker=self.marker,
+                run=self.run,
+                repo=self.repo,
+                agent=agent,
+                base=self.base,
+                effort=effort,
             ),
         )
 

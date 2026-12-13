@@ -1,5 +1,6 @@
 from typing import Literal
 
+from orca_planner.bounded_context.workflow.application.dtos.step_dto import WorkerDto
 from orca_planner.utils import FrozenObject
 
 
@@ -19,6 +20,7 @@ class WorkflowNodeDto(FrozenObject):
     when: dict[str, str] = {}
     max_loops: int | None = None
     outputs: dict[str, str] = {}
+    worker: WorkerDto | None = None
 
 
 class EdgeDto(FrozenObject):

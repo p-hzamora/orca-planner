@@ -131,3 +131,15 @@ class PlanInProgram(ApplicationException):
             "a plan in a program cannot be deleted.",
             {"plan_id": plan_id, "program_id": program_id},
         )
+
+
+class MissingWorkerAgent(DomainException):
+    __error_code__ = "missing_worker_agent"
+    next_steps = ("Pass --agent AGENT, or declare worker.agent on the step or the workflow node.",)
+
+    def __init__(self, task_id: str) -> None:
+        super().__init__(
+            f"Task {task_id!r} has no agent: pass --agent, or declare a worker agent on its "
+            "step or workflow node.",
+            {"task_id": task_id},
+        )

@@ -1,4 +1,7 @@
-from orca_planner.bounded_context.planning.application.dtos.task_dto import DefinitionDto
+from orca_planner.bounded_context.planning.application.dtos.task_dto import (
+    DefinitionDto,
+    WorkerPreferenceDto,
+)
 from orca_planner.bounded_context.planning.domain.entities.plan import Plan
 from orca_planner.utils import FrozenObject
 
@@ -53,6 +56,7 @@ class DecisionBriefDto(FrozenObject):
     max_loops: int = 3
     content: str = ""
     instance: str | None = None
+    worker: WorkerPreferenceDto | None = None
 
     @classmethod
     def from_plan(cls, plan: Plan, key: str) -> DecisionBriefDto:
@@ -75,4 +79,5 @@ class DecisionBriefDto(FrozenObject):
             resolution=gate.resolution,
             upstream_outputs=upstream,
             instance=plan.instance_of(key),
+            worker=None if gate.worker is None else WorkerPreferenceDto.model_validate(gate.worker),
         )

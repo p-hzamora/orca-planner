@@ -12,7 +12,6 @@ from orca_planner.bounded_context.planning.application.ports.i_workflows import 
 from orca_planner.bounded_context.planning.application.ports.transactions.i_planning_unit_of_work import (
     IPlanningUnitOfWork,
 )
-from orca_planner.bounded_context.planning.domain.entities.gate import Gate
 from orca_planner.bounded_context.planning.domain.entities.plan import Plan, WorkflowPin
 from orca_planner.bounded_context.planning.domain.entities.program import (
     Link,
@@ -74,7 +73,7 @@ class CompileProgramHandler:
                 )
                 plan.compile(
                     [d.definition() for d in compiled.tasks],
-                    {k: Gate(**g.model_dump()) for k, g in compiled.gates.items()},
+                    {k: g.to_gate() for k, g in compiled.gates.items()},
                     imports=program.imports_of(item.id),
                     exports=compiled.to_exports(),
                 )

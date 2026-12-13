@@ -43,6 +43,26 @@ PROFILES: dict[str, Profile] = {
 }
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Worker:
+    """Who should run a task: an Orca agent id and an effort level. A suggestion only."""
+
+    agent: str | None = None
+    effort: str | None = None
+
+    def problems(self, label: str = "worker") -> list[str]:
+        found: list[str] = []
+        for name in ("agent", "effort"):
+            value: object = getattr(self, name)
+            if value is None:
+                continue
+            if not isinstance(value, str):
+                found.append(f"{label}.{name} must be text")
+            elif not value.strip():
+                found.append(f"{label}.{name} must not be blank")
+        return found
+
+
 @dataclass(frozen=True, slots=True)
 class StepRef:
     """`id@version`; a missing version means the latest one."""
@@ -116,6 +136,8 @@ class Step:
     done_when: tuple[str, ...] = ()
     # The kind of work a task step does (review, research, verify); None for plain work.
     profile: str | None = None
+    # Who should run the task; a suggestion the plan carries, never enforced.
+    worker: Worker | None = None
 
     @property
     def ref(self) -> StepRef:
@@ -145,6 +167,8 @@ class Step:
                 found.append("only task steps have a profile")
             elif PROFILES[self.profile].read_only and self.writes:
                 found.append(f"a {self.profile} step changes no files: remove writes")
+        if self.worker is not None:
+            found += self.worker.problems("worker")
         if self.kind == "task" and not self.done_when:
             found.append("a task step needs at least one done_when check")
         for name in ("inputs", "outputs"):

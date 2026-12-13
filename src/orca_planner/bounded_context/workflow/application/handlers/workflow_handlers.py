@@ -3,7 +3,7 @@
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 
-from orca_planner.bounded_context.workflow.application.dtos.step_dto import DeletedDto
+from orca_planner.bounded_context.workflow.application.dtos.step_dto import DeletedDto, WorkerDto
 from orca_planner.bounded_context.workflow.application.dtos.workflow_dto import (
     BundleDto,
     EdgeDto,
@@ -177,6 +177,7 @@ class WorkflowService:
                     when=dict(n.when),
                     max_loops=n.max_loops,
                     outputs=dict(n.outputs),
+                    worker=None if n.worker is None else WorkerDto.model_validate(n.worker),
                 )
                 for k, n in workflow.nodes.items()
             },
