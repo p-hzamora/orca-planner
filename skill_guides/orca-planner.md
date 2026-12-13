@@ -33,9 +33,10 @@ Run `orca-planner COMMAND --help` for anything it does not cover.
    (`--param NAME=VALUE` for workflow parameters). It is sealed at once.
 4. Loop on `orca-planner instructions ID --json`. Act on every entry of `result.steps`, in
    order; each carries the exact `commands` to run:
-   - `dispatch`: run the task. Either `task claim ID TASK ASSIGNMENT --worker NAME --yes` and do
-     it yourself (or with a subagent), or `orca dispatch` it to an Orca worker. Read what the
-     executor gets with `task brief ID TASK --json`.
+   - `dispatch`: run the task. Inside Orca, run its `orca dispatch` command so an Orca worker
+     does it (see "Coordinate Orca workers" below). Outside Orca, or when the user asks you to do
+     the work here, `task claim ID TASK ASSIGNMENT --worker NAME --yes` and do it yourself (or
+     with a subagent). Read what the executor gets with `task brief ID TASK --json`.
      The brief is the full message an executor receives, not a summary: the step's instructions plus the plan's request, inputs, parameters and checks.
    - `wait`: a dispatched worker is still running; wait for it to report.
    - `retry`: `task retry ID TASK ASSIGNMENT --yes`, then dispatch again with a new assignment.
@@ -53,6 +54,23 @@ Run `orca-planner COMMAND --help` for anything it does not cover.
 
 Everything that can run in parallel is ready at once: a task waits only for its prerequisites
 and for earlier tasks whose `writes` overlap its own.
+
+## Coordinate Orca workers
+
+Inside Orca (`ORCA_CLI_COMMAND` is set, or `orca-dev`/`orca-ide` answers), this session is the
+coordinator: it plans, dispatches, records and answers the user. Workers do the task work.
+
+- Do not do task work here unless the user asks: no code, tests or docs for a `dispatch` step.
+- Load the `orchestration` skill once, before the first dispatch: it creates the Orca run
+  (`<run-id>`) and explains how `worker_done` wakes you.
+- Dispatch every `dispatch` step of one `instructions` result together, so parallel tasks run at
+  once. Then stop and give the user control: say what is running, and answer their questions
+  about the plan while the workers work.
+- When a worker reports, record it (`task complete` or `task fail`), rerun `instructions`, and
+  dispatch what became ready.
+- `[orca]` in `.orca-planner/config.toml` fills `--repo`, `--base`, `--agent` and `--effort` in
+  the dispatch commands (reference `orca`). When `<repo>` or `<agent>` still shows, ask the user
+  once and offer to save the answer there.
 
 ## References
 

@@ -133,9 +133,24 @@ class PlanInProgram(ApplicationException):
         )
 
 
+class MissingOrcaRepo(DomainException):
+    __error_code__ = "missing_orca_repo"
+    next_steps = ("Pass --repo id:REPO_ID, or set repo under [orca] in .orca-planner/config.toml.",)
+
+    def __init__(self, task_id: str) -> None:
+        super().__init__(
+            f"No Orca repo for task {task_id!r}: pass --repo, or set repo under [orca] in "
+            ".orca-planner/config.toml.",
+            {"task_id": task_id},
+        )
+
+
 class MissingWorkerAgent(DomainException):
     __error_code__ = "missing_worker_agent"
-    next_steps = ("Pass --agent AGENT, or declare worker.agent on the step or the workflow node.",)
+    next_steps = (
+        "Pass --agent AGENT, declare worker.agent on the step or the workflow node, or set "
+        "agent under [orca] in .orca-planner/config.toml.",
+    )
 
     def __init__(self, task_id: str) -> None:
         super().__init__(

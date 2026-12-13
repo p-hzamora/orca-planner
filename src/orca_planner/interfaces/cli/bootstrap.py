@@ -5,6 +5,9 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
+from orca_planner.bounded_context.planning.application.dtos.orca_defaults_dto import (
+    OrcaDefaultsDto,
+)
 from orca_planner.bounded_context.planning.application.handlers.commands.compile_program_handler import (
     CompileProgramHandler,
 )
@@ -185,6 +188,20 @@ def build_steps() -> StepService:
 MEMORY_ADAPTERS = ("file", "none", "command")
 
 
+ORCA_KEYS = ("repo", "base", "agent", "effort")
+
+
+def build_orca_defaults() -> OrcaDefaultsDto:
+    """`[orca]` in config.toml: repo, base, agent and effort used when a dispatch names none."""
+    table = _project_table("orca")
+    for key, value in table.items():
+        if key not in ORCA_KEYS:
+            raise InvalidSettings(f"Unknown key {key!r} under [orca] in {CONFIG}; use {ORCA_KEYS}.")
+        if not isinstance(value, str) or not value.strip():
+            raise InvalidSettings(f"[orca] {key} in {CONFIG} must be a non-empty string.")
+    return OrcaDefaultsDto.model_validate(table)
+
+
 def build_memory() -> MemoryKeeper:
     """`[memory] adapter` is file (default), none or command; command takes `recall` and
     `remember` command lines."""
@@ -259,6 +276,7 @@ class CliState:
         archive = EvidenceArchive(path if backend == "file" else path.parent)
         workflow = WorkflowHandler(adapter, catalog, memory, archive)
         briefs = TaskBriefHandler(adapter, WorkflowBriefRenderer(), memory, programs=adapter)
+        orca = build_orca_defaults()
         return Handlers(
             CreatePlanHandler(adapter, catalog),
             ShowPlanHandler(adapter),
@@ -266,12 +284,12 @@ class CliState:
             briefs,
             DecisionBriefHandler(adapter, WorkflowBriefRenderer()),
             workflow,
-            OrcaDispatchHandler(workflow, adapter, OrcaWorkersAdapter(), briefs),
+            OrcaDispatchHandler(workflow, adapter, OrcaWorkersAdapter(), briefs, orca),
             ParseHarnessHandler(HarnessParser()),
-            PlanInstructionsHandler(adapter),
+            PlanInstructionsHandler(adapter, orca),
             PlanEventsHandler(adapter),
             CompileProgramHandler(adapter, catalog, ProgramParser()),
             ShowProgramHandler(adapter),
-            ProgramInstructionsHandler(adapter),
+            ProgramInstructionsHandler(adapter, orca),
             DeletePlanHandler(adapter, catalog, archive),
         )

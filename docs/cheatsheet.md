@@ -217,7 +217,7 @@ plan-local, so drive a program with `instructions --program` and `program show`.
 
 | Command | Arguments | Flags | What it does |
 | --- | --- | --- | --- |
-| `orca dispatch` | `PLAN_ID TASK_ID ASSIGNMENT` | `--run RUN_ID`, `--repo SELECTOR` (required), `--agent AGENT` (optional when the step or node declares `worker.agent`), `--effort LEVEL`, `--base REF`, `--yes` | Claims the task, saves the dispatch intent, starts one Orca worker in a new worktree with the brief, and saves the receipt. Repeating it starts no second worker. |
+| `orca dispatch` | `PLAN_ID TASK_ID ASSIGNMENT` | `--run RUN_ID`, `--repo SELECTOR` (optional when `[orca] repo` is set), `--agent AGENT` (optional when the node, the step or `[orca]` names an agent), `--effort LEVEL`, `--base REF`, `--yes` | Claims the task, saves the dispatch intent, starts one Orca worker in a new worktree with the brief, and saves the receipt. Repeating it starts no second worker. |
 | `orca reconcile` | `PLAN_ID TASK_ID ASSIGNMENT` | `--yes` | Finds a worker whose receipt was lost and attaches it without starting another. |
 
 The Orca executable is `ORCA_CLI_COMMAND` if set, otherwise `orca-dev` in an Orca dev
@@ -311,7 +311,7 @@ nodes:
 
 Shapes: `[task]`, `{decision}`, `((approval))`. Decision edges need `-->|label|`. An open
 decision node may say `by: agent` (or `by: person`, the default) instead of `resolve`.
-A node may also declare `worker: {agent, effort}`; it replaces the step's `worker` wholesale. `instructions` puts the resolved `--agent`/`--effort` in the dispatch command; `orca dispatch` flags win over node over step; with no agent anywhere it fails with `invalid_usage`. Orca's own errors for an unknown agent are reported unchanged.
+A node may also declare `worker: {agent, effort}`; it replaces the step's `worker` wholesale. `instructions` puts the resolved `--agent`/`--effort` in the dispatch command; `orca dispatch` flags win over node over step over `[orca]` in `config.toml`; with no agent anywhere it fails with `invalid_usage`. Orca's own errors for an unknown agent are reported unchanged.
 `when: {LABEL: meaning}` describes each branch for the decision brief. Approval edges may be
 labelled `approved` / `rejected`. A labelled gate branch may loop back to an earlier node
 (`-->|fail| impl`): taking it reruns that node and what follows, up to `max_loops` (default 3). The
@@ -470,6 +470,12 @@ probe = "my-probe --json"               # prints {"skills": [...], "agents": [..
 adapter = "command"                     # file (default) | none | command
 recall = "noesis search --json {query}" # {query}, {limit}
 remember = "noesis remember --file {path}"
+
+[orca]                                  # defaults for orca dispatch and instructions
+repo = "id:REPO_ID"                     # --repo
+base = "main"                           # --base
+agent = "claude"                        # --agent: flag > node worker > step worker > this
+effort = "medium"                       # --effort, with that agent
 ```
 
 ## Where things live

@@ -3,6 +3,7 @@ from typing import Literal
 
 from orca_planner.bounded_context.planning.domain.entities.worker_preference import (
     WorkerPreference,
+    with_default,
 )
 from orca_planner.exceptions.planning_errors import MissingWorkerAgent, WorkflowGate
 
@@ -63,13 +64,16 @@ class TaskDefinition:
     def step_id(self) -> str | None:
         return self.step.partition("@")[0] if self.step else None
 
-    def dispatch_worker(self, agent: str | None, effort: str | None) -> tuple[str, str | None]:
-        """The agent and effort to launch with: a flag wins over the declared worker.
+    def dispatch_worker(
+        self, agent: str | None, effort: str | None, default: WorkerPreference | None = None
+    ) -> tuple[str, str | None]:
+        """The agent and effort to launch with: a flag wins over the declared worker, and the
+        declared worker over the project default (`[orca]` in config.toml).
 
         The declared effort is inherited only when the launch uses the declared agent (or
         nothing declares one), so a flag agent never runs at another agent's effort.
         """
-        worker = self.worker
+        worker = with_default(self.worker, default)
         chosen = agent or (worker.agent if worker else None)
         if chosen is None:
             raise MissingWorkerAgent(self.id)

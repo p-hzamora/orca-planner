@@ -7,6 +7,7 @@ from orca_planner.bounded_context.planning.application.dtos.plan_dto import Plan
 from orca_planner.bounded_context.planning.application.dtos.task_dto import (
     DefinitionDto,
     EvidenceDto,
+    WorkerPreferenceDto,
 )
 from orca_planner.bounded_context.planning.application.handlers.commands.keep_conclusion import (
     MemoryKeeper,
@@ -225,10 +226,14 @@ class ReserveDispatch(FrozenObject):
     agent: str | None = None
     base: str | None
     effort: str | None = None
+    default: WorkerPreferenceDto | None = None
 
     def apply(self, plan: Plan) -> bool:
         # Resolved before the claim, so a task without an agent writes nothing.
-        agent, effort = plan.task(self.key).definition.dispatch_worker(self.agent, self.effort)
+        default = self.default.to_preference() if self.default else None
+        agent, effort = plan.task(self.key).definition.dispatch_worker(
+            self.agent, self.effort, default
+        )
         return plan.reserve_dispatch(
             self.key,
             self.assignment,

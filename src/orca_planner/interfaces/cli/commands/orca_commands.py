@@ -7,7 +7,7 @@ from orca_planner.bounded_context.planning.application.handlers.commands.orca_di
     Reconcile,
     StartDispatch,
 )
-from orca_planner.exceptions.planning_errors import MissingWorkerAgent
+from orca_planner.exceptions.planning_errors import MissingOrcaRepo, MissingWorkerAgent
 from orca_planner.interfaces.cli.bootstrap import CliState
 from orca_planner.interfaces.cli.commands.plan_commands import describe
 from orca_planner.interfaces.cli.errors import InvalidUsage
@@ -31,12 +31,17 @@ def dispatch(
     assignment: str,
     run: Annotated[str, typer.Option(help="Orca Run ID (orca orchestration run-create).")],
     repo: Annotated[
-        str, typer.Option(help="Orca repo selector for the new worktree, such as id:<repo-id>.")
-    ],
+        str | None,
+        typer.Option(
+            help="Orca repo selector for the new worktree, such as id:<repo-id>. "
+            "Defaults to repo under [orca] in .orca-planner/config.toml."
+        ),
+    ] = None,
     agent: Annotated[
         str | None,
         typer.Option(
-            help="Orca agent ID for the worker, such as claude. Defaults to the task's worker agent."
+            help="Orca agent ID for the worker, such as claude. Defaults to the task's worker "
+            "agent, then agent under [orca] in .orca-planner/config.toml."
         ),
     ] = None,
     effort: Annotated[
@@ -46,7 +51,10 @@ def dispatch(
         ),
     ] = None,
     base: Annotated[
-        str | None, typer.Option(help="Branch or ref the new worktree starts from.")
+        str | None,
+        typer.Option(
+            help="Branch or ref the new worktree starts from. Defaults to base under [orca]."
+        ),
     ] = None,
     yes: YesOption = False,
     machine: JsonOption = False,
@@ -64,7 +72,7 @@ def dispatch(
     )
     try:
         execute(ctx, command)
-    except MissingWorkerAgent as error:
+    except (MissingWorkerAgent, MissingOrcaRepo) as error:
         raise InvalidUsage(
             error.message, {**error.metadata, "domain_code": error.error_code}
         ) from error

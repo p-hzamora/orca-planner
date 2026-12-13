@@ -1,6 +1,9 @@
 from dataclasses import dataclass
 from uuid import uuid4
 
+from orca_planner.bounded_context.planning.application.dtos.orca_defaults_dto import (
+    OrcaDefaultsDto,
+)
 from orca_planner.bounded_context.planning.application.dtos.plan_dto import PlanDto
 from orca_planner.bounded_context.planning.application.dtos.task_dto import DispatchDto
 from orca_planner.bounded_context.planning.application.handlers.commands.workflow_handler import (
@@ -16,7 +19,7 @@ from orca_planner.bounded_context.planning.application.ports.i_orca_workers impo
 from orca_planner.bounded_context.planning.application.ports.read_repositories import (
     IPlanReadRepository,
 )
-from orca_planner.exceptions.planning_errors import WorkflowGate
+from orca_planner.exceptions.planning_errors import MissingOrcaRepo, WorkflowGate
 from orca_planner.utils import FrozenObject
 
 
@@ -28,7 +31,7 @@ class Reconcile(FrozenObject):
 
 class StartDispatch(Reconcile):
     run: str
-    repo: str
+    repo: str | None
     agent: str | None = None
     base: str | None
     effort: str | None = None
@@ -40,6 +43,7 @@ class OrcaDispatchHandler:
     reader: IPlanReadRepository
     workers: IOrcaWorkers
     briefs: TaskBriefHandler
+    defaults: OrcaDefaultsDto = OrcaDefaultsDto()
 
     @staticmethod
     def placement(snapshot: PlanDto, command: Reconcile) -> DispatchDto:
@@ -52,15 +56,19 @@ class OrcaDispatchHandler:
 
     async def handle(self, command: StartDispatch | Reconcile) -> PlanDto:
         if isinstance(command, StartDispatch):
+            repo = command.repo or self.defaults.repo
+            if repo is None:
+                raise MissingOrcaRepo(command.key)
             intent = ReserveDispatch(
                 key=command.key,
                 assignment=command.assignment,
                 marker=f"orca-planner-{uuid4().hex}",
                 run=command.run,
-                repo=command.repo,
+                repo=repo,
                 agent=command.agent,
-                base=command.base,
+                base=command.base or self.defaults.base,
                 effort=command.effort,
+                default=self.defaults.worker,
             )
             snapshot = await self.workflow.handle(command.plan_id, intent)
         else:

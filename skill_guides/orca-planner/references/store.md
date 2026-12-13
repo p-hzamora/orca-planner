@@ -20,6 +20,9 @@ backend = "file"
 path = ".orca-planner"
 [capabilities]
 probe = "my-probe --json"    # prints {"skills": [...], "agents": [...]}
+[orca]
+repo = "id:REPO_ID"          # dispatch defaults: repo, base, agent, effort (reference orca)
+agent = "claude"
 ```
 
 ## Where things live

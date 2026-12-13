@@ -6,6 +6,9 @@ from orca_planner.bounded_context.planning.application.dtos.instructions_dto imp
     InstructionsDto,
     StepDto,
 )
+from orca_planner.bounded_context.planning.application.dtos.orca_defaults_dto import (
+    OrcaDefaultsDto,
+)
 from orca_planner.bounded_context.planning.application.dtos.plan_dto import PlanDto
 from orca_planner.bounded_context.planning.application.dtos.task_dto import (
     WorkerPreferenceDto,
@@ -13,13 +16,17 @@ from orca_planner.bounded_context.planning.application.dtos.task_dto import (
 from orca_planner.bounded_context.planning.application.ports.read_repositories import (
     IPlanReadRepository,
 )
+from orca_planner.bounded_context.planning.domain.entities.worker_preference import (
+    with_default,
+)
 from orca_planner.exceptions.planning_errors import WorkflowGate
 from orca_planner.utils import FrozenObject
 
 PROTOCOL = (
     "Run `orca-planner instructions PLAN --json` and act on every step in `steps`, in order.",
     "orca-planner never starts workers itself: for a dispatch step run its `orca-planner orca dispatch` command "
-    "(replace <run-id>, <repo> and <agent> with your Orca run, repository and worker agent).",
+    "(replace <run-id> with your Orca run, and <repo> and <agent>, when shown, with the repository "
+    "and worker agent; `[orca]` in .orca-planner/config.toml fills them in).",
     "Record every outcome in orca-planner before moving on: `orca-planner task complete` or `orca-planner task fail` "
     "for tasks, `orca-planner decision resolve` for decisions and approvals.",
     "A decide step may be mapped to an Orca gate: create it, wait for its answer, then record "
@@ -40,19 +47,39 @@ class PlanInstructions(FrozenObject):
 @dataclass
 class PlanInstructionsHandler:
     repository: IPlanReadRepository
+    defaults: OrcaDefaultsDto = OrcaDefaultsDto()
 
     async def handle(self, query: PlanInstructions) -> InstructionsDto:
-        return build(await self.repository.show(query.plan_id))
+        return build(await self.repository.show(query.plan_id), defaults=self.defaults)
 
 
-def agent_flags(worker: WorkerPreferenceDto | None) -> str:
-    """`--agent A[ --effort E]` from the declared worker; the `<agent>` placeholder otherwise."""
-    agent = shlex.quote(worker.agent) if worker and worker.agent else "<agent>"
-    effort = f" --effort {shlex.quote(worker.effort)}" if worker and worker.effort else ""
-    return f"--agent {agent}{effort}"
+def agent_flags(
+    worker: WorkerPreferenceDto | None, default: WorkerPreferenceDto | None = None
+) -> str:
+    """`--agent A[ --effort E]` from the declared worker, else the project default; the
+    `<agent>` placeholder when neither names an agent."""
+    preference = with_default(
+        worker.to_preference() if worker else None,
+        default.to_preference() if default else None,
+    )
+    agent = preference.agent if preference else None
+    effort = preference.effort if preference else None
+    flags = f"--agent {shlex.quote(agent) if agent else '<agent>'}"
+    return flags + (f" --effort {shlex.quote(effort)}" if effort else "")
 
 
-def build(plan: PlanDto, *, done: bool = True) -> InstructionsDto:
+def dispatch_flags(defaults: OrcaDefaultsDto) -> str:
+    """`--repo` from the project default, else the `<repo>` placeholder; `--base` when set."""
+    flags = f"--repo {shlex.quote(defaults.repo) if defaults.repo else '<repo>'}"
+    return flags + (f" --base {shlex.quote(defaults.base)}" if defaults.base else "")
+
+
+NO_DEFAULTS = OrcaDefaultsDto()
+
+
+def build(
+    plan: PlanDto, *, done: bool = True, defaults: OrcaDefaultsDto = NO_DEFAULTS
+) -> InstructionsDto:
     if not plan.sealed:
         raise WorkflowGate("Seal the task graph (or compile a harness) before asking for steps.")
     pid = plan.id
@@ -109,7 +136,8 @@ def build(plan: PlanDto, *, done: bool = True) -> InstructionsDto:
                 f"Dispatch {key}: {objective}",
                 [
                     f"orca-planner orca dispatch {pid} {key} {assignment} "
-                    f"--run <run-id> --repo <repo> {agent_flags(task.definition.worker)} --yes",
+                    f"--run <run-id> {dispatch_flags(defaults)} "
+                    f"{agent_flags(task.definition.worker, defaults.worker)} --yes",
                     f"orca-planner task brief {pid} {key} --json",
                     f"orca-planner task complete {pid} {key} {assignment} evidence.json --yes",
                     f'orca-planner task fail {pid} {key} {assignment} "<reason>" --yes',
