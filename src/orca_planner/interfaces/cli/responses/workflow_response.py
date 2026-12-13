@@ -8,6 +8,7 @@ class WorkflowParamResponse(Response):
     type: Literal["bool", "str"]
     default: str | None
     description: str
+    values: tuple[str, ...] = ()
 
 
 class WorkflowNodeResponse(Response):
@@ -21,6 +22,7 @@ class WorkflowNodeResponse(Response):
     max_loops: int | None = None
     outputs: dict[str, str] = {}
     worker: WorkerResponse | None = None
+    variant: str | None = None
 
 
 class EdgeResponse(Response):

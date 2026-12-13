@@ -42,6 +42,8 @@ class DefinitionResponse(Response):
     profile: str | None = None
     bindings: dict[str, BindingResponse] | None = None
     worker: WorkerPreferenceResponse | None = None
+    role: str | None = None
+    variant: str | None = None
 
 
 class EvidenceResponse(Response):

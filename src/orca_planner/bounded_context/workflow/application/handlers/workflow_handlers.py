@@ -27,10 +27,20 @@ from orca_planner.bounded_context.workflow.application.ports.i_workflow_store im
     IWorkflowUsage,
 )
 from orca_planner.bounded_context.workflow.domain.entities.run import RunRecord
-from orca_planner.bounded_context.workflow.domain.entities.step import Step, StepRef, next_version
-from orca_planner.bounded_context.workflow.domain.entities.workflow import Problem, Workflow
+from orca_planner.bounded_context.workflow.domain.entities.step import (
+    RoleRef,
+    Step,
+    StepRef,
+    next_version,
+)
+from orca_planner.bounded_context.workflow.domain.entities.workflow import (
+    Problem,
+    Workflow,
+    candidate_variants,
+)
 from orca_planner.bounded_context.workflow.domain.services import composition, drawing
 from orca_planner.bounded_context.workflow.domain.services.composition import Instance
+from orca_planner.bounded_context.workflow.domain.services.roles import RoleLookup, RoleMiss
 from orca_planner.exceptions.workflow_errors import (
     BundleConflict,
     InvalidWorkflow,
@@ -112,17 +122,21 @@ class WorkflowService:
             return None
 
     def _tree(self, workflow: Workflow) -> Instance:
-        return composition.compose(workflow, self._workflow_lookup, self._lookup).tree
+        return composition.compose(
+            workflow, self._workflow_lookup, self._lookup, roles=self.steps.role_lookup()
+        ).tree
 
     def _problems(
         self,
         workflow: Workflow,
         flows: Callable[[StepRef], Workflow | None],
         steps: Callable[[StepRef], Step | None],
+        roles: RoleLookup | None = None,
     ) -> list[Problem]:
         """The workflow's own problems, then the composition's, each reported once."""
-        own = workflow.problems(steps, flows)
-        composed = composition.compose(workflow, flows, steps).problems
+        roles = roles or self.steps.role_lookup()
+        own = workflow.problems(steps, flows, roles=roles)
+        composed = composition.compose(workflow, flows, steps, roles=roles).problems
         return list(dict.fromkeys([*own, *composed]))
 
     def check(
@@ -158,7 +172,9 @@ class WorkflowService:
             agents.update(dict.fromkeys(report.missing_agents))
             if report.note:
                 warnings[report.note] = None
-        warnings.update(dict.fromkeys(workflow.unnecessary_edges(self._lookup)))
+        warnings.update(
+            dict.fromkeys(workflow.unnecessary_edges(self._lookup, roles=self.steps.role_lookup()))
+        )
         dto = WorkflowDto(
             id=workflow.id,
             version=workflow.version,
@@ -178,6 +194,7 @@ class WorkflowService:
                     max_loops=n.max_loops,
                     outputs=dict(n.outputs),
                     worker=None if n.worker is None else WorkerDto.model_validate(n.worker),
+                    variant=n.variant,
                 )
                 for k, n in workflow.nodes.items()
             },
@@ -392,6 +409,15 @@ class WorkflowService:
             flows.setdefault(instance.ref, instance.workflow)
             for step in instance.steps.values():
                 steps[str(step.ref)] = step
+            roles = self.steps.role_lookup()
+            for node in instance.workflow.nodes.values():
+                if not isinstance(node.uses, RoleRef):
+                    continue
+                variants = candidate_variants(instance.workflow, node)
+                for variant in () if isinstance(variants, str) else variants:
+                    found = roles(node.uses, variant)
+                    if not isinstance(found, RoleMiss):
+                        steps[str(found.ref)] = found
         content = self.bundles.encode(
             [self.steps.codec.encode(s) for s in steps.values()],
             [self.codec.encode(w) for w in flows.values()],
@@ -439,8 +465,9 @@ class WorkflowService:
         def flows(ref: StepRef) -> Workflow | None:
             return self._workflow_lookup(ref, arriving)
 
+        roles = self.steps.role_lookup([(layer, s) for s in steps])
         for workflow in new_workflows:
-            if problems := self._problems(workflow, flows, lookup):
+            if problems := self._problems(workflow, flows, lookup, roles):
                 raise _message(workflow, problems, " in the bundle")
         for step in new_steps:
             self.steps.store.save(step, layer)

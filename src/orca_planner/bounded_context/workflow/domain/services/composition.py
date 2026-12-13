@@ -9,13 +9,16 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 
-from orca_planner.bounded_context.workflow.domain.entities.step import Step, StepRef
+from orca_planner.bounded_context.workflow.domain.entities.step import RoleRef, Step, StepRef
 from orca_planner.bounded_context.workflow.domain.entities.workflow import (
     FORWARD,
     Problem,
     Workflow,
     WorkflowNode,
+    representative_step,
 )
+from orca_planner.bounded_context.workflow.domain.services.roles import RoleLookup, RoleMiss
+from orca_planner.exceptions.workflow_errors import InvalidStep
 
 StepLookup = Callable[[StepRef], Step | None]
 FlowLookup = Callable[[StepRef], Workflow | None]
@@ -124,17 +127,23 @@ def flat_id(path: str, key: str) -> str:
 # ---------------------------------------------------------------- the instance tree
 
 
-def compose(workflow: Workflow, flows: FlowLookup, steps: StepLookup) -> Composition:
+def compose(
+    workflow: Workflow, flows: FlowLookup, steps: StepLookup, *, roles: RoleLookup | None = None
+) -> Composition:
     """build_tree, then check_tree: the one way to compose and validate a workflow."""
-    tree, built = build_tree(workflow, flows, steps)
-    return Composition(tree, tuple(dict.fromkeys([*built, *check_tree(tree, flows, steps)])))
+    tree, built = build_tree(workflow, flows, steps, roles=roles)
+    return Composition(
+        tree, tuple(dict.fromkeys([*built, *check_tree(tree, flows, steps, roles=roles)]))
+    )
 
 
 def build_tree(
-    root: Workflow, flows: FlowLookup, steps: StepLookup
+    root: Workflow, flows: FlowLookup, steps: StepLookup, *, roles: RoleLookup | None = None
 ) -> tuple[Instance, list[Problem]]:
     """Builds as much of the tree as resolves. A cyclic workflow node is reported and left
-    out; unknown or unpinned ones are left out and reported by the entity."""
+    out; unknown or unpinned ones are left out and reported by the entity. A role node
+    stands for its first resolvable candidate variant, which has the same interface as any
+    other."""
     problems: list[Problem] = []
     reported: set[str] = set()
 
@@ -149,13 +158,18 @@ def build_tree(
         found_steps: dict[str, Step] = {}
         children: dict[str, Instance] = {}
         for key, node in workflow.nodes.items():
-            if node.uses.version is None:
+            uses = node.uses
+            if isinstance(uses, RoleRef):
+                if (representative := representative_step(workflow, node, roles)) is not None:
+                    found_steps[key] = representative
+                continue
+            if uses.version is None:
                 continue
             if node.kind != "workflow":
-                if step := steps(node.uses):
+                if step := steps(uses):
                     found_steps[key] = step
                 continue
-            target = flows(node.uses)
+            target = flows(uses)
             if target is None:
                 continue
             anchor = top if top is not None else key
@@ -163,9 +177,7 @@ def build_tree(
                 if anchor not in reported:
                     reported.add(anchor)
                     refs = [f"{w.id}@{w.version}" for w in chain]
-                    problems.append(
-                        (anchor, f"workflow cycle: {' -> '.join([*refs, str(node.uses)])}")
-                    )
+                    problems.append((anchor, f"workflow cycle: {' -> '.join([*refs, str(uses)])}"))
                 continue
             child_path = f"{path}.{key}" if path else key
             children[key] = build(target, child_path, node, path, (*chain, target), anchor)
@@ -278,7 +290,11 @@ def _producers(instance: Instance) -> dict[str, list[tuple[str, Binding]]]:
 
 
 def check_tree(
-    tree: Instance, flows: FlowLookup | None = None, steps: StepLookup | None = None
+    tree: Instance,
+    flows: FlowLookup | None = None,
+    steps: StepLookup | None = None,
+    *,
+    roles: RoleLookup | None = None,
 ) -> list[Problem]:
     """Tree-level problems. Node = the full dotted path of the node concerned.
 
@@ -288,7 +304,7 @@ def check_tree(
     found: list[Problem] = []
     for instance in tree.walk():
         if instance.parent is not None and flows is not None and steps is not None:
-            found += _nested_problems(instance, flows, steps)
+            found += _nested_problems(instance, flows, steps, roles)
         found += _output_problems(instance)
         found += _param_problems(instance)
     if tree.workflow.has_workflows():
@@ -296,8 +312,10 @@ def check_tree(
     return list(dict.fromkeys(found))
 
 
-def _nested_problems(instance: Instance, flows: FlowLookup, steps: StepLookup) -> list[Problem]:
-    problems = instance.workflow.problems(steps, flows, check_inputs=False)
+def _nested_problems(
+    instance: Instance, flows: FlowLookup, steps: StepLookup, roles: RoleLookup | None
+) -> list[Problem]:
+    problems = instance.workflow.problems(steps, flows, check_inputs=False, roles=roles)
     return [
         (instance.path if key is None else instance.child_path(key), message)
         for key, message in problems
@@ -444,10 +462,39 @@ def _exports(tree: Instance) -> dict[str, tuple[Binding, ...]]:
     return {name: tuple(bindings) for name, bindings in found.items()}
 
 
-def expand(tree: Instance, values: Mapping[str, str] | None = None) -> Expansion:
+def _bind_role(
+    instance: Instance, key: str, node: WorkflowNode, params: Mapping[str, str], roles: RoleLookup
+) -> Step:
+    """The exact step a role node runs, for the instance's resolved params."""
+    where = flat_id(instance.path, key)
+    assert isinstance(node.uses, RoleRef)
+    variant = node.variant
+    if (name := node.variant_param()) is not None:
+        variant = params.get(name)
+        if variant is None:
+            raise InvalidStep(
+                f"Node {where!r}: parameter {name!r} has no value to choose a variant of "
+                f"role {node.uses.role!r}.",
+                {"role": node.uses.role, "node": where},
+            )
+    if variant is None:
+        raise InvalidStep(
+            f"Node {where!r}: role {node.uses.role!r} needs a variant.",
+            {"role": node.uses.role, "node": where},
+        )
+    found = roles(node.uses, variant)
+    if isinstance(found, RoleMiss):
+        raise found.error(where)
+    return found
+
+
+def expand(
+    tree: Instance, values: Mapping[str, str] | None = None, *, roles: RoleLookup | None = None
+) -> Expansion:
     """Flatten the tree. `values` are the top workflow's resolved params; None means
     structure only (drawing), and then every `params` mapping is empty and a step that
-    does not resolve leaves `step` as None."""
+    does not resolve leaves `step` as None. A role node binds the exact step its variant
+    names from the instance's params."""
     composed = tree.workflow.has_workflows()
     structure_only = values is None
     nodes: list[FlatNode] = []
@@ -463,6 +510,8 @@ def expand(tree: Instance, values: Mapping[str, str] | None = None) -> Expansion
                     walk(child, requires, _child_params(child, params, structure_only))
                 continue
             step = instance.steps.get(key)
+            if node.late_bound and not structure_only and roles is not None:
+                step = _bind_role(instance, key, node, params, roles)
             bindings: dict[str, Binding] | None = None
             if composed and node.kind == "task":
                 bindings = {}

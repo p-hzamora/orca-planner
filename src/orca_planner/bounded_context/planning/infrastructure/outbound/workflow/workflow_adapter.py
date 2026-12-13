@@ -70,10 +70,13 @@ class WorkflowCatalog:
     def compile(self, ref: str, params: dict[str, str]) -> CompiledWorkflowDto:
         parsed = StepRef.parse(ref)
         workflow, _ = self.workflows.resolve(parsed.id, parsed.version)
-        composed = composition.compose(workflow, self._flows, self._steps)
+        roles = self.workflows.steps.role_lookup()
+        composed = composition.compose(workflow, self._flows, self._steps, roles=roles)
         # The union of node-local problems and composition problems, in this order (AM-3).
         problems = list(
-            dict.fromkeys([*workflow.problems(self._steps, self._flows), *composed.problems])
+            dict.fromkeys(
+                [*workflow.problems(self._steps, self._flows, roles=roles), *composed.problems]
+            )
         )
         # An input no earlier node produces may come from another plan of a program. The
         # plan refuses it at seal time when nothing supplies it.
@@ -95,13 +98,19 @@ class WorkflowCatalog:
         for name, value in resolved.items():
             if workflow.params[name].type == "bool" and value not in ("true", "false"):
                 raise InvalidParameter(f"Parameter {name!r} must be true or false.")
-        expansion = composition.expand(composed.tree, resolved)
+            if (allowed := workflow.params[name].values) and value not in allowed:
+                raise InvalidParameter(
+                    f"Parameter {name!r} must be one of {list(allowed)}, not {value!r}.",
+                    {"allowed": list(allowed)},
+                )
+        expansion = composition.expand(composed.tree, resolved, roles=roles)
         tasks: list[DefinitionDto] = []
         gates: dict[str, GateSpecDto] = {}
         for flat in expansion.nodes:
             node = flat.node
             step = flat.step
             if step is None:  # pragma: no cover - compose refused unresolved steps
+                assert isinstance(node.uses, StepRef)
                 step, _ = self.workflows.steps.resolve(node.uses)
             if node.kind == "task":
                 tasks.append(
@@ -129,6 +138,8 @@ class WorkflowCatalog:
                         ),
                         profile=step.profile,
                         worker=_pref(effective_worker(node, step)),
+                        role=step.implements if node.late_bound else None,
+                        variant=step.variant if node.late_bound else None,
                         bindings=(
                             None
                             if flat.bindings is None

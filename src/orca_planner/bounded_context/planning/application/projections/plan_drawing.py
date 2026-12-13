@@ -37,7 +37,10 @@ def draw_plan(plan: PlanDto) -> Drawing:
     nodes: list[DrawNode] = []
     edges: dict[tuple[str, str, str | None], None] = {}
     for key, task in tasks.items():
-        nodes.append(DrawNode(key, "task", (key, task.status), _owner(key, paths)))
+        text: tuple[str, ...] = (key, task.status)
+        if task.definition.role is not None:
+            text = (*text, f"role:{task.definition.role} variant:{task.definition.variant}")
+        nodes.append(DrawNode(key, "task", text, _owner(key, paths)))
     for key, gate in plan.gates.items():
         kind: NodeKind = "approval" if gate.kind == "approval" else "decision"
         state = "skipped" if gate.skipped else gate.resolution or "pending"
