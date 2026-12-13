@@ -1,6 +1,6 @@
 """Use cases for steps: create, edit, show, list, validate and preview briefs."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from orca_planner.bounded_context.workflow.application.dtos.step_dto import (
@@ -16,8 +16,20 @@ from orca_planner.bounded_context.workflow.application.ports.i_step_store import
     IStepStore,
     IStepUsage,
 )
-from orca_planner.bounded_context.workflow.domain.entities.step import Step, StepRef, next_version
+from orca_planner.bounded_context.workflow.domain.entities.step import (
+    RoleRef,
+    Step,
+    StepRef,
+    next_version,
+)
 from orca_planner.bounded_context.workflow.domain.services.brief import BriefContext, render_brief
+from orca_planner.bounded_context.workflow.domain.services.roles import (
+    RoleLookup,
+    RoleMiss,
+    effective_variants,
+    interface_problems,
+    select_variant,
+)
 from orca_planner.exceptions.workflow_errors import (
     InvalidStep,
     ItemInUse,
@@ -87,6 +99,53 @@ class StepService:
         layer, version = max(found, key=lambda item: (item[1], -order[item[0]]))
         return self.store.load(ref.id, version, layer), layer
 
+    def role_lookup(self, extra: Sequence[tuple[str, Step]] = ()) -> RoleLookup:
+        """Finds the step for (role, variant): project over user over built-in. `extra` are
+        steps about to be stored, as (layer, step)."""
+        layers = self.store.layers()
+
+        def lookup(ref: RoleRef, variant: str) -> Step | RoleMiss:
+            matches = [*self.store.find_by_role(ref.role, variant), *extra]
+            return select_variant(ref.role, variant, matches, layers)
+
+        return lookup
+
+    def bind(self, role: str, variant: str) -> StepDto:
+        """The step that implements this variant of the role, or the error naming both."""
+        found = self.role_lookup()(RoleRef.parse(role), variant)
+        if isinstance(found, RoleMiss):
+            raise found.error()
+        return StepDto.model_validate(found)
+
+    def _check_interface(self, step: Step, layer: str) -> None:
+        """Every variant of a role has the same inputs and outputs, and one step per variant
+        and layer."""
+        if step.implements is None or step.variant is None:
+            return
+        matches = self.store.find_by_role(step.implements)
+        rivals = sorted(
+            other.id
+            for held, other in matches
+            if held == layer and other.variant == step.variant and other.id != step.id
+        )
+        if rivals:
+            raise InvalidStep(
+                f"Role {step.implements!r} variant {step.variant!r} is already implemented by "
+                f"{rivals} in the {layer} workflow store.",
+                {"role": step.implements, "variant": step.variant, "steps": rivals},
+            )
+        siblings = [
+            other
+            for other in effective_variants(step.implements, matches, self.store.layers()).values()
+            if other.id != step.id and other.variant != step.variant
+        ]
+        if problems := interface_problems(step, siblings):
+            raise InvalidStep(
+                f"Step {step.id!r} does not match the interface of role {step.implements!r}: "
+                + "; ".join(problems),
+                {"problems": problems, "role": step.implements, "variant": step.variant},
+            )
+
     def capabilities(self, step: Step) -> CapabilityReportDto:
         if not step.requires.skills and not step.requires.agents:
             return CapabilityReportDto(checked=True)
@@ -123,6 +182,7 @@ class StepService:
             raise InvalidStep(f"The document defines {step.id!r}, not {command.step_id!r}.")
         step = step.with_version(1)
         step.validate()
+        self._check_interface(step, command.layer)
         if existing := self.store.versions(step.id):
             current, layer = self.resolve(StepRef(step.id))
             if existing == [(command.layer, 1)] and current.same_content(step):
@@ -146,6 +206,7 @@ class StepService:
         version = next_version(current.version, editable)
         step = step.with_version(version)
         step.validate()
+        self._check_interface(step, command.layer)
         self.store.save(step, command.layer)
         return self.entry(
             step, command.layer, "saved" if version == current.version else "versioned"
@@ -183,6 +244,7 @@ class StepService:
     def validate(self, text: str) -> StepEntryDto:
         step = self.codec.decode(text)
         step.validate()
+        self._check_interface(step, "project")
         return StepEntryDto.model_validate(
             {
                 "step": StepDto.model_validate(step),

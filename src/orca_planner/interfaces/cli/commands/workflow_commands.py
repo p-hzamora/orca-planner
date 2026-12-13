@@ -68,6 +68,11 @@ def describe(entry: WorkflowEntryResponse) -> str:
             f"Runs: {stats.started} started, {stats.finished} finished, {stats.passed} passed "
             f"verify, {stats.failed_attempts} failed attempts"
         )
+    lines += [
+        f"Role node {key}: {node.uses} variant {node.variant}"
+        for key, node in workflow.nodes.items()
+        if node.variant is not None
+    ]
     lines += [f"Warning: {w}" for w in entry.warnings]
     return "\n".join(lines)
 

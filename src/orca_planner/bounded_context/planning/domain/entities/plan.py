@@ -562,6 +562,8 @@ class Plan:
             tools=child.tools or parent.tools,
             optional=child.optional or parent.optional,
             worker=child.worker or parent.worker,
+            role=child.role or parent.role,
+            variant=child.variant or parent.variant,
             split_from=parent.id,
         )
 

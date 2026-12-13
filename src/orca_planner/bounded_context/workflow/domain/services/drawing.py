@@ -5,6 +5,7 @@ edges come from `Expansion.edges()`. A workflow node that does not resolve (or a
 node, when no tree is given) is a collapsed group with no children.
 """
 
+from orca_planner.bounded_context.workflow.domain.entities.step import RoleRef
 from orca_planner.bounded_context.workflow.domain.entities.workflow import Workflow, WorkflowNode
 from orca_planner.bounded_context.workflow.domain.services.composition import (
     Instance,
@@ -57,6 +58,8 @@ def draw_workflow(workflow: Workflow, tree: Instance | None) -> Drawing:
     nodes: list[DrawNode] = []
     for flat in expansion.nodes:
         text = [_label(flat.node), str(flat.node.uses)]
+        if isinstance(flat.node.uses, RoleRef):
+            text = [_label(flat.node), f"role:{flat.node.uses}", f"variant: {flat.node.variant}"]
         if "." in flat.id:
             text.append(flat.id)
         nodes.append(

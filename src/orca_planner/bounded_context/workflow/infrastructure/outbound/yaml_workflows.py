@@ -52,7 +52,17 @@ FIELDS = {
     "diagram",
     "nodes",
 }
-NODE_FIELDS = {"uses", "with", "resolve", "by", "when", "max_loops", "outputs", "worker"}
+NODE_FIELDS = {
+    "uses",
+    "with",
+    "resolve",
+    "by",
+    "when",
+    "max_loops",
+    "outputs",
+    "worker",
+    "variant",
+}
 
 
 def _scalar(value: object) -> str:
@@ -67,18 +77,27 @@ def _params(raw: object, report: Report) -> dict[str, WorkflowParam]:
         return {}
     params: dict[str, WorkflowParam] = {}
     for name, spec in raw.items():
-        if not isinstance(spec, dict) or set(spec) - {"type", "default", "description"}:
-            report.add(None, f"param {name!r} must be a map of type, default and description")
+        if not isinstance(spec, dict) or set(spec) - {"type", "default", "description", "values"}:
+            report.add(
+                None, f"param {name!r} must be a map of type, default, description and values"
+            )
             continue
         kind = spec.get("type", "str")
         if kind not in ("bool", "str"):
             report.add(None, f"param {name!r} type must be bool or str")
             continue
         default = spec.get("default")
+        values = spec.get("values")
+        if values is not None and (
+            not isinstance(values, list) or not all(isinstance(v, str) for v in values)
+        ):
+            report.add(None, f"param {name!r} values must be a list of text")
+            values = None
         params[str(name)] = WorkflowParam(
             type=cast(ParamType, kind),
             default=None if default is None else _scalar(default),
             description=str(spec.get("description") or ""),
+            values=tuple(values or ()),
         )
     return params
 
@@ -143,6 +162,11 @@ class YamlWorkflowCodec:
             except PlannerError as error:
                 report.add(key, error.message, graph.lines[key])
                 continue
+            if kind == "workflow" and use_kind == "role":
+                report.add(
+                    key, "is drawn [[...]] but uses a role; use workflow:ID@V", graph.lines[key]
+                )
+                continue
             if kind == "workflow" and use_kind != "workflow":
                 report.add(
                     key,
@@ -189,6 +213,10 @@ class YamlWorkflowCodec:
             ):
                 report.add(key, "max_loops must be a whole number")
                 max_loops = None
+            variant = spec.get("variant")
+            if variant is not None and not isinstance(variant, str):
+                report.add(key, "variant must be text")
+                variant = None
             nodes[key] = WorkflowNode(
                 key=key,
                 kind=cast(NodeKind, kind),
@@ -201,6 +229,7 @@ class YamlWorkflowCodec:
                 max_loops=max_loops,
                 outputs=dict(renames),
                 worker=worker,
+                variant=variant,
             )
         for key in raw_nodes:
             if key not in graph.kinds:
@@ -229,6 +258,7 @@ class YamlWorkflowCodec:
         if workflow.params:
             document["params"] = {
                 name: {"type": p.type, "default": p.default, "description": p.description}
+                | ({"values": list(p.values)} if p.values else {})
                 for name, p in workflow.params.items()
             }
         if workflow.inputs:
@@ -239,6 +269,8 @@ class YamlWorkflowCodec:
         nodes: dict[str, Any] = {}
         for key, node in workflow.nodes.items():
             entry: dict[str, Any] = {"uses": node.reference}
+            if node.variant is not None:
+                entry["variant"] = node.variant
             if node.with_:
                 entry["with"] = dict(node.with_)
             if node.outputs:

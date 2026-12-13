@@ -42,6 +42,8 @@ class StepResponse(Response):
     done_when: tuple[str, ...]
     profile: str | None = None
     worker: WorkerResponse | None = None
+    implements: str | None = None
+    variant: str | None = None
 
 
 class CapabilityReportResponse(Response):
