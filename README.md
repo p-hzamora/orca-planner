@@ -87,7 +87,9 @@ Without `--workflow` a plan starts empty for manual decomposition with `task put
 `diagram compile`.
 
 Plans survive process exits. By default they are plain files under `.orca-planner/plans/`
-in the working directory, one `plan.json` per plan. Choose the storage backend and its
+in the working directory, one `plan.json` per plan. The file leaves out every field that holds its default
+value (an empty list, `null`, an empty object) and reading fills it back, so older files
+with all fields still load and shrink on their next save. Choose the storage backend and its
 location with `--backend` and `--store`, the `ORCA_PLANNER_BACKEND` and
 `ORCA_PLANNER_STORE` variables, the same keys in a settings file (`--env-file`), or the
 project config:
