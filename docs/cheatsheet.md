@@ -413,7 +413,9 @@ Keys must match the task's `outputs`, `criteria` and `gui_checks` exactly; the r
 `missing` and `unexpected` keys. Instead of a file, give `--output NAME=VALUE` and
 `--check N=NOTE` (N numbers the brief's "Done when" list). Outputs that are
 local files or directories are copied to `plans/ID/evidence/TASK/ASSIGNMENT/`, and the plan
-keeps the copy.
+keeps the copy. A single file lands at `ASSIGNMENT/<file name>`; a directory, or a second
+file with the same name in that assignment, lands under `ASSIGNMENT/<output>/`. Plans archived
+earlier keep their stored paths.
 
 ### Conclusion (handed back by the `conclude` step as `conclusion`)
 

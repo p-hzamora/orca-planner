@@ -521,7 +521,7 @@ $ orca-planner program show svc
 Ready tasks: api:rest, backend:use, frontend:use, site:page
 
 $ orca-planner task brief backend use --json   # result.inputs and result.imports
-{"contract": ".../.orca-planner/plans/api/evidence/contract/contract-1/contract/contract.md"}
+{"contract": ".../.orca-planner/plans/api/evidence/contract/contract-1/contract.md"}
 {"contract": "api:contract"}
 ```
 
