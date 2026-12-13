@@ -7,6 +7,9 @@ import typer
 from orca_planner.bounded_context.planning.application.handlers.commands.create_plan_handler import (
     CreatePlan,
 )
+from orca_planner.bounded_context.planning.application.handlers.commands.delete_plan_handler import (
+    DeletePlan,
+)
 from orca_planner.bounded_context.planning.application.handlers.queries.list_plans_handler import (
     ListPlans,
 )
@@ -17,9 +20,14 @@ from orca_planner.bounded_context.planning.application.handlers.queries.show_pla
     ShowPlan,
 )
 from orca_planner.interfaces.cli.bootstrap import CliState
-from orca_planner.interfaces.cli.errors import InvalidUsage, UnreadableDocument
-from orca_planner.interfaces.cli.options import JsonOption, YesOption
+from orca_planner.interfaces.cli.errors import (
+    ConfirmationRequired,
+    InvalidUsage,
+    UnreadableDocument,
+)
+from orca_planner.interfaces.cli.options import JsonOption, PreviewYesOption, YesOption
 from orca_planner.interfaces.cli.output import emit
+from orca_planner.interfaces.cli.responses.deleted_plan_response import DeletedPlanResponse
 from orca_planner.interfaces.cli.responses.event_response import EventLogResponse
 from orca_planner.interfaces.cli.responses.plan_response import (
     PlanListResponse,
@@ -191,3 +199,49 @@ def events(ctx: typer.Context, plan_id: str, machine: JsonOption = False) -> Non
     """Show the plan's append-only transition log, oldest first."""
     dto = asyncio.run(cast(CliState, ctx.obj).build().events.handle(PlanEvents(plan_id)))
     emit(EventLogResponse.model_validate(dto), _events_text)
+
+
+def _deleted_text(response: DeletedPlanResponse) -> str:
+    return (
+        f"Deleted plan {response.plan_id}: {response.evidence_files} evidence file(s), "
+        f"{response.pins} pin(s), {response.runs} run record(s)."
+    )
+
+
+@plan_app.command()
+def delete(
+    ctx: typer.Context,
+    plan_id: str,
+    force: Annotated[
+        bool,
+        typer.Option(
+            "--force",
+            help=(
+                "Delete a plan that still has unfinished work. A plan in a program is still "
+                "refused. Unlike 'workflow delete --force' (drops pins of a version), this "
+                "concerns plan progress."
+            ),
+        ),
+    ] = False,
+    yes: PreviewYesOption = False,
+    machine: JsonOption = False,
+) -> None:
+    """Delete a plan, its events, evidence, and the pins and run records that name it."""
+    dto = asyncio.run(
+        cast(CliState, ctx.obj)
+        .build()
+        .delete_plan.handle(DeletePlan(id=plan_id, force=force, apply=yes))
+    )
+    if dto.outcome == "planned":
+        raise ConfirmationRequired(
+            f"Dry run, nothing was removed: deleting plan {dto.plan_id} would remove "
+            f"{dto.evidence_files} evidence file(s), {dto.pins} pin(s) and "
+            f"{dto.runs} run record(s).",
+            metadata={
+                "plan_id": dto.plan_id,
+                "evidence_files": dto.evidence_files,
+                "pins": dto.pins,
+                "runs": dto.runs,
+            },
+        )
+    emit(DeletedPlanResponse.model_validate(dto), _deleted_text)

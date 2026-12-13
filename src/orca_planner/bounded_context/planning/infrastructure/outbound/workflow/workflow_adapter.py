@@ -12,8 +12,10 @@ from orca_planner.bounded_context.planning.application.dtos.task_dto import (
 from orca_planner.bounded_context.planning.application.ports.i_workflows import (
     CompiledWorkflowDto,
     GateSpecDto,
+    ReleasedDto,
     RunDto,
 )
+from orca_planner.bounded_context.workflow.application.dtos.workflow_dto import RecordsDto
 from orca_planner.bounded_context.workflow.application.handlers.workflow_handlers import (
     WorkflowService,
 )
@@ -34,6 +36,7 @@ from orca_planner.bounded_context.workflow.domain.services.brief import (
     resolve_params,
 )
 from orca_planner.bounded_context.workflow.domain.services.composition import Binding
+from orca_planner.exceptions.planning_errors import StoreError
 from orca_planner.exceptions.workflow_errors import (
     InvalidParameter,
     InvalidWorkflow,
@@ -46,6 +49,10 @@ _OPEN_INPUT = "that no earlier node produces"
 
 def to_binding_dto(binding: Binding) -> BindingDto:
     return BindingDto(task=binding.task, output=binding.output)
+
+
+def to_released_dto(records: RecordsDto) -> ReleasedDto:
+    return ReleasedDto(pins=records.pins, runs=records.runs)
 
 
 class WorkflowCatalog:
@@ -168,6 +175,22 @@ class WorkflowCatalog:
 
     def record_run(self, ref: str, run: RunDto) -> None:
         self.workflows.record_run(ref, RunRecord(**run.model_dump()))
+
+    def holds(self, ref: str, plan_id: str) -> ReleasedDto:
+        try:
+            return to_released_dto(self.workflows.holds(ref, plan_id))
+        except OSError as error:
+            raise StoreError(
+                f"Cannot read the records of plan {plan_id!r} for workflow {ref!r}: {error}"
+            ) from error
+
+    def release(self, ref: str, plan_id: str) -> ReleasedDto:
+        try:
+            return to_released_dto(self.workflows.release(ref, plan_id))
+        except OSError as error:
+            raise StoreError(
+                f"Cannot release the records of plan {plan_id!r} for workflow {ref!r}: {error}"
+            ) from error
 
 
 class WorkflowBriefRenderer:

@@ -4,6 +4,7 @@ import asyncio
 import fcntl
 import json
 import os
+import shutil
 import tempfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -49,12 +50,15 @@ class FilePlanRepository:
         self.pending: dict[str, Plan] = {}
         self.pending_programs: dict[str, Program] = {}
         self.events: dict[str, list[PlanEvent]] = {}
+        self.deleted: set[str] = set()
 
     def document(self, plan_id: str) -> Path | None:
         # IDs that could not have been saved cannot be found, and never escape the root.
         return self.plans / plan_id / "plan.json" if PLAN_ID.fullmatch(plan_id) else None
 
     async def find(self, plan_id: str) -> Plan | None:
+        if plan_id in self.deleted:
+            return None
         if plan_id in self.pending:
             return self.pending[plan_id]
         path = self.document(plan_id)
@@ -67,6 +71,12 @@ class FilePlanRepository:
 
     async def save(self, plan: Plan) -> None:
         self.pending[plan.id] = plan
+
+    async def delete(self, plan_id: str) -> None:
+        # Nothing touches the disk until commit, so a raise before it changes nothing.
+        self.pending.pop(plan_id, None)
+        self.events.pop(plan_id, None)
+        self.deleted.add(plan_id)
 
     def program_document(self, program_id: str) -> Path | None:
         return (
@@ -117,6 +127,26 @@ class FilePlanRepository:
                 file.write(lines)
                 file.flush()
                 os.fsync(file.fileno())
+        self._remove_deleted()
+
+    def _remove_deleted(self) -> None:
+        # plan.json goes last: a crash in between leaves a plan, and a repeat finishes the job.
+        for plan_id in sorted(self.deleted):
+            document = self.document(plan_id)
+            if document is None:
+                continue
+            folder = document.parent
+            (folder / "events.jsonl").unlink(missing_ok=True)
+            evidence = folder / "evidence"
+            if evidence.is_symlink():
+                evidence.unlink()
+            elif evidence.exists():
+                shutil.rmtree(evidence)
+            document.unlink(missing_ok=True)
+            try:
+                folder.rmdir()
+            except OSError:
+                pass
 
     def _commit_plans(self) -> None:
         targets = {plan_id: self.document(plan_id) for plan_id in self.pending}

@@ -107,3 +107,27 @@ class UnknownProgram(ApplicationException):
     next_steps = (
         "Check the program ID and --store path, or run 'orca-planner program compile FILE --yes'.",
     )
+
+
+class PlanUnfinished(DomainException):
+    __error_code__ = "plan_unfinished"
+    next_steps = ("Finish and review the plan, or repeat with --force to delete it anyway.",)
+
+    def __init__(self, plan_id: str, next_step: str) -> None:
+        super().__init__(
+            f"Plan {plan_id!r} is not finished (next step: {next_step}); "
+            "deleting it would drop work in progress.",
+            {"plan_id": plan_id, "next_step": next_step},
+        )
+
+
+class PlanInProgram(ApplicationException):
+    __error_code__ = "plan_in_program"
+    next_steps = ("No command removes a plan from a program yet, and --force does not apply.",)
+
+    def __init__(self, plan_id: str, program_id: str) -> None:
+        super().__init__(
+            f"Plan {plan_id!r} belongs to program {program_id!r}; "
+            "a plan in a program cannot be deleted.",
+            {"plan_id": plan_id, "program_id": program_id},
+        )
