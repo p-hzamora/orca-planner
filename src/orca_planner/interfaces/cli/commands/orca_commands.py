@@ -34,14 +34,14 @@ def dispatch(
         str | None,
         typer.Option(
             help="Orca repo selector for the new worktree, such as id:<repo-id>. "
-            "Defaults to repo under [orca] in .orca-planner/config.toml."
+            "Defaults to repo under the orca table in .orca-planner/config.toml."
         ),
     ] = None,
     agent: Annotated[
         str | None,
         typer.Option(
             help="Orca agent ID for the worker, such as claude. Defaults to the task's worker "
-            "agent, then agent under [orca] in .orca-planner/config.toml."
+            "agent, then agent under the orca table in .orca-planner/config.toml."
         ),
     ] = None,
     effort: Annotated[
@@ -53,7 +53,7 @@ def dispatch(
     base: Annotated[
         str | None,
         typer.Option(
-            help="Branch or ref the new worktree starts from. Defaults to base under [orca]."
+            help="Branch or ref the new worktree starts from. Defaults to base under the orca table."
         ),
     ] = None,
     yes: YesOption = False,
