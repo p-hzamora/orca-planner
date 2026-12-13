@@ -217,7 +217,7 @@ plan-local, so drive a program with `instructions --program` and `program show`.
 
 | Command | Arguments | Flags | What it does |
 | --- | --- | --- | --- |
-| `orca dispatch` | `PLAN_ID TASK_ID ASSIGNMENT` | `--run RUN_ID`, `--repo SELECTOR`, `--agent AGENT` (all required), `--base REF`, `--yes` | Claims the task, saves the dispatch intent, starts one Orca worker in a new worktree with the brief, and saves the receipt. Repeating it starts no second worker. |
+| `orca dispatch` | `PLAN_ID TASK_ID ASSIGNMENT` | `--run RUN_ID`, `--repo SELECTOR` (required), `--agent AGENT` (optional when the step or node declares `worker.agent`), `--effort LEVEL`, `--base REF`, `--yes` | Claims the task, saves the dispatch intent, starts one Orca worker in a new worktree with the brief, and saves the receipt. Repeating it starts no second worker. |
 | `orca reconcile` | `PLAN_ID TASK_ID ASSIGNMENT` | `--yes` | Finds a worker whose receipt was lost and attaches it without starting another. |
 
 The Orca executable is `ORCA_CLI_COMMAND` if set, otherwise `orca-dev` in an Orca dev
@@ -274,6 +274,7 @@ inputs: [integration_branch, acceptance_criteria]   # outputs of earlier steps, 
 outputs: [verification_report]
 writes: [src/**]           # paths or globs it may change (optional)
 reads_forbidden: []        # optional
+worker: {agent: codex, effort: high}   # optional; a suggestion, both keys optional strings
 requires:
   skills: [pytest]
   agents: [python-suite:ddd-auditor]
@@ -310,6 +311,7 @@ nodes:
 
 Shapes: `[task]`, `{decision}`, `((approval))`. Decision edges need `-->|label|`. An open
 decision node may say `by: agent` (or `by: person`, the default) instead of `resolve`.
+A node may also declare `worker: {agent, effort}`; it replaces the step's `worker` wholesale. `instructions` puts the resolved `--agent`/`--effort` in the dispatch command; `orca dispatch` flags win over node over step; with no agent anywhere it fails with `invalid_usage`. Orca's own errors for an unknown agent are reported unchanged.
 `when: {LABEL: meaning}` describes each branch for the decision brief. Approval edges may be
 labelled `approved` / `rejected`. A labelled gate branch may loop back to an earlier node
 (`-->|fail| impl`): taking it reruns that node and what follows, up to `max_loops` (default 3). The
