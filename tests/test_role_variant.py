@@ -389,7 +389,7 @@ def test_e_export_includes_every_candidate_variant(capsys: pytest.CaptureFixture
 
 
 def tmp_export(capsys: pytest.CaptureFixture[str]) -> str:
-    assert run(["workflow", "export", "wf@1", "--to", "bundle.yaml"]) in {0, 2}
+    assert run(["workflow", "export", "wf@1", "--output", "bundle.yaml", "--yes"]) == 0
     capsys.readouterr()
     return Path("bundle.yaml").read_text() if Path("bundle.yaml").exists() else ""
 

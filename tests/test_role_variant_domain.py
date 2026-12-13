@@ -6,8 +6,15 @@ from typing import Any
 import pytest
 
 
-def fake(step_id: str, inputs: list[str], outputs: list[str]) -> Any:
-    return SimpleNamespace(id=step_id, version=1, inputs=inputs, outputs=outputs)
+def fake(step_id: str, inputs: list[str], outputs: list[str], variant: str = "python") -> Any:
+    return SimpleNamespace(
+        id=step_id,
+        version=1,
+        inputs=inputs,
+        outputs=outputs,
+        implements="write-code",
+        variant=variant,
+    )
 
 
 def test_parse_uses_reads_a_step_and_a_workflow_reference() -> None:
