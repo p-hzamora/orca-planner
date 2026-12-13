@@ -77,6 +77,12 @@ dispatches, completions, failures, retries, splits with their reason, decisions 
 approvals (with who settled them) and memory warnings. Read it with
 `orca-planner plan events ID`.
 
+To remove a plan you no longer need, run `orca-planner plan delete ID` to see what would go (it exits
+2 and changes nothing), then `orca-planner plan delete ID --yes`. It deletes the plan, its log,
+its evidence, and the pins and run records that name it, so the workflow version it used can be
+deleted again. A plan with unfinished work needs `--force`; a plan that belongs to a program cannot
+be deleted.
+
 Without `--workflow` a plan starts empty for manual decomposition with `task put` or
 `diagram compile`.
 

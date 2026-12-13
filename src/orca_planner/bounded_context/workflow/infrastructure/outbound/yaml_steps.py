@@ -474,6 +474,10 @@ class _PinLog(Protocol):
 
     def forget(self, workflow_id: str, version: int) -> None: ...
 
+    def holds(self, workflow_id: str, version: int, plan_id: str) -> int: ...
+
+    def release(self, workflow_id: str, version: int, plan_id: str) -> int: ...
+
 
 class WorkflowUsageAdapter:
     """IWorkflowUsage for workflows: plan pins first, then the workflows that use the version.
@@ -494,6 +498,12 @@ class WorkflowUsageAdapter:
 
     def forget(self, workflow_id: str, version: int) -> None:
         self._pins.forget(workflow_id, version)
+
+    def holds(self, workflow_id: str, version: int, plan_id: str) -> int:
+        return self._pins.holds(workflow_id, version, plan_id)
+
+    def release(self, workflow_id: str, version: int, plan_id: str) -> int:
+        return self._pins.release(workflow_id, version, plan_id)
 
 
 class CommandCapabilityProbe:

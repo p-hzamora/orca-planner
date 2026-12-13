@@ -163,6 +163,7 @@ Where settings come from (first match wins):
 | `plan show` | `PLAN_ID` | `--mermaid`, `--expand PATH\|all` (repeatable) | Policy, workflow, parameters, ready tasks, the task tree (split children indented), gates and warnings. With sub-workflows also `pins`, `instances` and a Mermaid diagram with task statuses: sub-workflows collapsed, or drawn as subgraphs with `--expand`. |
 | `plan events` | `PLAN_ID` | — | Transition log, oldest first. |
 | `plan seal` | `PLAN_ID` | `--yes` | Manual plans only: checks prerequisites, cycles, step inputs and open decisions, then freezes the graph. |
+| `plan delete` | `PLAN_ID` | `--force`, `--yes` | Removes the plan, its event log, its archived evidence, and the pin and run records that name it (project store and user store). Without `--yes` it lists what it would remove (evidence files, pins, runs) and exits 2 with `confirmation_required`; nothing changes. A plan with unfinished work is refused (`plan_unfinished`) unless `--force`. A plan in a program is always refused (`plan_in_program`, names the program). An unknown ID is `unknown_plan`. The result counts what this call removed. `--force` here is about unfinished work; `workflow delete --force` drops the pins of a version. |
 
 Plan IDs: lowercase `[a-z0-9][a-z0-9._-]{0,63}`.
 

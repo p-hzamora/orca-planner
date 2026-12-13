@@ -59,6 +59,13 @@ class RunDto(FrozenObject):
     failed_attempts: int
 
 
+class ReleasedDto(FrozenObject):
+    """Pin files and run records of one plan and one workflow version."""
+
+    pins: int = 0
+    runs: int = 0
+
+
 class IWorkflowCatalog(Protocol):
     def compile(self, ref: str, params: dict[str, str]) -> CompiledWorkflowDto: ...
 
@@ -68,6 +75,17 @@ class IWorkflowCatalog(Protocol):
 
     def record_run(self, ref: str, run: RunDto) -> None:
         """Record how a plan built from this workflow version ended."""
+        ...
+
+    def holds(self, ref: str, plan_id: str) -> ReleasedDto:
+        """What release would remove. Changes nothing."""
+        ...
+
+    def release(self, ref: str, plan_id: str) -> ReleasedDto:
+        """Remove this plan's pin and run records of this exact version, in every store root.
+
+        Returns the files that existed at that moment.
+        """
         ...
 
 

@@ -67,6 +67,12 @@ class PlanRepositoryAdapter:
             [(plan_id, stamp, e.kind, e.node, json.dumps(e.detail)) for e in events],
         )
 
+    async def delete(self, plan_id: str) -> None:
+        # Inside the open transaction of `write`; an exception rolls it back. The plan's
+        # program_plans row is not touched: a plan in a program is refused before this.
+        await self.db.execute("DELETE FROM events WHERE plan_id = ?", (plan_id,))
+        await self.db.execute("DELETE FROM plans WHERE id = ?", (plan_id,))
+
     async def find_program(self, program_id: str) -> Program | None:
         try:
             async with self.db.execute(

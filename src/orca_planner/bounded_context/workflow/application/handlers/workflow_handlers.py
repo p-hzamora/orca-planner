@@ -7,6 +7,7 @@ from orca_planner.bounded_context.workflow.application.dtos.step_dto import Dele
 from orca_planner.bounded_context.workflow.application.dtos.workflow_dto import (
     BundleDto,
     EdgeDto,
+    RecordsDto,
     RunStatsDto,
     WorkflowDto,
     WorkflowEntryDto,
@@ -293,6 +294,32 @@ class WorkflowService:
         if parsed.version is None:
             raise InvalidWorkflow(f"Pin an exact version, not {ref!r}.")
         self.usage.pin(parsed.id, parsed.version, plan_id)
+
+    def holds(self, ref: str, plan_id: str) -> RecordsDto:
+        """The pin files and run records the plan holds for this version; nothing changes."""
+        workflow_id, version = self._records_of(ref)
+        return RecordsDto(
+            pins=self.usage.holds(workflow_id, version, plan_id),
+            runs=self.runs.holds(workflow_id, version, plan_id),
+        )
+
+    def release(self, ref: str, plan_id: str) -> RecordsDto:
+        """Remove the pin files and run records the plan holds for this version.
+
+        The workflow need not exist any more: a deleted version holds nothing.
+        """
+        workflow_id, version = self._records_of(ref)
+        return RecordsDto(
+            pins=self.usage.release(workflow_id, version, plan_id),
+            runs=self.runs.release(workflow_id, version, plan_id),
+        )
+
+    @staticmethod
+    def _records_of(ref: str) -> tuple[str, int]:
+        parsed = StepRef.parse(ref)
+        if parsed.version is None:
+            raise InvalidWorkflow(f"Name an exact version, not {ref!r}.")
+        return parsed.id, parsed.version
 
     def _stats(self, workflow: Workflow) -> RunStatsDto:
         # Only plan pins are runs; a workflow file that uses this version is not.
