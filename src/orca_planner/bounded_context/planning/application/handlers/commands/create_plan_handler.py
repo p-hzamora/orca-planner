@@ -5,7 +5,6 @@ from orca_planner.bounded_context.planning.application.ports.i_workflows import 
 from orca_planner.bounded_context.planning.application.ports.transactions.i_planning_unit_of_work import (
     IPlanningUnitOfWork,
 )
-from orca_planner.bounded_context.planning.domain.entities.gate import Gate
 from orca_planner.bounded_context.planning.domain.entities.plan import Plan, WorkflowPin
 from orca_planner.bounded_context.planning.domain.services.transitions import transitions
 from orca_planner.exceptions.planning_errors import PlanExists
@@ -39,7 +38,7 @@ class CreatePlanHandler:
         if compiled is not None:
             plan.compile(
                 [d.definition() for d in compiled.tasks],
-                {k: Gate(**g.model_dump()) for k, g in compiled.gates.items()},
+                {k: g.to_gate() for k, g in compiled.gates.items()},
                 exports=compiled.to_exports(),
             )
         async with self.uow.write(create=True) as repository:

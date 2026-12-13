@@ -29,8 +29,9 @@ class Reconcile(FrozenObject):
 class StartDispatch(Reconcile):
     run: str
     repo: str
-    agent: str
+    agent: str | None = None
     base: str | None
+    effort: str | None = None
 
 
 @dataclass
@@ -59,6 +60,7 @@ class OrcaDispatchHandler:
                 repo=command.repo,
                 agent=command.agent,
                 base=command.base,
+                effort=command.effort,
             )
             snapshot = await self.workflow.handle(command.plan_id, intent)
         else:

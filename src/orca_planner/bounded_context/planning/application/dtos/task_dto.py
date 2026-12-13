@@ -5,6 +5,9 @@ from orca_planner.bounded_context.planning.domain.entities.task import (
     OptionalTool,
     TaskDefinition,
 )
+from orca_planner.bounded_context.planning.domain.entities.worker_preference import (
+    WorkerPreference,
+)
 from orca_planner.utils import FrozenObject
 
 
@@ -21,6 +24,14 @@ class BindingDto(FrozenObject):
 
     def to_binding(self) -> Binding:
         return Binding(task=self.task, output=self.output)
+
+
+class WorkerPreferenceDto(FrozenObject):
+    agent: str | None = None
+    effort: str | None = None
+
+    def to_preference(self) -> WorkerPreference:
+        return WorkerPreference(agent=self.agent, effort=self.effort)
 
 
 class DefinitionDto(FrozenObject):
@@ -44,16 +55,18 @@ class DefinitionDto(FrozenObject):
     split_from: str | None = None
     profile: str | None = None
     bindings: dict[str, BindingDto] | None = None
+    worker: WorkerPreferenceDto | None = None
 
     def definition(self) -> TaskDefinition:
-        fields = self.model_dump(exclude={"optional", "bindings"})
+        fields = self.model_dump(exclude={"optional", "bindings", "worker"})
         optional = tuple(OptionalTool(**t.model_dump()) for t in self.optional)
         bindings = (
             None
             if self.bindings is None
             else {name: b.to_binding() for name, b in self.bindings.items()}
         )
-        return TaskDefinition(**fields, optional=optional, bindings=bindings)
+        worker = None if self.worker is None else self.worker.to_preference()
+        return TaskDefinition(**fields, optional=optional, bindings=bindings, worker=worker)
 
 
 class EvidenceDto(FrozenObject):
@@ -68,6 +81,7 @@ class DispatchDto(FrozenObject):
     repo: str
     agent: str
     base: str | None
+    effort: str | None = None
     remote_task: str | None
     dispatch_id: str | None
     workspace: str | None

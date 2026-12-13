@@ -21,6 +21,11 @@ class OptionalToolResponse(Response):
     otherwise: str
 
 
+class WorkerResponse(Response):
+    agent: str | None = None
+    effort: str | None = None
+
+
 class StepResponse(Response):
     id: str
     version: int
@@ -36,6 +41,7 @@ class StepResponse(Response):
     params: dict[str, ParamResponse]
     done_when: tuple[str, ...]
     profile: str | None = None
+    worker: WorkerResponse | None = None
 
 
 class CapabilityReportResponse(Response):

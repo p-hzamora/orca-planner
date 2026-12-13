@@ -1,3 +1,4 @@
+import shlex
 from dataclasses import dataclass
 
 from orca_planner.bounded_context.planning.application.dtos.instructions_dto import (
@@ -6,6 +7,9 @@ from orca_planner.bounded_context.planning.application.dtos.instructions_dto imp
     StepDto,
 )
 from orca_planner.bounded_context.planning.application.dtos.plan_dto import PlanDto
+from orca_planner.bounded_context.planning.application.dtos.task_dto import (
+    WorkerPreferenceDto,
+)
 from orca_planner.bounded_context.planning.application.ports.read_repositories import (
     IPlanReadRepository,
 )
@@ -41,6 +45,13 @@ class PlanInstructionsHandler:
         return build(await self.repository.show(query.plan_id))
 
 
+def agent_flags(worker: WorkerPreferenceDto | None) -> str:
+    """`--agent A[ --effort E]` from the declared worker; the `<agent>` placeholder otherwise."""
+    agent = shlex.quote(worker.agent) if worker and worker.agent else "<agent>"
+    effort = f" --effort {shlex.quote(worker.effort)}" if worker and worker.effort else ""
+    return f"--agent {agent}{effort}"
+
+
 def build(plan: PlanDto, *, done: bool = True) -> InstructionsDto:
     if not plan.sealed:
         raise WorkflowGate("Seal the task graph (or compile a harness) before asking for steps.")
@@ -66,6 +77,7 @@ def build(plan: PlanDto, *, done: bool = True) -> InstructionsDto:
         title: str,
         commands: list[str],
         options: dict[str, tuple[str, ...]] | None = None,
+        worker: WorkerPreferenceDto | None = None,
     ) -> None:
         steps.append(
             StepDto.model_validate(
@@ -76,6 +88,7 @@ def build(plan: PlanDto, *, done: bool = True) -> InstructionsDto:
                     "commands": commands,
                     "options": options or {},
                     "blocked_by": (),
+                    "worker": worker,
                 }
             )
         )
@@ -96,11 +109,12 @@ def build(plan: PlanDto, *, done: bool = True) -> InstructionsDto:
                 f"Dispatch {key}: {objective}",
                 [
                     f"orca-planner orca dispatch {pid} {key} {assignment} "
-                    "--run <run-id> --repo <repo> --agent <agent> --yes",
+                    f"--run <run-id> --repo <repo> {agent_flags(task.definition.worker)} --yes",
                     f"orca-planner task brief {pid} {key} --json",
                     f"orca-planner task complete {pid} {key} {assignment} evidence.json --yes",
                     f'orca-planner task fail {pid} {key} {assignment} "<reason>" --yes',
                 ],
+                worker=task.definition.worker,
             )
         elif current is not None and task.status == "claimed":
             commands = []
@@ -140,6 +154,7 @@ def build(plan: PlanDto, *, done: bool = True) -> InstructionsDto:
                     f'orca-planner decision resolve {pid} {key} <option> --reason "<why>" --yes',
                 ],
                 options,
+                worker=gate.worker,
             )
         elif gate.kind == "decision":
             step(

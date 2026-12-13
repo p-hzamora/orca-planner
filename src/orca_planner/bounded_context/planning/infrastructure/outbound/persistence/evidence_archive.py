@@ -1,5 +1,6 @@
 """Task outputs copied next to the plan, so they outlive the worktree that produced them."""
 
+import filecmp
 import re
 import shutil
 from pathlib import Path
@@ -15,15 +16,72 @@ def _segment(value: str) -> str:
 
 
 class EvidenceArchive:
-    """`<root>/plans/<plan>/evidence/<task>/<assignment>/<output>/<file name>`."""
+    """Copies task outputs under `<root>/plans/<plan>/evidence/<task>/<assignment>/`.
+
+    A file output lands directly in that folder as `<file name>`. It falls back to
+    `<output>/<file name>` when the flat path is unavailable: the name is taken by another
+    output of the call, equals an output name, is a directory, or holds different bytes.
+    Directory outputs always land in `<output>/<directory name>`.
+
+    Attributes:
+        plans: Resolved folder holding every plan's data, including its evidence.
+    """
 
     def __init__(self, root: Path) -> None:
-        self.plans = root.resolve() / "plans"
+        self.plans: Path = root.resolve() / "plans"
+
+    @staticmethod
+    def _flat_free(base: Path, basename: str, names: frozenset[str], taken: set[str]) -> bool:
+        return basename not in taken and basename not in names and not (base / basename).is_dir()
+
+    def _earlier(
+        self, base: Path, name: str, basename: str, names: frozenset[str], taken: set[str]
+    ) -> Path | None:
+        """Copy made by a previous attempt whose source is gone, if any."""
+        nested = base / _segment(name) / basename
+        if nested.exists():
+            return nested
+        flat = base / basename
+        if flat.is_file() and basename not in names and basename not in taken:
+            taken.add(basename)
+            return flat
+        return None
+
+    def _target(
+        self, base: Path, name: str, source: Path, names: frozenset[str], taken: set[str]
+    ) -> Path:
+        basename = source.name
+        nested = base / _segment(name) / basename
+        if source.is_dir() or nested.is_file():
+            return nested
+        flat = base / basename
+        if self._flat_free(base, basename, names, taken) and (
+            not flat.exists() or filecmp.cmp(source, flat, shallow=False)
+        ):
+            taken.add(basename)
+            return flat
+        return nested
 
     def keep(
         self, plan_id: str, task: str, assignment: str, outputs: dict[str, str]
     ) -> dict[str, str]:
+        """Copy each output that points to an existing path and return the kept references.
+
+        Args:
+            plan_id: Plan that owns the evidence.
+            task: Task that produced the outputs.
+            assignment: Assignment that produced the outputs.
+            outputs: Output name to reference (usually a path).
+
+        Returns:
+            Output name to the archived path, or the original reference when nothing was copied.
+
+        Raises:
+            StoreError: If a directory output contains the store or the copy fails.
+        """
         base = self.plans / _segment(plan_id) / "evidence" / _segment(task) / _segment(assignment)
+        names = frozenset(_segment(key) for key in outputs)
+        taken: set[str] = set()
         kept: dict[str, str] = {}
         for name, reference in outputs.items():
             source = Path(reference).expanduser() if reference.strip() else None
@@ -32,8 +90,8 @@ class EvidenceArchive:
                 continue
             if not source.exists():
                 # A retry after the worktree was removed: reuse the copy made the first time.
-                earlier = base / _segment(name) / source.name
-                kept[name] = str(earlier) if earlier.exists() else reference
+                earlier = self._earlier(base, name, source.name, names, taken)
+                kept[name] = str(earlier) if earlier is not None else reference
                 continue
             source = source.resolve()
             if source.is_relative_to(self.plans):
@@ -45,12 +103,12 @@ class EvidenceArchive:
                     "so it would be copied into itself. Hand back a file or a directory "
                     "outside the store instead."
                 )
-            target = base / _segment(name) / source.name
             try:
+                target = self._target(base, name, source, names, taken)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 if source.is_dir():
                     shutil.copytree(source, target, dirs_exist_ok=True)
-                else:
+                elif not (target.is_file() and filecmp.cmp(source, target, shallow=False)):
                     shutil.copy2(source, target)
             except OSError as error:
                 raise StoreError(

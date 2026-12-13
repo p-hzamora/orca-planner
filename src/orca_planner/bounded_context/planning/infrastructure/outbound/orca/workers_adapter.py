@@ -88,6 +88,8 @@ class OrcaWorkersAdapter:
             "--agent",
             dispatch.agent,
         ]
+        if dispatch.effort:
+            args.extend(["--effort", dispatch.effort])
         if dispatch.base:
             args.extend(["--base-branch", dispatch.base])
         result = await self._call(*args, spec=spec)

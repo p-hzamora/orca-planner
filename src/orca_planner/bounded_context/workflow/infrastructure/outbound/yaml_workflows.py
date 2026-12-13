@@ -27,6 +27,8 @@ from orca_planner.bounded_context.workflow.infrastructure.outbound.yaml_steps im
     Layer,
     YamlVersionedStore,
     dump_yaml,
+    encode_worker,
+    read_worker,
     version_file,
 )
 from orca_planner.exceptions.base import PlannerError
@@ -50,7 +52,7 @@ FIELDS = {
     "diagram",
     "nodes",
 }
-NODE_FIELDS = {"uses", "with", "resolve", "by", "when", "max_loops", "outputs"}
+NODE_FIELDS = {"uses", "with", "resolve", "by", "when", "max_loops", "outputs", "worker"}
 
 
 def _scalar(value: object) -> str:
@@ -133,7 +135,7 @@ class YamlWorkflowCodec:
             if not isinstance(spec, dict) or set(spec) - NODE_FIELDS or "uses" not in spec:
                 report.add(
                     key,
-                    "needs a map with uses, and optionally with, resolve, by, when, max_loops and outputs",
+                    "needs a map with uses, and optionally with, resolve, by, worker, when, max_loops and outputs",
                 )
                 continue
             try:
@@ -173,6 +175,10 @@ class YamlWorkflowCodec:
             if decider is not None and decider not in ("person", "agent"):
                 report.add(key, "by must be person or agent")
                 decider = None
+            worker_problems: list[str] = []
+            worker = read_worker(spec.get("worker"), worker_problems)
+            for message in worker_problems:
+                report.add(key, message)
             when = spec.get("when") or {}
             if not isinstance(when, dict) or not all(isinstance(v, str) for v in when.values()):
                 report.add(key, "when must map branch labels to text")
@@ -194,6 +200,7 @@ class YamlWorkflowCodec:
                 when={str(k): v for k, v in when.items()},
                 max_loops=max_loops,
                 outputs=dict(renames),
+                worker=worker,
             )
         for key in raw_nodes:
             if key not in graph.kinds:
@@ -240,6 +247,8 @@ class YamlWorkflowCodec:
                 entry["resolve"] = str(node.resolve)
             if node.decider is not None:
                 entry["by"] = node.decider
+            if node.worker is not None:
+                entry["worker"] = encode_worker(node.worker)
             if node.when:
                 entry["when"] = dict(node.when)
             if node.max_loops is not None:

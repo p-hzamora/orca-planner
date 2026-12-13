@@ -7,8 +7,10 @@ from orca_planner.bounded_context.planning.application.handlers.commands.orca_di
     Reconcile,
     StartDispatch,
 )
+from orca_planner.exceptions.planning_errors import MissingWorkerAgent
 from orca_planner.interfaces.cli.bootstrap import CliState
 from orca_planner.interfaces.cli.commands.plan_commands import describe
+from orca_planner.interfaces.cli.errors import InvalidUsage
 from orca_planner.interfaces.cli.options import JsonOption, YesOption
 from orca_planner.interfaces.cli.output import emit
 from orca_planner.interfaces.cli.responses.plan_response import PlanResponse
@@ -31,7 +33,18 @@ def dispatch(
     repo: Annotated[
         str, typer.Option(help="Orca repo selector for the new worktree, such as id:<repo-id>.")
     ],
-    agent: Annotated[str, typer.Option(help="Orca agent ID for the worker, such as claude.")],
+    agent: Annotated[
+        str | None,
+        typer.Option(
+            help="Orca agent ID for the worker, such as claude. Defaults to the task's worker agent."
+        ),
+    ] = None,
+    effort: Annotated[
+        str | None,
+        typer.Option(
+            help="Effort level passed to the worker. Defaults to the task's worker effort."
+        ),
+    ] = None,
     base: Annotated[
         str | None, typer.Option(help="Branch or ref the new worktree starts from.")
     ] = None,
@@ -39,18 +52,22 @@ def dispatch(
     machine: JsonOption = False,
 ) -> None:
     """Reserve a ready task and launch one worker in a new Orca worktree."""
-    execute(
-        ctx,
-        StartDispatch(
-            plan_id=plan_id,
-            key=task_id,
-            assignment=assignment,
-            run=run,
-            repo=repo,
-            agent=agent,
-            base=base,
-        ),
+    command = StartDispatch(
+        plan_id=plan_id,
+        key=task_id,
+        assignment=assignment,
+        run=run,
+        repo=repo,
+        agent=agent,
+        base=base,
+        effort=effort,
     )
+    try:
+        execute(ctx, command)
+    except MissingWorkerAgent as error:
+        raise InvalidUsage(
+            error.message, {**error.metadata, "domain_code": error.error_code}
+        ) from error
 
 
 @orca_app.command()
