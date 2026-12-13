@@ -284,7 +284,7 @@ def test_brief_shows_the_archived_output_of_the_producing_attempt(
     complete(capsys, "api", "contract", "contract-1")
     brief = call(capsys, "task", "brief", "backend", "use")
     path = brief["inputs"]["contract"]
-    assert path.endswith("plans/api/evidence/contract/contract-1/contract/contract.md")
+    assert path.endswith("plans/api/evidence/contract/contract-1/contract.md")
     assert Path(path).is_file() or Path(".orca-planner", path).is_file()
     assert brief["imports"]["contract"] == "api:contract"
 
