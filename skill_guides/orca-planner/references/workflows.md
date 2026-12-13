@@ -57,6 +57,12 @@ nodes:
   merge:   {uses: merge@1}
 ```
 
+A node may add `worker: {agent, effort}`; it replaces the step's `worker` wholesale. Precedence for
+`orca dispatch`: its `--agent`/`--effort` flags, then the node, then the step. `instructions` puts
+the resolved values in the dispatch command. With no agent anywhere dispatch fails with
+`invalid_usage`. Only task nodes and `by: agent` decisions use it; on an approval or a `by: person`
+decision it is accepted and ignored.
+
 `resolve` forms: `B if params.X else C` (bool), `B if params.X == 'v' else C` (str), constant `B`.
 
 Who settles a decision:
@@ -100,6 +106,22 @@ the evidence, stop if nothing supports a branch), lists the branches and the nod
 to, then the step's prompt, the request and what earlier tasks produced. Record the answer with
 `decision resolve PLAN NODE BRANCH --reason "WHY" --yes`; the reason is required and lands on
 the gate (`reason`) and in the `decided` event (`by: agent`).
+## Late-bound step (role and variant)
+
+```yaml
+params:
+  code: {type: str, default: python, values: [python, typescript]}
+nodes:
+  impl: {uses: 'role:write-code', variant: params.code}   # or a literal: variant: typescript
+```
+
+`uses: role:ROLE` picks the step whose `implements` is ROLE and whose `variant` matches. `variant`
+is a literal or `params.X` of a `str` param; the param's optional `values` lists the allowed keys.
+`workflow validate` checks every candidate variant. `plan create --param code=typescript` finds the
+step (project layer before user layer) and pins it; a value outside `values` is refused, and a
+missing or ambiguous variant names the role and variant. Creating the same plan again is
+`unchanged`. Steps only: no sub-workflow roles.
+
 ## Sub-workflows
 
 A node may run a whole workflow: `uses: workflow:ID@V`, drawn `[[Label]]`. Only `uses`,

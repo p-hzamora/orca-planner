@@ -51,7 +51,9 @@ orca-planner task complete p1 intake intake-1 --output request=docs/request.md \
   --check "1=AC1-AC3 each name a command" --check "2=cases.md lists 4 cases" \
   --check "3=src/importer.py" --yes
 ``` Local file or directory outputs are copied to
-`plans/PLAN/evidence/TASK/ASSIGNMENT/`. Non-path outputs (a branch name, `none`) are kept as text.
+`plans/PLAN/evidence/TASK/ASSIGNMENT/`: a single file at `ASSIGNMENT/<file name>`, a directory (or a
+second file with the same name) at `ASSIGNMENT/<output>/<name>`; `inputs` and `imports` in the brief
+point at these paths, and plans archived earlier keep theirs. Non-path outputs (a branch name, `none`) are kept as text.
 
 ## Split
 
