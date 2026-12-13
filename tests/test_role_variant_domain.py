@@ -70,12 +70,11 @@ def test_workflow_param_and_node_gain_values_and_variant() -> None:
 
 def test_select_variant_prefers_the_earliest_layer() -> None:
     """Kind: new. project > user > builtin."""
-    from orca_planner.bounded_context.workflow.domain.entities.step import RoleRef
     from orca_planner.bounded_context.workflow.domain.services.roles import select_variant
 
-    user, project = fake("a-user", [], []), fake("a-proj", [], [])
+    user, project = fake("a-user", [], [], "ts"), fake("a-proj", [], [], "ts")
     chosen = select_variant(
-        RoleRef("write-code"),
+        "write-code",
         "ts",
         [("user", user), ("project", project)],
         ["project", "user", "builtin"],
@@ -85,10 +84,9 @@ def test_select_variant_prefers_the_earliest_layer() -> None:
 
 def test_select_variant_without_matches_is_unknown_and_names_role_and_variant() -> None:
     """Kind: new."""
-    from orca_planner.bounded_context.workflow.domain.entities.step import RoleRef
     from orca_planner.bounded_context.workflow.domain.services.roles import RoleMiss, select_variant
 
-    miss = select_variant(RoleRef("write-code"), "rust", [], ["project", "user", "builtin"])
+    miss = select_variant("write-code", "rust", [], ["project", "user", "builtin"])
     assert isinstance(miss, RoleMiss)
     assert miss.kind == "unknown"
     assert "write-code" in miss.reason()
@@ -97,11 +95,10 @@ def test_select_variant_without_matches_is_unknown_and_names_role_and_variant() 
 
 def test_select_variant_with_two_ids_in_the_winning_layer_is_ambiguous() -> None:
     """Kind: new."""
-    from orca_planner.bounded_context.workflow.domain.entities.step import RoleRef
     from orca_planner.bounded_context.workflow.domain.services.roles import RoleMiss, select_variant
 
-    matches = [("project", fake("one", [], [])), ("project", fake("two", [], []))]
-    miss = select_variant(RoleRef("write-code"), "ts", matches, ["project", "user"])
+    matches = [("project", fake("one", [], [], "ts")), ("project", fake("two", [], [], "ts"))]
+    miss = select_variant("write-code", "ts", matches, ["project", "user"])
     assert isinstance(miss, RoleMiss)
     assert miss.kind == "ambiguous"
     assert "one" in miss.reason()
