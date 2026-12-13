@@ -339,7 +339,9 @@ def test_f_worker_only_edit_versions_a_pinned_step(capsys: pytest.CaptureFixture
     assert Path(".orca-planner/steps/s@1.yaml").read_text() == first
     assert "worker" in Path(".orca-planner/steps/s@2.yaml").read_text()
     assert call(capsys, "step", "show", "s@2")["step"]["worker"]["agent"] == "codex"
-    again = call(capsys, "step", "edit", "s", "--from", str(edited), "--yes")
+    saved = Path("saved.yaml")
+    saved.write_text(Path(".orca-planner/steps/s@2.yaml").read_text())
+    again = call(capsys, "step", "edit", "s", "--from", str(saved), "--yes")
     assert again["outcome"] == "unchanged"
 
 
