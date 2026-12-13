@@ -30,3 +30,9 @@ YesOption = Annotated[
         help="Confirm the write. Every command that changes saved data needs it.",
     ),
 ]
+AllowMissingOption = Annotated[
+    bool,
+    typer.Option(
+        "--allow-missing", help="Go ahead although required skills or agents are not installed."
+    ),
+]

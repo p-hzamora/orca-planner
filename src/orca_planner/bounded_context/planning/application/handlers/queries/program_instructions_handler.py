@@ -7,7 +7,11 @@ from orca_planner.bounded_context.planning.application.dtos.instructions_dto imp
 )
 from orca_planner.bounded_context.planning.application.handlers.queries.instructions_handler import (
     PROTOCOL,
+    annotate,
     build,
+)
+from orca_planner.bounded_context.planning.application.ports.i_installed_capabilities import (
+    IInstalledCapabilities,
 )
 from orca_planner.bounded_context.planning.application.ports.read_repositories import (
     IProgramReadRepository,
@@ -29,6 +33,7 @@ class ProgramInstructions(FrozenObject):
 @dataclass
 class ProgramInstructionsHandler:
     repository: IProgramReadRepository
+    installed: IInstalledCapabilities
 
     async def handle(self, query: ProgramInstructions) -> ProgramInstructionsDto:
         dto = await self.repository.program(query.program_id)
@@ -36,7 +41,8 @@ class ProgramInstructionsHandler:
         blocked: list[BlockedDto] = []
         for plan_id in dto.order:
             built = build(dto.plans[plan_id], done=False)
-            steps.extend(s.model_copy(update={"plan": plan_id}) for s in built.steps)
+            checked = annotate(built.steps, dto.plans[plan_id], self.installed)
+            steps.extend(s.model_copy(update={"plan": plan_id}) for s in checked)
             blocked.extend(
                 b.model_copy(
                     update={

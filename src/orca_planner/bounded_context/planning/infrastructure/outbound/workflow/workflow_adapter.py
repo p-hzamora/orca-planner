@@ -10,6 +10,9 @@ from orca_planner.bounded_context.planning.application.dtos.task_dto import (
     OptionalToolDto,
     WorkerPreferenceDto,
 )
+from orca_planner.bounded_context.planning.application.ports.i_installed_capabilities import (
+    MissingDto,
+)
 from orca_planner.bounded_context.planning.application.ports.i_workflows import (
     CompiledWorkflowDto,
     GateSpecDto,
@@ -17,6 +20,7 @@ from orca_planner.bounded_context.planning.application.ports.i_workflows import 
     RunDto,
 )
 from orca_planner.bounded_context.workflow.application.dtos.workflow_dto import RecordsDto
+from orca_planner.bounded_context.workflow.application.handlers.step_handlers import StepService
 from orca_planner.bounded_context.workflow.application.handlers.workflow_handlers import (
     WorkflowService,
 )
@@ -216,6 +220,17 @@ class WorkflowCatalog:
             raise StoreError(
                 f"Cannot release the records of plan {plan_id!r} for workflow {ref!r}: {error}"
             ) from error
+
+
+class InstalledCapabilitiesAdapter:
+    """Same probe and name matching as `step show`."""
+
+    def __init__(self, steps: StepService) -> None:
+        self.steps = steps
+
+    def missing(self, skills: tuple[str, ...], agents: tuple[str, ...]) -> MissingDto:
+        report = self.steps.missing(skills, agents)
+        return MissingDto(skills=report.missing_skills, agents=report.missing_agents)
 
 
 class WorkflowBriefRenderer:

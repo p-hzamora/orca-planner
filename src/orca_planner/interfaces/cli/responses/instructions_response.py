@@ -13,6 +13,8 @@ class StepResponse(Response):
     blocked_by: tuple[str, ...]
     plan: str | None = None
     worker: WorkerPreferenceResponse | None = None
+    missing_skills: tuple[str, ...] = ()
+    missing_agents: tuple[str, ...] = ()
 
 
 class BlockedResponse(Response):

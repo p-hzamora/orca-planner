@@ -143,3 +143,18 @@ class MissingWorkerAgent(DomainException):
             "step or workflow node.",
             {"task_id": task_id},
         )
+
+
+class MissingRequirements(DomainException):
+    __error_code__ = "missing_requirements"
+    next_steps = (
+        "Install what is missing, or run on a machine that has it.",
+        "Or pass --allow-missing to go ahead anyway.",
+    )
+
+    def __init__(self, task_id: str, skills: Sequence[str], agents: Sequence[str]) -> None:
+        names = [f"skill {s}" for s in skills] + [f"agent {a}" for a in agents]
+        super().__init__(
+            f"Task {task_id!r} requires what is not installed: {', '.join(names)}.",
+            {"task_id": task_id, "missing_skills": list(skills), "missing_agents": list(agents)},
+        )

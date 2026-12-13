@@ -74,7 +74,15 @@ def render_brief(step: Step, context: BriefContext, *, check_params: bool = True
         for t in step.optional
     ]
     if required:
-        required.insert(0, "Load or delegate to each of these before starting.")
+        intro = "Load or delegate to each of these before starting."
+        if step.requires.skills or step.requires.agents:
+            intro += (
+                " If any listed skill or agent is not available, do not start the work; run "
+                '`orca-planner task fail ID TASK ASSIGNMENT "missing: skill X, agent Y" --yes` '
+                "naming every missing one (or report that message to the coordinator if you "
+                "cannot run it)."
+            )
+        required.insert(0, intro)
     bodies = {
         "Role": profile.role if profile else "",
         "Instructions": step.prompt.strip(),

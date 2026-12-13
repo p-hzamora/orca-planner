@@ -1,5 +1,5 @@
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 from orca_planner.bounded_context.planning.application.dtos.harness_dto import HarnessDto
@@ -13,6 +13,9 @@ from orca_planner.bounded_context.planning.application.handlers.commands.keep_co
 )
 from orca_planner.bounded_context.planning.application.ports.i_evidence_archive import (
     IEvidenceArchive,
+)
+from orca_planner.bounded_context.planning.application.ports.i_installed_capabilities import (
+    IInstalledCapabilities,
 )
 from orca_planner.bounded_context.planning.application.ports.i_workflows import (
     IWorkflowCatalog,
@@ -35,7 +38,12 @@ from orca_planner.bounded_context.planning.domain.services.program_readiness imp
     cross_blockers_of,
 )
 from orca_planner.bounded_context.planning.domain.services.transitions import transitions
-from orca_planner.exceptions.planning_errors import InvalidPlan, UnknownPlan, WorkflowGate
+from orca_planner.exceptions.planning_errors import (
+    InvalidPlan,
+    MissingRequirements,
+    UnknownPlan,
+    WorkflowGate,
+)
 from orca_planner.utils import FrozenObject
 
 
@@ -97,6 +105,7 @@ class WorkflowHandler:
     catalog: IWorkflowCatalog | None = None
     memory: MemoryKeeper | None = None
     archive: IEvidenceArchive | None = None
+    installed: IInstalledCapabilities = field(kw_only=True)
 
     async def handle(self, plan_id: str, command: WorkflowCommand) -> PlanDto:
         if self.archive is not None and isinstance(command, CompleteTask):
@@ -105,6 +114,8 @@ class WorkflowHandler:
             )
             evidence = command.evidence.model_copy(update={"outputs": outputs})
             command = command.model_copy(update={"evidence": evidence})
+        if isinstance(command, ClaimTask | ReserveDispatch) and not command.allow_missing:
+            await self._probe(plan_id, command.key)
         async with self.uow.write() as repository:
             plan = await repository.find(plan_id)
             if plan is None:
@@ -114,6 +125,8 @@ class WorkflowHandler:
                 return PlanDto.from_plan(plan, "unchanged")
             if isinstance(command, ClaimTask | ReserveDispatch):
                 await self._check_program(repository, plan.id, command.key, before)
+                if not command.allow_missing:
+                    self._check_requirements(plan, command.key)
             await repository.save(plan)
             await repository.log(plan.id, transitions(before, plan, getattr(command, "key", None)))
         # After the commit, so a run is never recorded for a change that was not saved.
@@ -131,6 +144,21 @@ class WorkflowHandler:
                     events = [PlanEvent(kind="warning", detail={"message": w}) for w in warnings]
                     await repository.log(plan.id, events)
         return PlanDto.from_plan(plan, "saved", tuple(warnings))
+
+    async def _probe(self, plan_id: str, key: str) -> None:
+        """Ask what is installed before the write lock is held; the answer is cached, so the
+        check inside the transaction does not wait for the probe. Saves nothing."""
+        async with self.uow.write() as repository:
+            plan = await repository.find(plan_id)
+        if plan is None or (task := plan.tasks.get(key)) is None or task.status != "pending":
+            return
+        self.installed.missing(task.definition.skills, task.definition.agents)
+
+    def _check_requirements(self, plan: Plan, key: str) -> None:
+        definition = plan.tasks[key].definition
+        missing = self.installed.missing(definition.skills, definition.agents)
+        if missing.skills or missing.agents:
+            raise MissingRequirements(key, missing.skills, missing.agents)
 
     @staticmethod
     def _record_runs(catalog: IWorkflowCatalog, plan: Plan, pin: WorkflowPin) -> None:
@@ -185,6 +213,7 @@ class ClaimTask(FrozenObject):
     key: str
     assignment: str
     worker: str
+    allow_missing: bool = False
 
     def apply(self, plan: Plan) -> bool:
         return plan.claim(self.key, self.assignment, self.worker)
@@ -225,6 +254,7 @@ class ReserveDispatch(FrozenObject):
     agent: str | None = None
     base: str | None
     effort: str | None = None
+    allow_missing: bool = False
 
     def apply(self, plan: Plan) -> bool:
         # Resolved before the claim, so a task without an agent writes nothing.

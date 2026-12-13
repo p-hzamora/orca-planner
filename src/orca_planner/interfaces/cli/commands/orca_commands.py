@@ -11,7 +11,7 @@ from orca_planner.exceptions.planning_errors import MissingWorkerAgent
 from orca_planner.interfaces.cli.bootstrap import CliState
 from orca_planner.interfaces.cli.commands.plan_commands import describe
 from orca_planner.interfaces.cli.errors import InvalidUsage
-from orca_planner.interfaces.cli.options import JsonOption, YesOption
+from orca_planner.interfaces.cli.options import AllowMissingOption, JsonOption, YesOption
 from orca_planner.interfaces.cli.output import emit
 from orca_planner.interfaces.cli.responses.plan_response import PlanResponse
 
@@ -48,6 +48,7 @@ def dispatch(
     base: Annotated[
         str | None, typer.Option(help="Branch or ref the new worktree starts from.")
     ] = None,
+    allow_missing: AllowMissingOption = False,
     yes: YesOption = False,
     machine: JsonOption = False,
 ) -> None:
@@ -61,6 +62,7 @@ def dispatch(
         agent=agent,
         base=base,
         effort=effort,
+        allow_missing=allow_missing,
     )
     try:
         execute(ctx, command)
