@@ -561,6 +561,7 @@ class Plan:
             agents=child.agents or parent.agents,
             tools=child.tools or parent.tools,
             optional=child.optional or parent.optional,
+            worker=child.worker or parent.worker,
             split_from=parent.id,
         )
 
@@ -827,11 +828,12 @@ class Plan:
             attempt.dispatch = intent
             return True
         old = attempt.dispatch
-        if not old or (old.run, old.repo, old.agent, old.base) != (
+        if not old or (old.run, old.repo, old.agent, old.base, old.effort) != (
             intent.run,
             intent.repo,
             intent.agent,
             intent.base,
+            intent.effort,
         ):
             raise WorkflowGate("Assignment already exists with different placement.")
         return False

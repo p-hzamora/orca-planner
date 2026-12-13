@@ -21,6 +21,11 @@ class OptionalToolDto(FrozenObject):
     otherwise: str = ""
 
 
+class WorkerDto(FrozenObject):
+    agent: str | None = None
+    effort: str | None = None
+
+
 class StepDto(FrozenObject):
     id: str
     version: int
@@ -36,6 +41,7 @@ class StepDto(FrozenObject):
     params: dict[str, ParamDto] = {}
     done_when: tuple[str, ...] = ()
     profile: str | None = None
+    worker: WorkerDto | None = None
 
 
 class CapabilityReportDto(FrozenObject):
