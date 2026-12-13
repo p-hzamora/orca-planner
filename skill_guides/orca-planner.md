@@ -36,6 +36,7 @@ Run `orca-planner COMMAND --help` for anything it does not cover.
    - `dispatch`: run the task. Either `task claim ID TASK ASSIGNMENT --worker NAME --yes` and do
      it yourself (or with a subagent), or `orca dispatch` it to an Orca worker. Read what the
      executor gets with `task brief ID TASK --json`.
+     The brief is the full message an executor receives, not a summary: the step's instructions plus the plan's request, inputs, parameters and checks.
    - `wait`: a dispatched worker is still running; wait for it to report.
    - `retry`: `task retry ID TASK ASSIGNMENT --yes`, then dispatch again with a new assignment.
    - `decide`: `decision resolve ID NODE BRANCH --yes`. When its commands start with

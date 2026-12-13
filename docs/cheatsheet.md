@@ -193,7 +193,7 @@ plan-local, so drive a program with `instructions --program` and `program show`.
 | --- | --- | --- | --- |
 | `task put` | `PLAN_ID FILE` | `--yes` | Adds or replaces a task in an unsealed plan (task JSON below). |
 | `task split` | `PLAN_ID TASK_ID FILE` | `--reason TEXT` (required), `--yes` | Splits a pending task into the children listed in FILE (a JSON list). The children together must cover the parent's outputs and checks and stay inside its `writes`. |
-| `task brief` | `PLAN_ID TASK_ID` | — | The executor brief. Text mode prints the Markdown; `--json` adds `inputs`, `upstream_outputs`, `prior_conclusions` and `warnings`. |
+| `task brief` | `PLAN_ID TASK_ID` | — | The executor brief. The brief is the full message an executor receives, not a summary: the step's instructions plus the plan's request, inputs, parameters and checks. Text mode prints the Markdown; `--json` adds `inputs`, `upstream_outputs`, `prior_conclusions` and `warnings`. |
 | `task claim` | `PLAN_ID TASK_ID ASSIGNMENT` | `--worker NAME` (required), `--yes` | Claims a ready task. Exactly one of two racing claims wins. Use a new assignment ID for every attempt. |
 | `task complete` | `PLAN_ID TASK_ID ASSIGNMENT [FILE]` | `--output NAME=VALUE`, `--check N=NOTE`, `--gui N=NOTE`, `--yes` | Settles the attempt with evidence, from a JSON file, options, or both (options win). `N` is the check's number in the brief. Refused unless every declared output, done-when check and GUI check is present. |
 | `task fail` | `PLAN_ID TASK_ID ASSIGNMENT REASON` | `--yes` | Records a failed attempt; dependents stay blocked. |
