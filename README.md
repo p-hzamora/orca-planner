@@ -144,6 +144,11 @@ configure a probe that prints `{"skills": [...], "agents": [...]}`:
 probe = "my-capabilities --json"
 ```
 
+With a probe, `instructions` names what a ready task is missing (`missing_skills`,
+`missing_agents`), and `task claim` and `orca dispatch` refuse the task with
+`missing_requirements` unless `--allow-missing` is given. There is no built-in probe: without
+one, or when it fails, nothing is checked, and only the brief tells the executor to stop.
+
 ## Reusable workflows
 
 A workflow is a Mermaid decision diagram whose nodes pin step versions. Steps and workflows
