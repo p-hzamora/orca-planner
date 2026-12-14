@@ -10,6 +10,14 @@ class IEvidenceArchive(Protocol):
         Returns the outputs with those references replaced by the archived copies; other
         references (URLs, branch names, text) are returned unchanged. The same input always
         gives the same result, so retried completions stay idempotent.
+
+        Refuses, before copying anything, an output that names an existing path inside the
+        plan store (`OutputInPlanStore`) or a directory that contains the store (`StoreError`).
+        When it refuses, nothing is copied.
+
+        Raises:
+            OutputInPlanStore: If an existing output is inside the plan store.
+            StoreError: If a directory output contains the store or the copy fails.
         """
         ...
 
