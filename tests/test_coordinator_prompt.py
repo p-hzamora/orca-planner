@@ -1,7 +1,6 @@
 """The coordinator prompt `coordinator_prompt@1` (contract section 7): AC6 and AC7.
 
-The renderer is a pure function. It is imported inside each test, so a missing module fails
-that test and not the whole file's collection. The snapshots were written by hand from the
+The renderer is a pure function. The snapshots were written by hand from the
 contract's template wording and are frozen: never regenerate them from the renderer.
 """
 
@@ -9,10 +8,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _pending import pending
+
+from orca_planner.bounded_context.planning.domain.services.coordinator_prompt import (
+    TEMPLATE_VERSION,
+    render_coordinator_prompt,
+)
 
 SNAPSHOTS = Path(__file__).parent / "snapshots"
-MODULE = "orca_planner.bounded_context.planning.domain.services.coordinator_prompt"
 
 PLAN = ("plan", "plan-x", "/store/.orca-planner", "/store", "file")
 PROGRAM = ("program", "prog-y", "/store/.orca-planner", "/store", "file")
@@ -20,7 +22,7 @@ SQLITE = ("plan", "plan-x", "/store/.orca-planner/plans.sqlite3", "/store", "sql
 
 
 def render(*args: Any) -> str:
-    return str(pending(MODULE, "render_coordinator_prompt")(*args))
+    return render_coordinator_prompt(*args)
 
 
 @pytest.mark.parametrize(
@@ -43,7 +45,7 @@ def test_prompt_matches_the_frozen_snapshot_and_is_deterministic(
 
 def test_template_is_versioned() -> None:
     """Kind: new. AC7. The version constant is the one the header and the receipt carry."""
-    version = pending(MODULE, "TEMPLATE_VERSION")
+    version = TEMPLATE_VERSION
     assert version == "coordinator_prompt@1"
     assert render(*PLAN).splitlines()[0] == f"=== ORCA-PLANNER COORDINATOR ({version}) ==="
 

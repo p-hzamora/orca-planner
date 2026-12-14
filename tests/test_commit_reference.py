@@ -1,9 +1,11 @@
 """CommitReference.parse: the whole stripped text must be `branch@sha`, else it is free text."""
 
 import pytest
-from _pending import pending
 
-MODULE = "orca_planner.bounded_context.planning.domain.entities.commit_reference"
+from orca_planner.bounded_context.planning.domain.entities.commit_reference import (
+    CommitReference,
+)
+
 SHA = "0123456789abcdef0123456789abcdef01234567"
 
 ACCEPTED = {
@@ -40,12 +42,10 @@ REJECTED = {
 @pytest.mark.parametrize(("text", "branch", "commit"), ACCEPTED.values(), ids=ACCEPTED.keys())
 def test_parse_accepts_branch_at_sha(text: str, branch: str, commit: str) -> None:
     """kind: new. A whole `branch@sha` text, stripped, becomes a CommitReference."""
-    reference = pending(MODULE, "CommitReference")
-    assert reference.parse(text) == reference(branch, commit)
+    assert CommitReference.parse(text) == CommitReference(branch, commit)
 
 
 @pytest.mark.parametrize("text", REJECTED.values(), ids=REJECTED.keys())
 def test_parse_rejects_free_text(text: str) -> None:
     """kind: new. Anything that is not exactly `branch@sha` stays free text."""
-    reference = pending(MODULE, "CommitReference")
-    assert reference.parse(text) is None
+    assert CommitReference.parse(text) is None

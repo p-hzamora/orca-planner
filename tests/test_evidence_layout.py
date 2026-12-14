@@ -4,7 +4,6 @@ import os
 from pathlib import Path
 
 import pytest
-from _pending import pending
 
 from orca_planner.bounded_context.planning.application.ports.i_evidence_archive import (
     IEvidenceArchive,
@@ -12,10 +11,9 @@ from orca_planner.bounded_context.planning.application.ports.i_evidence_archive 
 from orca_planner.bounded_context.planning.infrastructure.outbound.persistence.evidence_archive import (
     EvidenceArchive,
 )
-from orca_planner.exceptions.planning_errors import StoreError
+from orca_planner.exceptions.planning_errors import OutputInPlanStore, StoreError
 
 PLAN, TASK, ASSIGNMENT = "p", "t", "a-1"
-ERRORS = "orca_planner.exceptions.planning_errors"
 ARCHIVES: dict[str, type[EvidenceArchive]] = {"evidence-archive": EvidenceArchive}
 
 
@@ -193,12 +191,11 @@ def test_c_keep_refuses_an_output_in_the_store_before_copying(
     archive: EvidenceArchive, root: Path, base: Path, tmp_path: Path
 ) -> None:
     """kind: new. The in-store output is refused before the valid one listed first is copied."""
-    refused = pending(ERRORS, "OutputInPlanStore")
     inside = base / "spec.md"
     inside.parent.mkdir(parents=True)
     inside.write_text("in the store")
     good = make_file(tmp_path, "s", "notes.md", "x")
-    with pytest.raises(refused) as caught:
+    with pytest.raises(OutputInPlanStore) as caught:
         keep(archive, {"good": str(good), "spec": str(inside)})
     assert caught.value.metadata == {
         "output": "spec",
@@ -213,14 +210,13 @@ def test_c_every_archive_refuses_an_in_store_output_and_copies_nothing(
     implementation: type[IEvidenceArchive], root: Path, base: Path, tmp_path: Path
 ) -> None:
     """kind: new. Port rule (contract D-001): an in-store output raises OutputInPlanStore."""
-    refused = pending(ERRORS, "OutputInPlanStore")
     archive = implementation(root)  # type: ignore[call-arg]
     inside = base / "spec.md"
     inside.parent.mkdir(parents=True)
     inside.write_text("in the store")
     good = make_file(tmp_path, "s", "notes.md", "x")
     before = sorted(p.relative_to(root) for p in root.rglob("*"))
-    with pytest.raises(refused) as caught:
+    with pytest.raises(OutputInPlanStore) as caught:
         archive.keep(PLAN, TASK, ASSIGNMENT, {"good": str(good), "spec": str(inside)})
     assert caught.value.metadata["output"] == "spec"
     assert sorted(p.relative_to(root) for p in root.rglob("*")) == before
