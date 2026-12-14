@@ -75,7 +75,9 @@ def test_no_text_calls_brief_a_summary() -> None:
 
 
 def test_cli_surface_snapshot() -> None:
-    """Kind: guard. Commands and options stay exactly as they were."""
+    """Kind: new (plan-workspace, contract 5.4). The surface must match the snapshot, which now
+    carries `orca start`, `--placement` and `--project`; it guards the surface again once built.
+    """
     stored = json.loads((SNAPSHOTS / "cli_surface.json").read_text())
     assert surface() == stored
 

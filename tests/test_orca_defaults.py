@@ -110,3 +110,109 @@ def test_invalid_orca_settings_are_refused(capsys: pytest.CaptureFixture[str], t
     make_plan(capsys)
     config(text)
     assert call(capsys, "instructions", "p", code=2)["code"] == "invalid_settings"
+
+
+# ------------------------------------------------------------------ plan-workspace additions
+
+
+def test_instructions_omit_repo_for_child_placement(capsys: pytest.CaptureFixture[str]) -> None:
+    """Kind: new. TC9, R1.8. The default placement is child: no `--repo` in the command."""
+    config('[orca]\nagent = "claude"\n')
+    single()
+    make_plan(capsys)
+    assert dispatch_command(capsys) == (
+        "orca-planner orca dispatch p t t-1 --run <run-id> --agent claude --yes"
+    )
+
+
+def test_instructions_keep_repo_and_base_for_top_level_placement(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Kind: new. R1.8. Only a top-level placement shows `--repo`; the base follows it."""
+    config(
+        '[orca]\nplacement = "top-level"\nrepo = "id:r1"\nbase = "main"\n'
+        'agent = "claude"\neffort = "medium"\n'
+    )
+    single()
+    make_plan(capsys)
+    assert dispatch_command(capsys) == (
+        "orca-planner orca dispatch p t t-1 --run <run-id> --repo id:r1 --base main "
+        "--agent claude --effort medium --yes"
+    )
+
+
+def test_instructions_omit_repo_and_base_for_current_placement(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Kind: new. R1.8. A current worktree takes neither a repo nor a base."""
+    config('[orca]\nplacement = "current"\nrepo = "id:r1"\nbase = "main"\nagent = "claude"\n')
+    single()
+    make_plan(capsys)
+    assert dispatch_command(capsys) == (
+        "orca-planner orca dispatch p t t-1 --run <run-id> --agent claude --yes"
+    )
+
+
+def test_instructions_keep_base_for_child_placement(capsys: pytest.CaptureFixture[str]) -> None:
+    """Kind: new. R1.8. A child worktree takes a base but no repo."""
+    config('[orca]\nrepo = "id:r1"\nbase = "main"\nagent = "claude"\n')
+    single()
+    make_plan(capsys)
+    assert dispatch_command(capsys) == (
+        "orca-planner orca dispatch p t t-1 --run <run-id> --base main --agent claude --yes"
+    )
+
+
+def test_coordinator_keys_are_valid_and_never_reach_the_worker_choice(
+    capsys: pytest.CaptureFixture[str],
+    orca: Orca,  # noqa: F811  (fixture)
+) -> None:
+    """Kind: new. AC10. `coordinator_*` keys load, and dispatch still uses `agent`."""
+    config(
+        '[orca]\nagent = "claude"\ncoordinator_agent = "codex"\n'
+        'coordinator_effort = "high"\ncoordinator_model = "opus"\n'
+    )
+    single()
+    make_plan(capsys)
+    assert dispatch_command(capsys).endswith("--agent claude --yes")
+    dispatch_bare(capsys)
+    (start,) = orca.starts
+    assert orca.option(start, "--agent") == "claude"
+    assert orca.option(start, "--effort") is None
+    assert orca.option(start, "--worktree") == "new-child"
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        pytest.param({"agent": "claude"}, ("claude", None, None), id="agent-only"),
+        pytest.param(
+            {"agent": "claude", "effort": "low"}, ("claude", None, None), id="effort-needs-model"
+        ),
+        pytest.param(
+            {"agent": "claude", "effort": "low", "coordinator_model": "opus"},
+            ("claude", "low", "opus"),
+            id="inherited-effort-with-model",
+        ),
+        pytest.param(
+            {"agent": "claude", "effort": "low", "coordinator_agent": "codex",
+             "coordinator_effort": "high", "coordinator_model": "opus"},
+            ("codex", "high", "opus"),
+            id="all-overridden",
+        ),
+        pytest.param({"coordinator_agent": "codex"}, ("codex", None, None), id="agent-from-coordinator"),
+        pytest.param({}, (None, None, None), id="nothing"),
+    ],
+)  # fmt: skip
+def test_coordinator_resolution_rules(
+    values: dict[str, str], expected: tuple[str | None, str | None, str | None]
+) -> None:
+    """Kind: new. AC10, contract 3.1. The coordinator choice falls back to `agent` and `effort`."""
+    from _pending import pending
+
+    dto = pending(
+        "orca_planner.bounded_context.planning.application.dtos.orca_defaults_dto",
+        "OrcaDefaultsDto",
+    )
+    coordinator = dto(**values).coordinator
+    assert (coordinator.agent, coordinator.effort, coordinator.model) == expected
