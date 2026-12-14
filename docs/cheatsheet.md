@@ -196,7 +196,7 @@ plan-local, so drive a program with `instructions --program` and `program show`.
 | Command | Arguments | Flags | What it does |
 | --- | --- | --- | --- |
 | `task put` | `PLAN_ID FILE` | `--yes` | Adds or replaces a task in an unsealed plan (task JSON below). |
-| `task split` | `PLAN_ID TASK_ID FILE` | `--reason TEXT` (required), `--yes` | Splits a pending task into the children listed in FILE (a JSON list). The children together must cover the parent's outputs and checks and stay inside its `writes`. |
+| `task split` | `PLAN_ID TASK_ID FILE` | `--reason TEXT` (required), `--yes` | Splits a pending task into the children listed in FILE (a JSON list). The children together must cover the parent's outputs and checks and stay inside its `writes`. Each child inherits the parent's `bindings` and resolves its other inputs from the tasks it requires (see [split bindings](design/split-bindings/guide.md)); an input nobody provides refuses the split. The same file again is `unchanged`. |
 | `task brief` | `PLAN_ID TASK_ID` | — | The executor brief. The brief is the full message an executor receives, not a summary: the step's instructions plus the plan's request, inputs, parameters and checks. Text mode prints the Markdown; `--json` adds `inputs`, `upstream_outputs`, `prior_conclusions` and `warnings`. |
 | `task claim` | `PLAN_ID TASK_ID ASSIGNMENT` | `--worker NAME` (required), `--allow-missing`, `--yes` | Claims a ready task. Refused with `missing_requirements` when a required skill or agent is not installed, unless `--allow-missing`. Exactly one of two racing claims wins. Use a new assignment ID for every attempt. |
 | `task complete` | `PLAN_ID TASK_ID ASSIGNMENT [FILE]` | `--output NAME=VALUE`, `--check N=NOTE`, `--gui N=NOTE`, `--yes` | Settles the attempt with evidence, from a JSON file, options, or both (options win). `N` is the check's number in the brief. Refused unless every declared output, done-when check and GUI check is present. |
@@ -454,9 +454,12 @@ tasks:
 }
 ```
 
-Optional fields: `step`, `params`, `reads_forbidden`, `skills`, `agents`. A split child
-inherits `step`, `params`, `skills`, `agents` and the parent's prerequisites, and `requires`
-may name only siblings.
+Optional fields: `step`, `params`, `reads_forbidden`, `skills`, `agents`, `bindings`
+(`{"INPUT": {"task": "TASK", "output": "OUTPUT"}}`). A split child inherits `step`, `params`,
+`skills`, `agents`, the parent's `bindings` and the parent's prerequisites, and `requires` may
+name only siblings. Each input the child declares that is still unbound resolves to the nearest
+task it requires that outputs it (prerequisites and required siblings, transitively through
+siblings), so a child needs `bindings` only to override one.
 
 ### Evidence (`task complete`)
 

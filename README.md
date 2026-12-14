@@ -71,7 +71,9 @@ Tasks run in parallel unless a real constraint orders them: a prerequisite edge,
 earlier task whose `writes` overlap theirs. `workflow validate` warns about edges between
 tasks that share no data and no write paths, and rejects a step whose inputs no earlier node
 produces. A pending task can be divided into tracked child tasks with `task split`; the
-parent completes once all of its children do.
+parent completes once all of its children do. Each child inherits the parent's inputs and
+receives the outputs of the siblings it requires without explicit `bindings`
+([docs/design/split-bindings/guide.md](docs/design/split-bindings/guide.md)).
 
 Each finished plan records a run against its workflow version. `workflow show` reports how
 many runs started, finished and passed verify, and `workflow promote ID@VERSION` marks the

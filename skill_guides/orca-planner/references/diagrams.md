@@ -27,7 +27,10 @@ orca-planner diagram compile PLAN FILE --yes    # create tasks and gates from a 
 }
 ```
 
-Optional: `step`, `params`, `reads_forbidden`, `skills`, `agents`.
+Optional: `step`, `params`, `reads_forbidden`, `skills`, `agents`, `bindings`
+(`{"INPUT": {"task": "TASK", "output": "OUTPUT"}}`). A `task split` child inherits the parent's
+bindings and resolves its other inputs from the tasks it requires, so it needs `bindings` only to
+override one.
 
 ## Harness (`diagram compile`)
 

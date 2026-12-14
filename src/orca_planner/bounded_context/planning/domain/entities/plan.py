@@ -1,4 +1,5 @@
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from graphlib import CycleError, TopologicalSorter
 
@@ -485,9 +486,7 @@ class Plan:
         task = self.task(key)
         if task.children:
             same = [self.tasks[c].definition for c in task.children if c in self.tasks]
-            if task.split_reason == reason and same == [
-                self._child(task.definition, d) for d in definitions
-            ]:
+            if task.split_reason == reason and same == self._children(task.definition, definitions):
                 return False
             raise WorkflowGate(f"Task {key!r} is already split into {list(task.children)}.")
         if key in self.skipped or task.status != "pending":
@@ -521,7 +520,7 @@ class Plan:
             problems.append(f"children form a cycle: {error.args[1]}")
         if problems:
             raise WorkflowGate("Cannot split " + key + ": " + "; ".join(problems) + ".")
-        children = [self._child(parent, d) for d in definitions]
+        children = self._children(parent, definitions)
         for child in children:
             self.tasks[child.id] = Task(definition=child)
         task.children = tuple(ids)
@@ -550,14 +549,35 @@ class Plan:
             )
         return True
 
-    @staticmethod
-    def _child(parent: TaskDefinition, child: TaskDefinition) -> TaskDefinition:
+    def _children(
+        self, parent: TaskDefinition, definitions: list[TaskDefinition]
+    ) -> list[TaskDefinition]:
+        """The stored form of every child of a split: the single place children are built."""
+        siblings = {d.id: d for d in definitions}
+        return [self._child(parent, d, siblings) for d in definitions]
+
+    def _child(
+        self,
+        parent: TaskDefinition,
+        child: TaskDefinition,
+        siblings: Mapping[str, TaskDefinition],
+    ) -> TaskDefinition:
+        """One child: today's `replace(...)` field rules, with `bindings` from the layers."""
+        requires = (*parent.requires, *child.requires)
+        step = child.step or parent.step
+        bindings: dict[str, Binding] | None = None
+        if child.bindings is not None or parent.bindings is not None:
+            bindings = dict(child.bindings or {})
+            for name, binding in (parent.bindings or {}).items():
+                bindings.setdefault(name, binding)
+            if step is not None:
+                bindings.update(self._derive_bindings(requires, child.inputs, bindings, siblings))
         return replace(
             child,
-            requires=(*parent.requires, *child.requires),
-            step=child.step or parent.step,
+            requires=requires,
+            step=step,
             params=child.params or dict(parent.params),
-            bindings=child.bindings if child.bindings is not None else parent.bindings,
+            bindings=bindings,
             reads_forbidden=tuple(dict.fromkeys((*parent.reads_forbidden, *child.reads_forbidden))),
             skills=child.skills or parent.skills,
             agents=child.agents or parent.agents,
@@ -568,6 +588,50 @@ class Plan:
             variant=child.variant or parent.variant,
             split_from=parent.id,
         )
+
+    def _derive_bindings(
+        self,
+        requires: tuple[str, ...],
+        inputs: tuple[str, ...],
+        bound: Mapping[str, Binding],
+        siblings: Mapping[str, TaskDefinition],
+    ) -> dict[str, Binding]:
+        """Bindings for the declared inputs that `bound` leaves open; only the new entries."""
+        order = self._required_order(requires, siblings)
+        found: dict[str, Binding] = {}
+        for name in inputs:
+            if name == "request" or name in bound:
+                continue
+            for node in order:
+                if node in siblings:
+                    outputs = siblings[node].outputs
+                elif node in self.tasks:
+                    outputs = self.tasks[node].definition.outputs
+                else:
+                    continue
+                if name in outputs:
+                    found[name] = Binding(task=node, output=name)
+                    break
+        return found
+
+    def _required_order(
+        self, requires: tuple[str, ...], siblings: Mapping[str, TaskDefinition]
+    ) -> list[str]:
+        """Required task ids, nearest first (breadth first), each once."""
+        order: list[str] = []
+        frontier = list(requires)
+        while frontier:
+            following: list[str] = []
+            for node in frontier:
+                if node in order:
+                    continue
+                order.append(node)
+                if node in siblings:
+                    following.extend(siblings[node].requires)
+                elif node in self.gates:
+                    frontier.extend(self.gates[node].requires)
+            frontier = following
+        return order
 
     def brief_inputs(self, key: str) -> dict[str, dict[str, str]]:
         if not self.sealed:
