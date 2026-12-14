@@ -60,6 +60,7 @@ class StepEntryDto(FrozenObject):
     pinned_by: tuple[str, ...]
     capabilities: CapabilityReportDto
     outcome: Literal["created", "saved", "versioned", "unchanged", "current", "valid"]
+    gaps: tuple[str, ...] = ()
 
 
 class BriefTextDto(FrozenObject):

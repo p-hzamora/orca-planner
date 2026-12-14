@@ -15,6 +15,12 @@ dependencies = [
     "typer>=0.27,<1",
 ]
 
+[project.optional-dependencies]
+# `orca-planner import --path` of a raster image (or an SVG with no shapes): the vision provider.
+vision = ["anthropic>=0.70"]
+# Rasterise an SVG with no recognisable shapes before sending it to the vision provider.
+svg-raster = ["cairosvg>=2.7"]
+
 [project.scripts]
 orca-planner = "orca_planner.interfaces.cli.app:main"
 
@@ -42,6 +48,11 @@ packages = ["src/orca_planner"]
 strict = true
 packages = ["orca_planner"]
 mypy_path = "src"
+
+[[tool.mypy.overrides]]
+# Optional extras (vision, svg-raster), imported lazily by their adapters only.
+module = ["anthropic", "anthropic.*", "cairosvg", "cairosvg.*"]
+ignore_missing_imports = true
 
 [tool.ruff]
 line-length = 100
@@ -150,3 +161,12 @@ allow_indirect_imports = true
 ignore_imports = [
     "orca_planner.bounded_context.planning.infrastructure.outbound.workflow.workflow_adapter -> orca_planner.bounded_context.workflow.domain.services.**",
 ]
+
+[[tool.importlinter.contracts]]
+name = "Workflow domain and application do not import the diagram parser"
+type = "forbidden"
+source_modules = [
+    "orca_planner.bounded_context.workflow.domain",
+    "orca_planner.bounded_context.workflow.application",
+]
+forbidden_modules = ["orca_planner.shared.mermaid"]

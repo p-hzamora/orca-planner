@@ -38,6 +38,14 @@ class GateSpecDto(FrozenObject):
         return Gate(**fields, worker=worker)
 
 
+class IncompleteStepDto(FrozenObject):
+    """A step the workflow runs that still lacks its prompt (planning's own copy)."""
+
+    node: str
+    step: str
+    missing: tuple[str, ...]
+
+
 class CompiledWorkflowDto(FrozenObject):
     """A workflow version turned into plan tasks and gates, with its parameters resolved."""
 
@@ -49,6 +57,8 @@ class CompiledWorkflowDto(FrozenObject):
     instances: dict[str, str] = {}
     # Global-context names -> producers; None unless the workflow uses workflows.
     exports: dict[str, tuple[BindingDto, ...]] | None = None
+    # Steps with no prompt yet, by flat node id; reported here, refused by the handler.
+    incomplete_steps: tuple[IncompleteStepDto, ...] = ()
 
     def pins(self) -> tuple[str, ...]:
         """Top ref first, then every distinct nested ref, in path order."""

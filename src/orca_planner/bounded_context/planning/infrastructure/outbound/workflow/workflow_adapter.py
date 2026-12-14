@@ -16,6 +16,7 @@ from orca_planner.bounded_context.planning.application.ports.i_installed_capabil
 from orca_planner.bounded_context.planning.application.ports.i_workflows import (
     CompiledWorkflowDto,
     GateSpecDto,
+    IncompleteStepDto,
     ReleasedDto,
     RunDto,
 )
@@ -171,12 +172,18 @@ class WorkflowCatalog:
                         else None
                     ),
                 )
+        incomplete = tuple(
+            IncompleteStepDto(node=flat.id, step=str(flat.step.ref), missing=flat.step.gaps())
+            for flat in expansion.nodes
+            if flat.step is not None and flat.step.incomplete
+        )
         return CompiledWorkflowDto(
             ref=f"{workflow.id}@{workflow.version}",
             params=resolved,
             tasks=tuple(tasks),
             gates=gates,
             instances=dict(expansion.instances),
+            incomplete_steps=incomplete,
             exports=(
                 None
                 if expansion.exports is None

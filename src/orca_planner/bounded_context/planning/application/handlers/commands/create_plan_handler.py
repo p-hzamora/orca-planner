@@ -7,7 +7,7 @@ from orca_planner.bounded_context.planning.application.ports.transactions.i_plan
 )
 from orca_planner.bounded_context.planning.domain.entities.plan import Plan, WorkflowPin
 from orca_planner.bounded_context.planning.domain.services.transitions import transitions
-from orca_planner.exceptions.planning_errors import PlanExists
+from orca_planner.exceptions.planning_errors import IncompleteStep, PlanExists
 
 
 @dataclass(frozen=True)
@@ -29,6 +29,11 @@ class CreatePlanHandler:
         pin = None
         if command.workflow is not None:
             compiled = self.catalog.compile(command.workflow, command.params)
+            if compiled.incomplete_steps:
+                raise IncompleteStep(
+                    compiled.ref.split("@")[0],
+                    [(item.node, item.step) for item in compiled.incomplete_steps],
+                )
             pin = WorkflowPin(
                 ref=compiled.ref,
                 params=dict(compiled.params),

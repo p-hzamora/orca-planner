@@ -184,6 +184,7 @@ class StepService:
                 "pinned_by": self.usage.pinned_by(step.id, step.version),
                 "capabilities": self.capabilities(step),
                 "outcome": outcome,
+                "gaps": step.gaps(),
             }
         )
 
@@ -306,6 +307,7 @@ class StepService:
                 "pinned_by": (),
                 "capabilities": self.capabilities(step),
                 "outcome": "valid",
+                "gaps": step.gaps(),
             }
         )
 
