@@ -152,3 +152,34 @@ def test_saving_to_the_user_store_does_not_register(
         "--yes",
     )
     assert not (tmp_path / "home/projects").exists()
+
+
+def test_latest_reports_whether_a_version_is_the_newest(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project_a_uses_probe(capsys, tmp_path, monkeypatch)
+    edited = write("edited.yaml", PROBE.replace("Report it.", "Report it fully."))
+    call(capsys, "step", "edit", "probe", "--from", edited, "--user", "--yes")
+    old = call(capsys, "step", "latest", "probe@1")
+    assert (old["is_latest"], old["latest"], old["label"]) == (False, 2, "probe@1")
+    new = call(capsys, "step", "latest", "probe@2")
+    assert (new["is_latest"], new["label"]) == (True, "probe@latest")
+    assert call(capsys, "step", "latest", "probe")["label"] == "probe@latest"
+    assert call(capsys, "step", "latest", "probe@9", code=1)["code"] == "unknown_step"
+
+
+def test_prune_removes_old_versions_nothing_uses(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project_a_uses_probe(capsys, tmp_path, monkeypatch)
+    edited = write("edited.yaml", PROBE.replace("Report it.", "Report it fully."))
+    call(capsys, "step", "edit", "probe", "--from", edited, "--user", "--yes")
+
+    kept = call(capsys, "step", "prune", "probe", "--user", "--yes")
+    assert kept["removed"] == []
+    assert list(kept["kept"]) == ["probe@1"]
+
+    call(capsys, "workflow", "delete", "checks", "--yes")
+    pruned = call(capsys, "step", "prune", "--user", "--yes")
+    assert "probe@1" in pruned["removed"]
+    assert call(capsys, "step", "show", "probe")["versions"] == [2]

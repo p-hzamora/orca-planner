@@ -166,8 +166,19 @@
     "-y",
     "step_id"
   ],
+  "step latest": [
+    "--json",
+    "ref"
+  ],
   "step list": [
     "--json"
+  ],
+  "step prune": [
+    "--json",
+    "--user",
+    "--yes",
+    "-y",
+    "step_id"
   ],
   "step show": [
     "--json",
