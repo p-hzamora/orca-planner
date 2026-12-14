@@ -110,14 +110,18 @@ the gate (`reason`) and in the `decided` event (`by: agent`).
 
 ```yaml
 params:
-  code: {type: str, default: python, values: [python, typescript]}
+  domain: {type: str, default: technical, values: [technical, legal, marketing]}
 nodes:
-  impl: {uses: 'role:write-code', variant: params.code}   # or a literal: variant: typescript
+  draft: {uses: 'role:draft-document', variant: params.domain}   # or a literal: variant: legal
 ```
+
+A role is a slot; a variant is the specialisation that fills it. The variant is a free label
+for whatever differs (a domain, a review lens such as `security`, a language, a market); the
+tool never reads it as a programming language.
 
 `uses: role:ROLE` picks the step whose `implements` is ROLE and whose `variant` matches. `variant`
 is a literal or `params.X` of a `str` param; the param's optional `values` lists the allowed keys.
-`workflow validate` checks every candidate variant. `plan create --param code=typescript` finds the
+`workflow validate` checks every candidate variant. `plan create --param domain=legal` finds the
 step (project layer before user layer) and pins it; a value outside `values` is refused, and a
 missing or ambiguous variant names the role and variant. Creating the same plan again is
 `unchanged`. Steps only: no sub-workflow roles.
