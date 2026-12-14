@@ -45,8 +45,8 @@ optional:                  # used only where the executor has them
     use: Run `noesis search` on the request's topics and apply the prior decisions it returns.
     otherwise: Search the repository and its docs for the context you need.
 worker: {agent: codex, effort: high}   # optional suggestion; both keys optional strings
-implements: write-code     # optional, with `variant`: this step is one variant of a role
-variant: typescript        # [a-z][a-z0-9-]*, task steps only; all variants of a role share inputs and outputs
+implements: draft-document # optional, with `variant`: this step fills the slot of a role
+variant: legal             # [a-z][a-z0-9-]*, any label (domain, lens, language...); task steps only; all variants of a role share inputs and outputs
 params:
   runner: {default: uv run pytest, description: Command that runs the tests.}
 prompt: |                  # fixed text: `{{` or `{%` is rejected

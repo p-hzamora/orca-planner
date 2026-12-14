@@ -343,24 +343,27 @@ Example: [`examples/jira-workflow/`](../examples/jira-workflow/).
 ### Late-bound step node (role and variant)
 
 ```yaml
-# steps/implement-ts@1.yaml (and implement-py@1.yaml with variant: python)
-implements: write-code
-variant: typescript
+# steps/draft-legal@1.yaml (and draft-marketing@1.yaml with variant: marketing)
+implements: draft-document
+variant: legal
 # workflows/wf@1.yaml
 params:
-  code: {type: str, default: python, values: [python, typescript]}
+  domain: {type: str, default: technical, values: [technical, legal, marketing]}
 nodes:
-  impl: {uses: 'role:write-code', variant: params.code}
+  draft: {uses: 'role:draft-document', variant: params.domain}
 ```
 
-A step may declare `implements: ROLE` and `variant: KEY` (both or neither, task steps only,
-`[a-z][a-z0-9-]*`). Every variant of a role must have the same `inputs` and `outputs`:
+A role is a slot in a workflow; a variant is the specialisation that fills it. The key is a
+free label for whatever differs: a domain (`legal`), a lens (`security` for a `review` role),
+a language (`typescript` for a `write-code` role), a market, a tool. Nothing in the tool
+treats it as a programming language. A step may declare `implements: ROLE` and `variant: KEY`
+(both or neither, task steps only, `[a-z][a-z0-9-]*`). Every variant of a role must have the same `inputs` and `outputs`:
 `step create` and `step validate` refuse one that differs (`invalid_step`, naming the
 difference). A node `uses: role:ROLE` with `variant:` (a literal, or `params.NAME` of a `str`
 param; an optional `values: [..]` on the param lists the allowed keys) is checked by
-`workflow validate` for every candidate variant. `plan create --param code=typescript` finds the
-step (project layer before user layer), pins `implement-ts@N` and shows
-`[role:write-code variant:typescript -> implement-ts@1]` on the task; creating the same plan
+`workflow validate` for every candidate variant. `plan create --param domain=legal` finds the
+step (project layer before user layer), pins `draft-legal@N` and shows
+`[role:draft-document variant:legal -> draft-legal@1]` on the task; creating the same plan
 again is `unchanged`. A missing or ambiguous variant names the role and variant.
 `workflow show` and `plan show --mermaid` label the node with role and variant. v1 covers
 steps only (no sub-workflow roles).
