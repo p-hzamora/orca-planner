@@ -151,6 +151,9 @@ Where settings come from (first match wins):
 | backend | `--backend` | `ORCA_PLANNER_BACKEND` | `ORCA_PLANNER_BACKEND` | `[storage] backend` | `file` |
 | store | `--store` | `ORCA_PLANNER_STORE` | `ORCA_PLANNER_STORE` | `[storage] path` (only for that backend) | `.orca-planner` or `.orca-planner/plans.sqlite3` |
 | user workflow store | — | `ORCA_PLANNER_HOME` | — | — | `~/.orca-planner` |
+| vision provider (`import`) | — | `ORCA_PLANNER_VISION_PROVIDER` | `ORCA_PLANNER_VISION_PROVIDER` | `[vision] provider` | unset (`anthropic` is the only value) |
+| vision model (`import`) | — | `ORCA_PLANNER_VISION_MODEL` | `ORCA_PLANNER_VISION_MODEL` | `[vision] model` | `claude-sonnet-5-5` |
+| vision API key (`import`) | — | `ANTHROPIC_API_KEY` | `ANTHROPIC_API_KEY` | — (never in config) | — |
 
 ## Commands
 
@@ -251,6 +254,25 @@ checkout, `orca-ide` on Linux, `orca` elsewhere. Create a Run first with
 | `workflow export` | `ID[@V]` | `--output/-o FILE` (required), `--yes` | Writes the workflow, every sub-workflow and every step version they pin to a bundle. |
 | `workflow delete` | `ID[@V]` | `--user`, `--force`, `--yes` | Deletes one version, or every version in that layer. Refused with `in_use` while plans pin it; `--force` deletes anyway (plans keep their tasks) and drops its pins and runs. A version another workflow uses stays refused, even with `--force`. |
 | `workflow import` | `FILE` | `--user`, `--yes` | Adds the bundle's new versions. All or nothing: a version that exists with different content is refused with `bundle_conflict`. |
+
+### `import`: a workflow from an image
+
+| Command | Flags | What it does |
+| --- | --- | --- |
+| `import` | `--path IMAGE` or `--diagram FILE`, `--id ID`, `--name NAME`, `--dry-run`, `--yes` | Reads a PNG, JPEG, WEBP, GIF or SVG diagram (format from the content) and saves a draft workflow `ID@1` in the **user** store, with one placeholder step `ID-NODE@1` per node: empty prompt, no `done_when`. Rectangle → task, diamond → decision (branch labels kept), circle → approval; start/end ovals are dropped; other shapes become tasks with an `unknown_shape` warning. `--dry-run` prints the Mermaid, nodes, edges and warnings and saves nothing (no `--yes` needed). `--diagram` saves an edited dry-run Mermaid instead of an image. Id defaults to the file name slugged. |
+
+```sh
+orca-planner import --path tests/fixtures/images/linear.svg --dry-run
+orca-planner import --path tests/fixtures/images/linear.svg --id linear --yes
+orca-planner step show linear-a --json        # "prompt": "", "gaps": ["prompt", "done_when"]
+```
+
+A parseable SVG is read locally; any other image goes to the vision provider (settings above;
+`uv sync --locked --extra vision`, and `--extra svg-raster` for SVGs with no shapes). Image
+never leaves the machine except to the configured model provider. It is not stored.
+`workflow show` and `workflow validate` warn "N step(s) have no prompt yet", and `plan create`
+refuses the workflow with `incomplete_step` until each step is filled (`step edit` writes
+`@2`; repin it with `workflow edit`). Details: [import-from-image.md](import-from-image.md).
 
 ### `skills`: agent guides
 
@@ -476,6 +498,10 @@ adapter = "command"                     # file (default) | none | command
 recall = "noesis search --json {query}" # {query}, {limit}
 remember = "noesis remember --file {path}"
 
+[vision]                                # orca-planner import of a raster image
+provider = "anthropic"                  # unset: raster images fail with vision_unavailable
+model = "claude-sonnet-5-5"
+
 [orca]                                  # defaults for orca dispatch and instructions
 repo = "id:REPO_ID"                     # --repo
 base = "main"                           # --base
@@ -527,6 +553,12 @@ effort = "medium"                       # --effort, with that agent
 | `in_use` | A delete hit a version still used: a step by a workflow, a workflow by plans (`metadata.pinned_by`). |
 | `promotion_refused` | No finished run passed verify; `metadata` lists the runs. |
 | `bundle_conflict` | A version already exists with different content; nothing was imported. |
+| `unreadable_image`, `image_too_large` | `import --path`: the file is missing, unreadable or over 5 MiB (exit 2). |
+| `unsupported_image_format` | `import`: the content is not PNG, JPEG, WEBP, GIF or SVG. |
+| `no_workflow_found` | `import`: no task, decision or approval node in the image. Use a clearer image or `--diagram`. |
+| `vision_unavailable` | `import` of a raster image (or a shapeless SVG) with no provider, key, SDK or rasteriser, or a failed provider call (`metadata.reason`). |
+| `workflow_exists`, `step_exists` | `import`: the id is taken; pass another `--id`. Nothing was written. |
+| `incomplete_step` | `plan create`: the workflow pins steps with empty prompts (`metadata.steps`). Fill them with `step edit` and repin. |
 | `orca_unavailable` | Orca failed or timed out; run `orca reconcile` before retrying. |
 | `store_error`, `invalid_plan` | The store is unreadable or not where expected. |
 | `CMN-500` | Unexpected error; details are in `${XDG_STATE_HOME:-~/.local/state}/orca-planner/errors.log`. |

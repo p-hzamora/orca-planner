@@ -1,7 +1,9 @@
 import os
 import tomllib
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Final
 
 from dotenv import dotenv_values
 
@@ -82,9 +84,30 @@ from orca_planner.bounded_context.planning.infrastructure.outbound.workflow.work
     WorkflowBriefRenderer,
     WorkflowCatalog,
 )
+from orca_planner.bounded_context.workflow.application.handlers.image_import_handlers import (
+    ImageImportService,
+)
 from orca_planner.bounded_context.workflow.application.handlers.step_handlers import StepService
 from orca_planner.bounded_context.workflow.application.handlers.workflow_handlers import (
     WorkflowService,
+)
+from orca_planner.bounded_context.workflow.application.ports.i_diagram_reader import (
+    IDiagramTextReader,
+    IImageRasterizer,
+    ISvgDiagramReader,
+    IVisionDiagramReader,
+)
+from orca_planner.bounded_context.workflow.infrastructure.outbound.mermaid_diagram_reader import (
+    MermaidDiagramReaderAdapter,
+)
+from orca_planner.bounded_context.workflow.infrastructure.outbound.svg_diagram_reader import (
+    SvgDiagramReaderAdapter,
+)
+from orca_planner.bounded_context.workflow.infrastructure.outbound.svg_rasterizer import (
+    CairoSvgRasterizerAdapter,
+)
+from orca_planner.bounded_context.workflow.infrastructure.outbound.vision_diagram_reader import (
+    VisionDiagramReaderAdapter,
 )
 from orca_planner.bounded_context.workflow.infrastructure.outbound.yaml_steps import (
     CommandCapabilityProbe,
@@ -186,6 +209,75 @@ def build_steps() -> StepService:
     )
 
 
+DEFAULT_VISION_MODEL: Final[str] = "claude-sonnet-5-5"
+VISION_PROVIDERS: Final = ("anthropic",)
+
+
+@dataclass(frozen=True)
+class VisionSettings:
+    """Which model reads pictures of diagrams. The key is never printed or stored."""
+
+    provider: str | None = None
+    model: str = DEFAULT_VISION_MODEL
+    api_key: str | None = field(default=None, repr=False)
+
+
+def build_vision_settings(env_file_values: Mapping[str, str | None]) -> VisionSettings:
+    """Provider and model resolve from the environment, the settings file, the `[vision]` table
+    of config.toml, then the default. The API key comes from the environment or settings file
+    only."""
+    table = _project_table("vision")
+    for key, value in table.items():
+        if key not in ("provider", "model") or not isinstance(value, str):
+            raise InvalidSettings(
+                f"[vision] in {CONFIG} takes only provider and model, as strings (got {key!r})."
+            )
+
+    def resolve(variable: str, key: str) -> str | None:
+        value = os.getenv(variable) or env_file_values.get(variable) or table.get(key)
+        return str(value) if value else None
+
+    provider = resolve("ORCA_PLANNER_VISION_PROVIDER", "provider")
+    if provider is not None and provider not in VISION_PROVIDERS:
+        raise InvalidSettings(
+            f"Unknown vision provider {provider!r}; use one of {list(VISION_PROVIDERS)}."
+        )
+    return VisionSettings(
+        provider=provider,
+        model=resolve("ORCA_PLANNER_VISION_MODEL", "model") or DEFAULT_VISION_MODEL,
+        api_key=os.getenv("ANTHROPIC_API_KEY") or env_file_values.get("ANTHROPIC_API_KEY") or None,
+    )
+
+
+def build_svg_reader() -> ISvgDiagramReader:
+    return SvgDiagramReaderAdapter()
+
+
+def build_vision_reader(settings: VisionSettings) -> IVisionDiagramReader:
+    """Always an adapter: with no provider it fails only when asked to read an image."""
+    return VisionDiagramReaderAdapter(settings.provider, settings.model, settings.api_key)
+
+
+def build_rasterizer() -> IImageRasterizer:
+    return CairoSvgRasterizerAdapter()
+
+
+def build_diagram_text_reader() -> IDiagramTextReader:
+    return MermaidDiagramReaderAdapter()
+
+
+def build_image_import(settings: VisionSettings) -> ImageImportService:
+    workflows = build_workflows()
+    return ImageImportService(
+        steps=workflows.steps.store,
+        workflows=workflows.store,
+        svg_reader=build_svg_reader(),
+        vision_reader=build_vision_reader(settings),
+        rasterizer=build_rasterizer(),
+        text_reader=build_diagram_text_reader(),
+    )
+
+
 MEMORY_ADAPTERS = ("file", "none", "command")
 
 
@@ -240,14 +332,21 @@ class CliState:
     env_file: Path | None
     backend: str | None = None
 
+    def _env_values(self) -> Mapping[str, str | None]:
+        if self.env_file is None:
+            return {}
+        try:
+            with self.env_file.open(encoding="utf-8") as file:
+                return dotenv_values(stream=file, interpolate=False)
+        except (OSError, UnicodeError) as error:
+            raise InvalidSettings(f"Cannot read settings at {self.env_file}.") from error
+
+    def build_image_import(self) -> ImageImportService:
+        """The image import service; builds no planning adapter and creates no plan store."""
+        return build_image_import(build_vision_settings(self._env_values()))
+
     def build(self) -> Handlers:
-        settings = {}
-        if self.env_file is not None:
-            try:
-                with self.env_file.open(encoding="utf-8") as file:
-                    settings = dotenv_values(stream=file, interpolate=False)
-            except (OSError, UnicodeError) as error:
-                raise InvalidSettings(f"Cannot read settings at {self.env_file}.") from error
+        settings = self._env_values()
         project = _project_storage()
         for key in ("backend", "path"):
             if key in project and not isinstance(project[key], str):

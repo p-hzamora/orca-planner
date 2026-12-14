@@ -2,8 +2,8 @@
 
 orca-planner turns a detailed request into a plan built from reusable, versioned steps and
 workflows, runs its tasks in parallel wherever the data allows, and records every result,
-decision and conclusion. The CLI never calls a model: agents and Orca workers do the work,
-and orca-planner keeps the state and the rules for advancing it. Its checks run on every
+decision and conclusion. The CLI never calls a model (the one exception is `import` reading a
+raster image, below): agents and Orca workers do the work, and orca-planner keeps the state and the rules for advancing it. Its checks run on every
 write, including after a handoff or context compaction.
 
 See [docs/cheatsheet.md](docs/cheatsheet.md) for every command, flag and file format, with
@@ -195,6 +195,37 @@ workflows are drafts; a tested or pinned version is never changed in place.
   workflow inside a larger one, inside one plan; its tasks are named by path
   (`build.specify`) and `workflow show` / `plan show --expand build` draw them. See
   [`examples/jira-workflow/`](examples/jira-workflow/).
+
+## Import a workflow from an image
+
+`orca-planner import` turns a picture of a workflow diagram (PNG, JPEG, WEBP, GIF or SVG) into
+a draft workflow in your user workflow store. It reads the nodes, their labels and the edges with
+their branch labels. Each node gets a placeholder step with an empty prompt for you to fill in.
+
+```sh
+uv run orca-planner import --path tests/fixtures/images/linear.svg --dry-run   # print it, save nothing
+uv run orca-planner import --path tests/fixtures/images/linear.svg --id linear --yes
+uv run orca-planner workflow show linear   # Warning: 3 step(s) have no prompt yet: a, b, c
+```
+
+Shapes give the node kind: a rectangle is a task, a diamond a decision, a circle an approval.
+Start and end ovals are dropped. A shape it does not recognise becomes a task with an
+`unknown_shape` warning. The format comes from the file content, not the extension. Fix a
+preview before saving by editing the Mermaid that `--dry-run` prints and passing it with
+`--diagram FILE` in place of `--path`.
+
+A plan cannot run empty prompts: `plan create` refuses the workflow with `incomplete_step`
+until every step is filled. Fill one with `step edit STEP_ID --from FILE --user --yes` (that
+writes `STEP_ID@2`, since the workflow pins version 1), then pin the new version with
+`workflow edit`. See [`docs/import-from-image.md`](docs/import-from-image.md) for the whole
+walk-through, the error codes and how the feature is tested.
+
+An SVG with drawn shapes and text is read locally, without a model. Any other image is sent to
+the vision model you configure: set `ORCA_PLANNER_VISION_PROVIDER=anthropic` and
+`ANTHROPIC_API_KEY`, and install the extra in this checkout with `uv sync --locked --extra vision` (add
+`--extra svg-raster` to rasterise an SVG that has no shapes to read).
+Without a provider such an image fails with `vision_unavailable`. Image never leaves the
+machine except to the configured model provider. The image itself is not stored.
 
 ## Programs: plans linked by outputs
 

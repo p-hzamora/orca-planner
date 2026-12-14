@@ -10,6 +10,7 @@ orca-planner workflow promote ID@V --yes
 orca-planner workflow export ID[@V] --output FILE --yes
 orca-planner workflow import FILE [--user] --yes
 orca-planner workflow delete ID[@V] [--user] [--force] --yes
+orca-planner import --path IMAGE|--diagram FILE [--id ID] [--name NAME] [--dry-run] --yes
 ```
 
 Nothing is built in: users write their own workflows. `examples/feature-tdd/` in the
@@ -33,6 +34,26 @@ orca-planner repo is a worked example (steps, workflow, `install.sh`).
   creation, so `--force` is safe for them: it deletes the version and drops its pins and runs.
   A version another workflow uses (`workflow:W@V` in `pinned_by`) is refused even with
   `--force`: edit or delete that workflow first.
+
+## Import from an image
+
+`import --path IMAGE` (PNG, JPEG, WEBP, GIF, SVG; format read from the content) saves a draft
+workflow `ID@1` in the user store and one placeholder step `ID-NODE@1` per node, with an empty
+prompt and no `done_when`. Rectangles are tasks, diamonds decisions (branch labels kept),
+circles approvals; start/end ovals are dropped; other shapes become tasks with an
+`unknown_shape` warning. `--dry-run` prints `mermaid`, `nodes`, `edges`, `warnings` and saves
+nothing; `--diagram FILE` saves an edited copy of that Mermaid instead of an image.
+
+Image never leaves the machine except to the configured model provider. A parseable SVG is read
+locally; other images go to `ORCA_PLANNER_VISION_PROVIDER` (`anthropic`, with
+`ANTHROPIC_API_KEY`), else `vision_unavailable`. Other errors: `unreadable_image`,
+`image_too_large`, `unsupported_image_format`, `no_workflow_found`, `workflow_exists`,
+`step_exists`.
+
+The placeholder steps are incomplete: `step show` lists `gaps`, `workflow show` warns, and
+`plan create` refuses with `incomplete_step`. Fill each with `step edit STEP_ID --from FILE
+--user --yes` (writes `@2`, since the workflow pins `@1`), then repin with `workflow edit ID
+--from FILE --user --yes`. Do not invent prompts: ask the user what each step should do.
 
 ## Workflow file (`workflows/ID@V.yaml`)
 

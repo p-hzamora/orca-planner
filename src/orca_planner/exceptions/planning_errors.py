@@ -173,3 +173,22 @@ class MissingRequirements(DomainException):
             f"Task {task_id!r} requires what is not installed: {', '.join(names)}.",
             {"task_id": task_id, "missing_skills": list(skills), "missing_agents": list(agents)},
         )
+
+
+class IncompleteStep(ApplicationException):
+    __error_code__ = "incomplete_step"
+    next_steps = (
+        "Fill the prompt with 'orca-planner step edit STEP_ID' (task steps also need a "
+        "done_when check).",
+        "Then pin the new step version in the workflow with 'orca-planner workflow edit "
+        "WORKFLOW_ID' and create the plan again.",
+    )
+
+    def __init__(self, workflow: str, incomplete: Sequence[tuple[str, str]]) -> None:
+        """`incomplete` is (node, step ref) per step that still needs a prompt."""
+        nodes = [node for node, _ in incomplete]
+        steps = [step for _, step in incomplete]
+        super().__init__(
+            f"Workflow {workflow!r} has steps that are not filled in yet: {', '.join(steps)}.",
+            {"workflow": workflow, "nodes": nodes, "steps": steps},
+        )

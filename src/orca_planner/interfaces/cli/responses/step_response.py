@@ -60,6 +60,7 @@ class StepEntryResponse(Response):
     pinned_by: tuple[str, ...]
     capabilities: CapabilityReportResponse
     outcome: Literal["created", "saved", "versioned", "unchanged", "current", "valid"]
+    gaps: tuple[str, ...] = ()
 
 
 class StepListResponse(Response):

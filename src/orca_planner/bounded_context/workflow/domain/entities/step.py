@@ -173,6 +173,20 @@ class Step:
     def ref(self) -> StepRef:
         return StepRef(self.id, self.version)
 
+    def gaps(self) -> tuple[str, ...]:
+        """What an imported placeholder still lacks: the prompt, and for a task its done_when
+        check. A step with gaps is valid but not ready to run."""
+        found: list[str] = []
+        if not self.prompt.strip():
+            found.append("prompt")
+        if self.kind == "task" and not self.done_when:
+            found.append("done_when")
+        return tuple(found)
+
+    @property
+    def incomplete(self) -> bool:
+        return bool(self.gaps())
+
     def problems(self) -> list[str]:
         """Every rule this step breaks, so one validation reports them all."""
         found: list[str] = []
@@ -184,8 +198,6 @@ class Step:
             found.append(f"kind must be one of {list(KINDS)}")
         if not self.description.strip():
             found.append("description is required")
-        if not self.prompt.strip():
-            found.append("prompt is required")
         if "{{" in self.prompt or "{%" in self.prompt:
             found.append(
                 "prompt must be fixed text: plan data is added by the brief, not by placeholders"
@@ -207,8 +219,6 @@ class Step:
                 found.append(f"{name} {value!r} must match [a-z][a-z0-9-]* (at most 64 characters)")
         if self.implements is not None and self.kind != "task":
             found.append("only task steps implement a role")
-        if self.kind == "task" and not self.done_when:
-            found.append("a task step needs at least one done_when check")
         for name in ("inputs", "outputs"):
             values: tuple[str, ...] = getattr(self, name)
             for value in values:

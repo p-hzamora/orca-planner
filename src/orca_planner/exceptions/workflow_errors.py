@@ -1,4 +1,11 @@
-from orca_planner.exceptions.base import ApplicationException, DomainException
+from collections.abc import Mapping, Sequence
+from typing import ClassVar
+
+from orca_planner.exceptions.base import (
+    ApplicationException,
+    DomainException,
+    InfrastructureException,
+)
 
 
 class InvalidStep(DomainException):
@@ -14,7 +21,9 @@ class UnknownStep(ApplicationException):
 
 class StepExists(ApplicationException):
     __error_code__ = "step_exists"
-    next_steps = ("Change it with 'orca-planner step edit STEP_ID' instead.",)
+    next_steps: ClassVar[tuple[str, ...]] = (
+        "Change it with 'orca-planner step edit STEP_ID' instead.",
+    )
 
 
 class InvalidParameter(DomainException):
@@ -55,7 +64,9 @@ class BundleConflict(ApplicationException):
 
 class WorkflowExists(ApplicationException):
     __error_code__ = "workflow_exists"
-    next_steps = ("Change it with 'orca-planner workflow edit WORKFLOW_ID' instead.",)
+    next_steps: ClassVar[tuple[str, ...]] = (
+        "Change it with 'orca-planner workflow edit WORKFLOW_ID' instead.",
+    )
 
 
 class ItemInUse(ApplicationException):
@@ -64,3 +75,102 @@ class ItemInUse(ApplicationException):
         "Run 'orca-planner workflow show' or 'step show' to see what uses it; "
         "delete or edit that first.",
     )
+
+
+class UnsupportedImageFormat(DomainException):
+    __error_code__ = "unsupported_image_format"
+    next_steps = (
+        "Use a PNG, JPEG, WEBP, GIF or SVG image; the format is read from the file content, "
+        "not its extension.",
+        "Export the diagram from your tool as PNG or SVG and import that.",
+    )
+
+    def __init__(self, name: str, reason: str, supported: Sequence[str]) -> None:
+        detail = "is empty" if reason == "empty" else "is not a supported image format"
+        super().__init__(
+            f"The file {name!r} {detail}; use one of {', '.join(supported)}.",
+            {"name": name, "supported": list(supported), "reason": reason},
+        )
+
+
+class NoWorkflowFound(DomainException):
+    __error_code__ = "no_workflow_found"
+    next_steps = (
+        "Use a clearer, higher-resolution image with visible shapes and labels.",
+        "Or write the flowchart yourself and import it with "
+        "'orca-planner import --diagram FILE.mmd'; run with --dry-run first to see the format.",
+    )
+
+    def __init__(self, name: str, warnings: Sequence[str] = ()) -> None:
+        super().__init__(
+            f"No workflow steps were found in {name!r}.",
+            {"name": name, "warnings": list(warnings)},
+        )
+
+
+class InvalidImportDiagram(DomainException):
+    __error_code__ = "invalid_import_diagram"
+    next_steps = (
+        "Fix the listed nodes, or export the diagram as PNG and import that.",
+        "Run the import with --dry-run to see the supported format.",
+    )
+
+    def __init__(
+        self,
+        message: str,
+        errors: Sequence[Mapping[str, object]] = (),
+        reason: str | None = None,
+    ) -> None:
+        metadata: dict[str, object] = {"errors": [dict(error) for error in errors]}
+        if reason is not None:
+            metadata["reason"] = reason
+        super().__init__(message, metadata)
+
+
+class VisionUnavailable(InfrastructureException):
+    __error_code__ = "vision_unavailable"
+    next_steps: ClassVar[tuple[str, ...]] = (
+        "Set ORCA_PLANNER_VISION_PROVIDER=anthropic and ANTHROPIC_API_KEY, in the environment "
+        "or the --env-file.",
+        "Install the provider extra: pip install 'orca-planner[vision]'.",
+        "Or import an SVG export, which is read without a model, or use --diagram.",
+    )
+
+    def __init__(self, message: str, reason: str, provider: str | None = None) -> None:
+        super().__init__(message, {"reason": reason, "provider": provider})
+
+
+class RasterizerUnavailable(VisionUnavailable):
+    next_steps = (
+        "Export the diagram as PNG and import that.",
+        "Or install the SVG rasteriser: pip install 'orca-planner[svg-raster]'.",
+    )
+
+    def __init__(self, message: str) -> None:
+        InfrastructureException.__init__(self, message, {"reason": "missing_rasterizer"})
+
+
+class ImportWorkflowExists(WorkflowExists):
+    next_steps = (
+        "Choose another id with --id ID.",
+        "Or change the existing workflow with 'orca-planner workflow edit WORKFLOW_ID'.",
+    )
+
+    def __init__(self, workflow: str, layer: str, version: int) -> None:
+        super().__init__(
+            f"Workflow {workflow!r} already exists in the {layer} workflow store.",
+            {"workflow": workflow, "layer": layer, "version": version},
+        )
+
+
+class ImportStepExists(StepExists):
+    next_steps = (
+        "Choose another workflow id with --id ID so the placeholder step ids differ.",
+        "Or remove the unused step with 'orca-planner step delete STEP_ID'.",
+    )
+
+    def __init__(self, step: str, layer: str) -> None:
+        super().__init__(
+            f"Step {step!r} already exists in the {layer} workflow store with different content.",
+            {"step": step, "layer": layer},
+        )
