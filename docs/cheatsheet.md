@@ -136,6 +136,7 @@ Put these **before** the command: `orca-planner --backend sqlite plan show csv`.
 | `--store PATH` | Plan store: a directory (file backend) or a database file (sqlite). |
 | `--backend file\|sqlite` | Storage backend. Default `file`. |
 | `--env-file PATH` | Settings file (`KEY=VALUE`) for this run. Env: `ORCA_PLANNER_ENV_FILE`. |
+| `--project PATH` | Project root holding `.orca-planner/config.toml` and the project workflow layer. Default: the current directory. Env: `ORCA_PLANNER_PROJECT`. |
 | `--json` | One JSON envelope: `{"ok": true, "result": ...}` or `{"ok": false, "error": ...}`. Also accepted after the command. |
 | `--version` | Print the version. |
 | `--install-completion`, `--show-completion` | Shell completion. |
@@ -220,8 +221,12 @@ plan-local, so drive a program with `instructions --program` and `program show`.
 
 | Command | Arguments | Flags | What it does |
 | --- | --- | --- | --- |
-| `orca dispatch` | `PLAN_ID TASK_ID ASSIGNMENT` | `--run RUN_ID`, `--repo SELECTOR` (optional when `[orca] repo` is set), `--agent AGENT` (optional when the node, the step or `[orca]` names an agent), `--effort LEVEL`, `--base REF`, `--allow-missing`, `--yes` | Claims the task (same `missing_requirements` refusal as `task claim`; no worker starts), saves the dispatch intent, starts one Orca worker in a new worktree with the brief, and saves the receipt. Repeating it starts no second worker. |
+| `orca start` | `[PLAN_ID]` | `--program PROGRAM_ID` (instead of `PLAN_ID`), `--yes` | Creates one top-level Orca worktree named `plan-<id>` (or `program-<id>`), launches the coordinator agent in it with the `coordinator_prompt@1` prompt (absolute store and project paths, the dispatch loop), and saves a receipt under `<store>/workspaces/`. Repeating it returns the same receipt and launches nothing. Needs `[orca] repo`. A member plan of a started program, or a program whose member plan has a workspace, is refused (`workflow_gate`). |
+| `orca dispatch` | `PLAN_ID TASK_ID ASSIGNMENT` | `--run RUN_ID`, `--placement child\|current\|top-level` (default `[orca] placement`, else `child`), `--repo SELECTOR` (only for `top-level`; optional when `[orca] repo` is set), `--agent AGENT` (optional when the node, the step or `[orca]` names an agent), `--effort LEVEL`, `--base REF` (not for `current`), `--allow-missing`, `--yes` | Claims the task (same `missing_requirements` refusal as `task claim`; no worker starts), saves the dispatch intent, starts one Orca worker with the brief (a child worktree of the coordinator's workspace by default), and saves the receipt. Repeating it starts no second worker. An assignment reserved before placement existed needs `--placement top-level` to retry. |
 | `orca reconcile` | `PLAN_ID TASK_ID ASSIGNMENT` | `--yes` | Finds a worker whose receipt was lost and attaches it without starting another. |
+
+"Tackle plan X" means `orca start X --yes`, then stop: the coordinator it launches runs the
+plan. The coordinator workspace is always top-level; workers nest inside it as children.
 
 The Orca executable is `ORCA_CLI_COMMAND` if set, otherwise `orca-dev` in an Orca dev
 checkout, `orca-ide` on Linux, `orca` elsewhere. Create a Run first with
@@ -502,11 +507,15 @@ remember = "noesis remember --file {path}"
 provider = "anthropic"                  # unset: raster images fail with vision_unavailable
 model = "claude-sonnet-5-5"
 
-[orca]                                  # defaults for orca dispatch and instructions
-repo = "id:REPO_ID"                     # --repo
+[orca]                                  # defaults for orca dispatch, instructions and orca start
+placement = "child"                     # --placement: child (default) | current | top-level
+repo = "id:REPO_ID"                     # --repo, for top-level workers and orca start
 base = "main"                           # --base
 agent = "claude"                        # --agent: flag > node worker > step worker > this
 effort = "medium"                       # --effort, with that agent
+coordinator_agent = "claude"            # orca start only; default: agent
+coordinator_model = "MODEL_ID"          # orca start only
+coordinator_effort = "high"             # orca start only; needs coordinator_model
 ```
 
 ## Where things live

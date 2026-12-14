@@ -37,6 +37,35 @@ workflow parameters with `--param NAME=VALUE`, for example `--param merge_reques
 to merge directly instead of opening a merge request. `task brief` prints the executor's
 brief; each declared input is filled from the nearest earlier task that produced it.
 
+## Run a plan in Orca
+
+In Orca, one command hands a whole plan to a coordinator agent:
+
+```sh
+uv run orca-planner orca start csv-import --yes          # or: orca start --program ID --yes
+```
+
+`orca start` creates one top-level Orca worktree named `plan-<id>` (`program-<id>` for a
+program), launches the coordinator agent in it with a fixed, versioned prompt, and saves a
+receipt under `<store>/workspaces/`. Running it again returns the same receipt and never
+launches a second coordinator. The coordinator gets the plan store and the project root as
+absolute paths, so it reads the same plan from its own worktree, and loops: `instructions`,
+dispatch every ready task, end its turn, record each `worker_done`, repeat. Workers open
+inside its workspace as children, so a plan adds one entry to the Orca sidebar, not one per
+task. Configure it under `[orca]` in `.orca-planner/config.toml`:
+
+```toml
+[orca]
+repo = "id:REPO_ID"           # the coordinator workspace is top-level and needs a repo
+agent = "claude"              # worker agent, and the coordinator's unless overridden
+placement = "child"           # where workers go: child (default) | current | top-level
+coordinator_agent = "claude"  # orca start only; also coordinator_model, coordinator_effort
+```
+
+`orca dispatch --placement` overrides `placement` for one task; only `top-level` needs
+`--repo`. Pass `--project PATH` (or `ORCA_PLANNER_PROJECT`) to use a project's config from
+another directory.
+
 Tasks run in parallel unless a real constraint orders them: a prerequisite edge, or an
 earlier task whose `writes` overlap theirs. `workflow validate` warns about edges between
 tasks that share no data and no write paths, and rejects a step whose inputs no earlier node

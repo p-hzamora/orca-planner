@@ -1,37 +1,102 @@
 # Orca workers
 
 ```text
-orca-planner orca dispatch PLAN TASK ASSIGNMENT --run RUN_ID [--repo SELECTOR] [--agent AGENT] [--effort LEVEL] [--base REF] --yes
+orca-planner orca start PLAN_ID --yes
+orca-planner orca start --program PROGRAM_ID --yes
+orca-planner orca dispatch PLAN TASK ASSIGNMENT --run RUN_ID [--placement child|current|top-level] [--repo SELECTOR] [--agent AGENT] [--effort LEVEL] [--base REF] --yes
 orca-planner orca reconcile PLAN TASK ASSIGNMENT --yes
 ```
 
+## "Tackle plan X": open its workspace, then stop
+
+When the user says "tackle plan X", "run plan X" or "tackle program Y", run
+`orca-planner orca start X --yes` (or `orca-planner orca start --program Y --yes`), report
+the receipt, and stop. Do not dispatch tasks yourself: `orca start` opens one top-level Orca
+worktree named `plan-<id>` (or `program-<id>`) and launches a coordinator agent in it that
+runs the whole plan, and its workers open inside that workspace as children.
+
+- Running `orca start` again returns the same receipt and never launches a second coordinator.
+  `launched: false` means it adopted an Orca worktree that already had that name; inspect it.
+- A program gets one workspace. Its coordinator drives every plan of the program. Starting a
+  member plan of a started program, or a program whose member plan already has a workspace,
+  is refused (`workflow_gate`).
+- The receipt is saved under `<store>/workspaces/<kind>-<subject>.json` only after Orca
+  succeeds. `orca_unavailable` saves nothing: retry `orca start` once Orca is back.
+- The coordinator workspace is always top-level, so it needs `repo` under `[orca]`
+  (`missing_orca_repo` otherwise).
+- `orca start` passes the plan store and the project root as absolute paths (`--store`,
+  `--project`, and `--backend sqlite` when used), so the coordinator reads the same plan from
+  its own worktree. The same works by hand: `orca-planner --store /abs/.orca-planner --project
+  /abs/project plan show X`, or set `ORCA_PLANNER_STORE` and `ORCA_PLANNER_PROJECT`.
+
+## You are the coordinator: follow the loop
+
+An agent whose prompt starts with the coordinator preamble
+
+```text
+=== ORCA-PLANNER COORDINATOR (coordinator_prompt@1) ===
+```
+
+is the coordinator that `orca start` launched. Follow that coordinator prompt, not the
+"tackle plan" rule above: never run `orca start` from it. Put the global options the prompt
+gives (`--store ... --project ...`) right after `orca-planner` on every command, then loop:
+
+1. `instructions` (plan ID, or `--program ID`) and read every step.
+2. Dispatch every ready task with the `orca dispatch` command it shows, adding
+   `--placement child`, so the worker opens inside this workspace.
+3. End your turn when nothing ready is left. Orca wakes you with `worker_done`.
+4. On `worker_done`, record `task complete` (or `task fail`), then repeat from 1.
+
+Decisions and approvals pass on recorded evidence: resolve them yourself. Escalate to the human
+only what the plan cannot answer.
+
+## Dispatch
+
 - Load the `orchestration` skill first: it resolves the Orca executable, creates the run
   (`orchestration run-create --objective "..." --environment local --json`) and handles
-  `worker_done`. Find the repo with `repo list --json` and pass `--repo id:REPO_ID`, or set it
-  once in `[orca]` (below).
-- `dispatch` claims the task, saves the dispatch intent, starts one worker in a new Orca worktree
-  (from `--base`) with the brief, and saves the receipt. Repeating it never starts a second worker.
+  `worker_done`.
+- `dispatch` claims the task, saves the dispatch intent, starts one worker with the brief, and
+  saves the receipt. Repeating it never starts a second worker.
+- `--placement` says where the worker's worktree goes: `child` (default, a new worktree inside
+  the coordinator's workspace), `current` (the coordinator's own worktree), or `top-level` (a
+  new root worktree). Only `top-level` needs a repo: find it with `repo list --json` and pass
+  `--repo id:REPO_ID`, or set `repo` under `[orca]`. `--base` applies to `child` and
+  `top-level`. Without a repo, `top-level` is `invalid_usage` (`missing_orca_repo`); nothing is
+  claimed. An unknown placement is `invalid_settings`.
+- An assignment reserved before placement existed reads as top-level, so retrying it under the
+  `child` default is refused as a conflict (`workflow_gate`): pass `--placement top-level` to
+  retry a dispatch reserved before placement existed.
 - When Orca wakes you with the worker's `worker_done`, write the evidence file and run
   `task complete` (or `task fail`). Remove the worker's worktree once its evidence is archived.
 - The worker's agent and effort come from, first match wins: `--agent`/`--effort`, the
   workflow node's `worker`, the step's `worker`, then `[orca]`. A flag agent drops an effort
   declared for another agent. No agent anywhere: `invalid_usage` (`missing_worker_agent`).
-  No repo from `--repo` or `[orca]`: `invalid_usage` (`missing_orca_repo`); nothing is claimed. Orca's own errors for an unknown agent
-  are reported unchanged. The worker starts with `orca orchestration worker-start`, which takes
-  `--effort`.
-- Project defaults, so `instructions` prints complete dispatch commands:
-
-  ```toml
-  # .orca-planner/config.toml
-  [orca]
-  repo = "id:REPO_ID"   # --repo
-  base = "main"         # --base
-  agent = "claude"      # --agent, after the node and step worker
-  effort = "medium"     # --effort, with that agent
-  ```
-
-  Only these four keys, each a non-empty string; anything else is `invalid_settings`.
+  Orca's own errors for an unknown agent are reported unchanged. The worker starts with
+  `orca orchestration worker-start`, which takes `--effort`.
 - `reconcile` attaches a worker whose receipt was lost (coordinator crash, timeout) without
   starting another. Run it before retrying after `orca_unavailable`.
+
+## Project defaults
+
+So `instructions` prints complete dispatch commands and `orca start` needs no flags:
+
+```toml
+# .orca-planner/config.toml
+[orca]
+placement = "child"            # --placement: child (default) | current | top-level
+repo = "id:REPO_ID"            # --repo, for top-level workers and the coordinator workspace
+base = "main"                  # --base
+agent = "claude"               # --agent, after the node and step worker
+effort = "medium"              # --effort, with that agent
+coordinator_agent = "claude"   # orca start only; defaults to agent
+coordinator_model = "MODEL_ID" # orca start only
+coordinator_effort = "high"    # orca start only; needs coordinator_model
+```
+
+- Each key is a non-empty string; any other key, or a bad `placement`, is `invalid_settings`.
+- The `coordinator_*` keys apply to `orca start` only and never reach the workers. The
+  inherited `effort` is passed to the coordinator only when `coordinator_model` is set; an
+  explicit `coordinator_effort` without `coordinator_model` is `invalid_settings`.
+- The project root is the current directory, or `--project PATH` / `ORCA_PLANNER_PROJECT`.
 - The Orca executable is `ORCA_CLI_COMMAND` if set, else `orca-dev` in an Orca dev checkout,
   `orca-ide` on Linux, `orca` elsewhere. Never run bare `orca` on Linux outside Orca's terminals.
