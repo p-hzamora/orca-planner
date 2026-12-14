@@ -92,9 +92,18 @@ def agent_flags(
 
 
 def dispatch_flags(defaults: OrcaDefaultsDto) -> str:
-    """`--repo` from the project default, else the `<repo>` placeholder; `--base` when set."""
-    flags = f"--repo {shlex.quote(defaults.repo) if defaults.repo else '<repo>'}"
-    return flags + (f" --base {shlex.quote(defaults.base)}" if defaults.base else "")
+    """Placement-dependent dispatch flags, joined by one space; empty when none apply.
+
+    `--repo` (the project default, else the `<repo>` placeholder) only for a top-level
+    placement; `--base` when set and the placement creates a worktree.
+    """
+    placement = defaults.placement
+    parts: list[str] = []
+    if placement.needs_repo:
+        parts.append(f"--repo {shlex.quote(defaults.repo) if defaults.repo else '<repo>'}")
+    if defaults.base and placement.accepts_creation_flags:
+        parts.append(f"--base {shlex.quote(defaults.base)}")
+    return " ".join(parts)
 
 
 NO_DEFAULTS = OrcaDefaultsDto()
@@ -158,9 +167,17 @@ def build(
                 key,
                 f"Dispatch {key}: {objective}",
                 [
-                    f"orca-planner orca dispatch {pid} {key} {assignment} "
-                    f"--run <run-id> {dispatch_flags(defaults)} "
-                    f"{agent_flags(task.definition.worker, defaults.worker)} --yes",
+                    " ".join(
+                        part
+                        for part in (
+                            f"orca-planner orca dispatch {pid} {key} {assignment}",
+                            "--run <run-id>",
+                            dispatch_flags(defaults),
+                            agent_flags(task.definition.worker, defaults.worker),
+                            "--yes",
+                        )
+                        if part
+                    ),
                     f"orca-planner task brief {pid} {key} --json",
                     f"orca-planner task complete {pid} {key} {assignment} evidence.json --yes",
                     f'orca-planner task fail {pid} {key} {assignment} "<reason>" --yes',

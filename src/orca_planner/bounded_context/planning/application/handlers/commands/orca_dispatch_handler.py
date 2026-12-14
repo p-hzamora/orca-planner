@@ -19,6 +19,9 @@ from orca_planner.bounded_context.planning.application.ports.i_orca_workers impo
 from orca_planner.bounded_context.planning.application.ports.read_repositories import (
     IPlanReadRepository,
 )
+from orca_planner.bounded_context.planning.domain.entities.worker_placement import (
+    WorkerPlacement,
+)
 from orca_planner.exceptions.planning_errors import MissingOrcaRepo, WorkflowGate
 from orca_planner.utils import FrozenObject
 
@@ -35,6 +38,7 @@ class StartDispatch(Reconcile):
     agent: str | None = None
     base: str | None
     effort: str | None = None
+    placement: str | None = None
     allow_missing: bool = False
 
 
@@ -47,7 +51,7 @@ class OrcaDispatchHandler:
     defaults: OrcaDefaultsDto = OrcaDefaultsDto()
 
     @staticmethod
-    def placement(snapshot: PlanDto, command: Reconcile) -> DispatchDto:
+    def saved_dispatch(snapshot: PlanDto, command: Reconcile) -> DispatchDto:
         task = snapshot.tasks.get(command.key)
         if task and task.attempts:
             attempt = task.attempts[-1]
@@ -57,8 +61,10 @@ class OrcaDispatchHandler:
 
     async def handle(self, command: StartDispatch | Reconcile) -> PlanDto:
         if isinstance(command, StartDispatch):
-            repo = command.repo or self.defaults.repo
-            if repo is None:
+            # Parsed and checked before any read or claim, so a bad request writes nothing.
+            placement = WorkerPlacement.parse(command.placement or self.defaults.placement.value)
+            repo = (command.repo or self.defaults.repo) if placement.needs_repo else None
+            if placement.needs_repo and repo is None:
                 raise MissingOrcaRepo(command.key)
             intent = ReserveDispatch(
                 key=command.key,
@@ -66,6 +72,7 @@ class OrcaDispatchHandler:
                 marker=f"orca-planner-{uuid4().hex}",
                 run=command.run,
                 repo=repo,
+                placement=placement,
                 agent=command.agent,
                 base=command.base or self.defaults.base,
                 effort=command.effort,
@@ -75,16 +82,16 @@ class OrcaDispatchHandler:
             snapshot = await self.workflow.handle(command.plan_id, intent)
         else:
             snapshot = await self.reader.show(command.plan_id)
-        placement = self.placement(snapshot, command)
-        if placement.dispatch_id:
+        dispatch = self.saved_dispatch(snapshot, command)
+        if dispatch.dispatch_id:
             return snapshot
         if isinstance(command, StartDispatch) and snapshot.outcome == "saved":
             brief = await self.briefs.handle(
                 TaskBrief(plan_id=command.plan_id, task_id=command.key)
             )
-            receipt = await self.workers.start(placement, brief)
+            receipt = await self.workers.start(dispatch, brief)
         else:
-            receipt = await self.workers.locate(placement)
+            receipt = await self.workers.locate(dispatch)
         return await self.workflow.handle(
             command.plan_id,
             AttachDispatch(key=command.key, assignment=command.assignment, **receipt.model_dump()),

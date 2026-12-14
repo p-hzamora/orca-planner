@@ -32,6 +32,9 @@ from orca_planner.bounded_context.planning.domain.entities.task import (
     Dispatch,
     Evidence,
 )
+from orca_planner.bounded_context.planning.domain.entities.worker_placement import (
+    WorkerPlacement,
+)
 from orca_planner.bounded_context.planning.domain.repositories.i_planning_repository import (
     IPlanningRepository,
 )
@@ -251,7 +254,8 @@ class ReserveDispatch(FrozenObject):
     assignment: str
     marker: str
     run: str
-    repo: str
+    repo: str | None
+    placement: WorkerPlacement
     agent: str | None = None
     base: str | None
     effort: str | None = None
@@ -274,6 +278,7 @@ class ReserveDispatch(FrozenObject):
                 agent=agent,
                 base=self.base,
                 effort=effort,
+                placement=self.placement,
             ),
         )
 
