@@ -253,7 +253,9 @@ def encode(step: Step) -> str:
         document["params"] = {
             k: {"default": p.default, "description": p.description} for k, p in step.params.items()
         }
-    document["prompt"] = step.prompt if step.prompt.endswith("\n") else step.prompt + "\n"
+    # An empty prompt (an imported placeholder step) stays empty, not a lone newline.
+    prompt = step.prompt
+    document["prompt"] = prompt if not prompt or prompt.endswith("\n") else prompt + "\n"
     if step.done_when:
         document["done_when"] = list(step.done_when)
     return dump_yaml(document)
