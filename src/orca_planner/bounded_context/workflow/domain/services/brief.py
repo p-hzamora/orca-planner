@@ -6,6 +6,7 @@ them, in this order, and empty sections are left out.
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import Final
 
 from orca_planner.bounded_context.workflow.domain.entities.step import PROFILES, Step
 from orca_planner.exceptions.workflow_errors import InvalidParameter
@@ -21,6 +22,17 @@ SECTIONS = (
     "Required skills and agents",
     "Optional skills and tools",
     "Done when",
+)
+
+OUTPUTS_WRITE_WHERE: Final = (
+    "Write each output inside your own worktree or a temporary folder. Inputs are read-only: "
+    "do not change them or write next to them. Write nothing under the plan store (the "
+    "`.orca-planner/` folder that holds your inputs, or any other)."
+)
+OUTPUTS_REPORT_HOW: Final = (
+    "Report each output by its name: a file or directory as its absolute path, code as "
+    "`branch@sha` (the branch name, `@`, and the full sha of the commit that holds it), with "
+    "nothing else in the value."
 )
 
 
@@ -65,6 +77,7 @@ def render_brief(step: Step, context: BriefContext, *, check_params: bool = True
     constraints.extend(context.constraints)
     if step.outputs:
         constraints.append(f"Hand back these outputs by name: {', '.join(step.outputs)}")
+        constraints.extend((OUTPUTS_WRITE_WHERE, OUTPUTS_REPORT_HOW))
     required = [f"skill: {s}" for s in step.requires.skills]
     required += [f"agent: {a}" for a in step.requires.agents]
     required += [f"tool: {t}" for t in step.requires.tools]
