@@ -68,6 +68,14 @@ class BundleDto(FrozenObject):
     content: str = ""
 
 
+class IncompleteStepDto(FrozenObject):
+    """A step that still lacks its prompt (and for a task its done_when check)."""
+
+    node: str
+    step: str
+    missing: tuple[str, ...]
+
+
 class WorkflowEntryDto(FrozenObject):
     workflow: WorkflowDto
     layer: str
@@ -81,3 +89,4 @@ class WorkflowEntryDto(FrozenObject):
     mermaid: str
     outcome: Literal["created", "saved", "versioned", "unchanged", "current", "valid", "promoted"]
     paths: tuple[str, ...] = ()
+    incomplete_steps: tuple[IncompleteStepDto, ...] = ()

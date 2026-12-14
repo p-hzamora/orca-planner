@@ -58,6 +58,12 @@ class BundleResponse(Response):
     added: tuple[str, ...]
 
 
+class IncompleteStepResponse(Response):
+    node: str
+    step: str
+    missing: tuple[str, ...]
+
+
 class WorkflowEntryResponse(Response):
     workflow: WorkflowResponse
     layer: str
@@ -71,6 +77,7 @@ class WorkflowEntryResponse(Response):
     mermaid: str
     outcome: Literal["created", "saved", "versioned", "unchanged", "current", "valid", "promoted"]
     paths: tuple[str, ...] = ()
+    incomplete_steps: tuple[IncompleteStepResponse, ...] = ()
 
 
 class WorkflowListResponse(Response):

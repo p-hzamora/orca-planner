@@ -100,6 +100,10 @@ def describe(entry: StepEntryResponse) -> str:
             if value is not None
         ]
         lines.append(f"Worker: {', '.join(parts)}" if parts else "Worker: none")
+    if entry.gaps:
+        lines.append(
+            f"Warning: {step.id} is not ready to run yet: it needs {' and '.join(entry.gaps)}."
+        )
     caps = entry.capabilities
     if not caps.checked:
         lines.append(f"Warning: {caps.note}")

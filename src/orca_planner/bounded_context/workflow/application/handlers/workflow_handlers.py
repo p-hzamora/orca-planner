@@ -18,6 +18,9 @@ from orca_planner.bounded_context.workflow.application.handlers.step_handlers im
     StepService,
     targets,
 )
+from orca_planner.bounded_context.workflow.application.mappers.incomplete_step_mappers import (
+    to_incomplete_step_dto,
+)
 from orca_planner.bounded_context.workflow.application.ports.i_step_store import IVersionedStore
 from orca_planner.bounded_context.workflow.application.ports.i_workflow_store import (
     IBundleCodec,
@@ -175,6 +178,15 @@ class WorkflowService:
         warnings.update(
             dict.fromkeys(workflow.unnecessary_edges(self._lookup, roles=self.steps.role_lookup()))
         )
+        incomplete = tuple(
+            to_incomplete_step_dto(composition.flat_id(instance.path, key), step)
+            for instance in tree.walk()
+            for key, step in instance.steps.items()
+            if step.incomplete
+        )
+        if incomplete:
+            nodes = ", ".join(item.node for item in incomplete)
+            warnings[f"{len(incomplete)} step(s) have no prompt yet: {nodes}"] = None
         dto = WorkflowDto(
             id=workflow.id,
             version=workflow.version,
@@ -218,6 +230,7 @@ class WorkflowService:
                 "mermaid": render_mermaid(workflow, tree, expand),
                 "paths": composition.paths(tree),
                 "outcome": outcome,
+                "incomplete_steps": incomplete,
             }
         )
 
