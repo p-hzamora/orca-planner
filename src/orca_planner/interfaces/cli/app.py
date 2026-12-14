@@ -11,6 +11,7 @@ import typer
 from orca_planner.exceptions.base import PlannerError
 from orca_planner.interfaces.cli.bootstrap import CliState
 from orca_planner.interfaces.cli.commands.diagram_commands import decision_app, diagram_app
+from orca_planner.interfaces.cli.commands.import_commands import import_image
 from orca_planner.interfaces.cli.commands.instructions_commands import instructions
 from orca_planner.interfaces.cli.commands.orca_commands import orca_app
 from orca_planner.interfaces.cli.commands.plan_commands import plan_app
@@ -48,6 +49,7 @@ app.add_typer(
     help="Create, edit, delete, promote and share reusable workflows.",
     rich_help_panel=WORKFLOWS,
 )
+app.command("import", rich_help_panel=WORKFLOWS)(import_image)
 app.add_typer(
     plan_app, name="plan", help="Create, decompose and resume plans.", rich_help_panel=PLANS
 )

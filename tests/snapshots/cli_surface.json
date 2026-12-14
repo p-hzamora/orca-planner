@@ -35,6 +35,16 @@
     "--json",
     "file"
   ],
+  "import": [
+    "--diagram",
+    "--dry-run",
+    "--id",
+    "--json",
+    "--name",
+    "--path",
+    "--yes",
+    "-y"
+  ],
   "instructions": [
     "--json",
     "--program",
