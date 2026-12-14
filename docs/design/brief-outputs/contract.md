@@ -117,6 +117,7 @@ COMMIT_PATTERN: Final = re.compile(
     r"^(?P<branch>[^\s@~^:?*\[\\/.][^\s@~^:?*\[\\]*)@(?P<commit>[0-9a-f]{7,40})$"
 )
 
+
 @dataclass(frozen=True, slots=True)
 class CommitReference:
     branch: str
@@ -244,11 +245,14 @@ class CommitDto(FrozenObject):
     branch: str
     commit: str
 
+
 def to_commit_dto(reference: CommitReference) -> CommitDto: ...
+
 
 def _upstream_commits(
     upstream: Mapping[str, Mapping[str, str]],
 ) -> dict[str, dict[str, CommitDto]]: ...
+
 
 class BriefDto(FrozenObject):
     ...  # every existing field and its default unchanged
@@ -272,6 +276,7 @@ Signature unchanged: `def render(self, brief: BriefDto) -> str`; `render_decisio
 ```python
 def _commit_note(branch: str, commit: str) -> str:
     """` (commit {commit} on branch {branch})`, with the leading space."""
+
 
 def _annotated(value: str) -> str:
     """value.strip() + note when CommitReference.parse(value) matches; value unchanged otherwise."""
@@ -298,6 +303,7 @@ Module `src/orca_planner/interfaces/cli/responses/brief_response.py`.
 class CommitResponse(Response):
     branch: str
     commit: str
+
 
 class BriefResponse(Response):
     ...  # existing fields unchanged
