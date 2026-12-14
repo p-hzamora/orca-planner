@@ -50,6 +50,7 @@ def _children(
     """The stored form of every child of a split: the single place children are built."""
     ...
 
+
 def _child(
     self,
     parent: TaskDefinition,
@@ -58,6 +59,7 @@ def _child(
 ) -> TaskDefinition:
     """One child: today's `replace(...)` field rules, with `bindings` from the layers."""
     ...
+
 
 def _derive_bindings(
     self,
@@ -68,6 +70,7 @@ def _derive_bindings(
 ) -> dict[str, Binding]:
     """Bindings for the declared inputs that `bound` leaves open; only the new entries."""
     ...
+
 
 def _required_order(
     self, requires: tuple[str, ...], siblings: Mapping[str, TaskDefinition]
