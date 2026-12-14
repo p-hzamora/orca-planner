@@ -27,6 +27,19 @@ done_when:
   - ruff reports no violations
 """
 
+WHERE = (
+    "- Write each output inside your own worktree or a temporary folder. Inputs are read-only: "
+    "do not change them or write next to them. Write nothing under the plan store (the "
+    "`.orca-planner/` folder that holds your inputs, or any other)."
+)
+REPORT = (
+    "- Report each output by its name: a file or directory as its absolute path, code as "
+    "`branch@sha` (the branch name, `@`, and the full sha of the commit that holds it), with "
+    "nothing else in the value."
+)
+STEP_NO_OUTPUTS = STEP.replace("outputs: [lint_report]\n", "")
+GOLDEN = Path(__file__).parent / "snapshots" / "brief_no_outputs.txt"
+
 
 @pytest.fixture(autouse=True)
 def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -198,6 +211,32 @@ def test_brief_uses_the_fixed_layout(capsys: pytest.CaptureFixture[str]) -> None
     assert "- Hand back these outputs by name: lint_report" in content
     error = call(capsys, "step", "brief", "lint", "--param", "speed=fast", code=1)
     assert error["code"] == "invalid_parameter"
+
+
+def test_a_step_brief_with_outputs_says_where_to_write_and_how_to_report(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """kind: new. The step brief carries the same two bullets right after "Hand back"."""
+    call(capsys, "step", "create", "lint", "--from", write("a.yaml", STEP), "--yes")
+    write("request.md", "Keep the code clean.")
+    content = call(capsys, "step", "brief", "lint", "--request", "request.md")["content"]
+    lines = content.splitlines()
+    index = lines.index("- Hand back these outputs by name: lint_report")
+    assert lines[index + 1 : index + 3] == [WHERE, REPORT]
+
+
+def test_b_brief_without_outputs_is_unchanged(capsys: pytest.CaptureFixture[str]) -> None:
+    """kind: guard. A step with no outputs renders byte-identical to the brief captured on main."""
+    assert STEP_NO_OUTPUTS != STEP
+    call(capsys, "step", "create", "lint", "--from", write("a.yaml", STEP_NO_OUTPUTS), "--yes")
+    write("request.md", "Keep the code clean.")
+    content = call(
+        capsys, "step", "brief", "lint", "--request", "request.md", "--param", "strict=no"
+    )["content"]
+    assert content == GOLDEN.read_text()
+    assert "Hand back these outputs" not in content
+    assert WHERE.removeprefix("- ") not in content
+    assert REPORT.removeprefix("- ") not in content
 
 
 def test_capabilities_are_checked_by_the_configured_probe(

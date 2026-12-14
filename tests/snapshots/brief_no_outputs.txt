@@ -1,0 +1,33 @@
+# lint@1: Lint the code.
+
+## Instructions
+
+Run ruff check and fix what it reports.
+
+## Request
+
+Keep the code clean.
+
+## Inputs
+
+### implementation
+
+(not provided)
+
+## Parameters
+
+- strict: no
+
+## Constraints
+
+- Change only: src/**
+
+## Required skills and agents
+
+Load or delegate to each of these before starting. If any listed skill or agent is not available, do not start the work; run `orca-planner task fail ID TASK ASSIGNMENT "missing: skill X, agent Y" --yes` naming every missing one (or report that message to the coordinator if you cannot run it).
+
+- skill: ruff
+
+## Done when
+
+1. ruff reports no violations
