@@ -1,9 +1,41 @@
+from collections.abc import Mapping
+
 from orca_planner.bounded_context.planning.application.dtos.task_dto import (
     DefinitionDto,
     WorkerPreferenceDto,
 )
+from orca_planner.bounded_context.planning.domain.entities.commit_reference import (
+    CommitReference,
+)
 from orca_planner.bounded_context.planning.domain.entities.plan import Plan
 from orca_planner.utils import FrozenObject
+
+
+class CommitDto(FrozenObject):
+    """A `branch@sha` pointer to a commit."""
+
+    branch: str
+    commit: str
+
+
+def to_commit_dto(reference: CommitReference) -> CommitDto:
+    return CommitDto(branch=reference.branch, commit=reference.commit)
+
+
+def _upstream_commits(
+    upstream: Mapping[str, Mapping[str, str]],
+) -> dict[str, dict[str, CommitDto]]:
+    """Upstream outputs that parse as `branch@sha`, by task id then output name."""
+    commits: dict[str, dict[str, CommitDto]] = {}
+    for task_id, outputs in upstream.items():
+        found = {
+            name: to_commit_dto(reference)
+            for name, value in outputs.items()
+            if (reference := CommitReference.parse(value)) is not None
+        }
+        if found:
+            commits[task_id] = found
+    return commits
 
 
 class BriefDto(FrozenObject):
@@ -22,6 +54,8 @@ class BriefDto(FrozenObject):
     warnings: tuple[str, ...] = ()
     # "id@version" of the sub-workflow a task of a composed plan belongs to.
     instance: str | None = None
+    # Upstream outputs that name a commit as `branch@sha`: task id -> output name -> commit.
+    upstream_commits: dict[str, dict[str, CommitDto]] = {}
 
     @classmethod
     def from_plan(cls, plan: Plan, key: str) -> BriefDto:
@@ -33,6 +67,7 @@ class BriefDto(FrozenObject):
             upstream_outputs=upstream,
             inputs=plan.artifacts(key),
             instance=plan.instance_of(key),
+            upstream_commits=_upstream_commits(upstream),
         )
 
 
