@@ -33,7 +33,10 @@ def dispatch_bare(capsys: pytest.CaptureFixture[str], *extra: str, code: int = 0
 def test_instructions_fill_repo_base_and_agent_from_the_project(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    config('[orca]\nrepo = "id:r1"\nbase = "main"\nagent = "claude"\neffort = "medium"\n')
+    config(
+        '[orca]\nplacement = "top-level"\nrepo = "id:r1"\nbase = "main"\n'
+        'agent = "claude"\neffort = "medium"\n'
+    )
     single()
     make_plan(capsys)
     assert dispatch_command(capsys) == (
@@ -45,7 +48,7 @@ def test_instructions_fill_repo_base_and_agent_from_the_project(
 def test_a_declared_worker_wins_over_the_project_agent(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    config('[orca]\nagent = "claude"\neffort = "medium"\n')
+    config('[orca]\nplacement = "top-level"\nagent = "claude"\neffort = "medium"\n')
     single(step_worker="{agent: codex}")
     make_plan(capsys)
     assert dispatch_command(capsys).endswith("--repo <repo> --agent codex --yes")
@@ -64,7 +67,10 @@ def test_dispatch_uses_the_project_repo_base_and_agent(
     capsys: pytest.CaptureFixture[str],
     orca: Orca,  # noqa: F811  (fixture)
 ) -> None:
-    config('[orca]\nrepo = "path:/repo"\nbase = "main"\nagent = "claude"\neffort = "low"\n')
+    config(
+        '[orca]\nplacement = "top-level"\nrepo = "path:/repo"\nbase = "main"\n'
+        'agent = "claude"\neffort = "low"\n'
+    )
     single()
     make_plan(capsys)
     dispatch_bare(capsys)
@@ -82,7 +88,7 @@ def test_dispatch_flags_win_over_the_project(
     config('[orca]\nrepo = "path:/repo"\nagent = "claude"\neffort = "low"\n')
     single()
     make_plan(capsys)
-    dispatch_bare(capsys, "--repo", "path:/other", "--agent", "codex")
+    dispatch_bare(capsys, "--placement", "top-level", "--repo", "path:/other", "--agent", "codex")
     (start,) = orca.starts
     assert orca.option(start, "--repo") == "path:/other"
     assert orca.option(start, "--agent") == "codex"
@@ -93,13 +99,19 @@ def test_dispatch_without_any_repo_is_a_usage_error(
     capsys: pytest.CaptureFixture[str],
     orca: Orca,  # noqa: F811  (fixture)
 ) -> None:
+    """R1.8: only a top-level placement needs a repo; the default child placement needs none."""
     single(step_worker="{agent: claude}")
     make_plan(capsys)
-    error = dispatch_bare(capsys, code=2)
+    error = dispatch_bare(capsys, "--placement", "top-level", code=2)
     assert error["code"] == "invalid_usage"  # type: ignore[index]
     assert error["metadata"]["domain_code"] == "missing_orca_repo"  # type: ignore[index]
     assert orca.starts == []
     assert call(capsys, "plan", "show", "p")["tasks"]["t"]["status"] == "pending"
+    dispatch_bare(capsys)
+    (start,) = orca.starts
+    assert orca.option(start, "--worktree") == "new-child"
+    assert orca.option(start, "--repo") is None
+    assert orca.option(start, "--agent") == "claude"
 
 
 @pytest.mark.parametrize(

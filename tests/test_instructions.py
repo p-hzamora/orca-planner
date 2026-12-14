@@ -45,7 +45,7 @@ def test_ac001_roots_dispatch_and_join_blocked(csv: Flow) -> None:
     ]
     commands = result["steps"][0]["commands"]
     assert commands[0] == (
-        "orca-planner orca dispatch csv parser parser-1 --run <run-id> --repo <repo> --agent <agent> --yes"
+        "orca-planner orca dispatch csv parser parser-1 --run <run-id> --agent <agent> --yes"
     )
     assert "orca-planner task brief csv parser --json" in commands
     assert any(c.startswith("orca-planner task complete csv parser parser-1 ") for c in commands)

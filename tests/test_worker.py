@@ -364,7 +364,7 @@ def test_g_old_files_and_plans_load_unchanged(capsys: pytest.CaptureFixture[str]
     make_plan(capsys)
     assert call(capsys, "task", "brief", "p", "t")["task"].get("worker") is None
     assert dispatch_command(capsys) == (
-        "orca-planner orca dispatch p t t-1 --run <run-id> --repo <repo> --agent <agent> --yes"
+        "orca-planner orca dispatch p t t-1 --run <run-id> --agent <agent> --yes"
     )
 
 
