@@ -1,0 +1,8 @@
+flowchart TD
+  build[Build]
+  tests-pass{Tests pass?}
+  ship[Ship]
+  fix[Fix]
+  build --> tests-pass
+  tests-pass -->|yes| ship
+  tests-pass -->|no| fix
