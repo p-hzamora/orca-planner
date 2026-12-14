@@ -20,6 +20,9 @@ from orca_planner.bounded_context.planning.application.ports.i_workflows import 
     ReleasedDto,
     RunDto,
 )
+from orca_planner.bounded_context.planning.domain.entities.commit_reference import (
+    CommitReference,
+)
 from orca_planner.bounded_context.workflow.application.dtos.workflow_dto import RecordsDto
 from orca_planner.bounded_context.workflow.application.handlers.step_handlers import StepService
 from orca_planner.bounded_context.workflow.application.handlers.workflow_handlers import (
@@ -53,6 +56,19 @@ from orca_planner.exceptions.workflow_errors import (
 )
 
 _OPEN_INPUT = "that no earlier node produces"
+
+
+def _commit_note(branch: str, commit: str) -> str:
+    """The note a brief adds after a `branch@sha` value, with its leading space."""
+    return f" (commit {commit} on branch {branch})"
+
+
+def _annotated(value: str) -> str:
+    """The stripped value plus its commit note when it is `branch@sha`; else the value unchanged."""
+    reference = CommitReference.parse(value)
+    if reference is None:
+        return value
+    return f"{value.strip()}{_commit_note(reference.branch, reference.commit)}"
 
 
 def to_binding_dto(binding: Binding) -> BindingDto:
@@ -270,7 +286,15 @@ class WorkflowBriefRenderer:
             constraints += [f"Input: {item}" for item in task.inputs]
         constraints += [f"GUI check: {check}" for check in task.gui_checks]
         for dep, outputs in brief.upstream_outputs.items():
-            constraints += [f"Upstream {dep} produced {name}: {v}" for name, v in outputs.items()]
+            commits = brief.upstream_commits.get(dep, {})
+            for name, v in outputs.items():
+                commit = commits.get(name)
+                constraints.append(
+                    f"Upstream {dep} produced {name}: {v}"
+                    if commit is None
+                    else f"Upstream {dep} produced {name}: "
+                    f"{v.strip()}{_commit_note(commit.branch, commit.commit)}"
+                )
         context = BriefContext(
             title=(
                 f"{task.id} ({task.step}, in {brief.instance})"
@@ -280,7 +304,7 @@ class WorkflowBriefRenderer:
                 else task.id
             ),
             request=brief.request,
-            inputs=brief.inputs,
+            inputs={k: _annotated(v) for k, v in brief.inputs.items()},
             params=task.params,
             constraints=tuple(constraints),
             prior_conclusions="\n\n---\n\n".join(n.strip() for n in brief.prior_conclusions),

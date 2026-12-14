@@ -157,6 +157,8 @@ missing instead of guessing. With a human in the loop, use the grill-with-contex
 
 ## Constraints
 - Hand back these outputs by name: request, acceptance_criteria, requested_cases
+- Write each output inside your own worktree or a temporary folder. Inputs are read-only: do not change them or write next to them. Write nothing under the plan store (the `.orca-planner/` folder that holds your inputs, or any other).
+- Report each output by its name: a file or directory as its absolute path, code as `branch@sha` (the branch name, `@`, and the full sha of the commit that holds it), with nothing else in the value.
 
 ## Done when
 1. every acceptance criterion is observable
@@ -221,7 +223,9 @@ error [workflow_gate]: Expected output evidence for ['request', 'acceptance_crit
 
 Output files that exist locally are copied to
 `.orca-planner/plans/issue-42/evidence/intake/intake-1/`, so later tasks read a stable copy
-even after a worker's worktree is gone.
+even after a worker's worktree is gone. An output inside `.orca-planner/plans/` is refused with
+`output_in_plan_store` and nothing is archived; move it out and complete again
+([brief-outputs guide](design/brief-outputs/guide.md)).
 
 ## 6. Loop: run what is ready, in parallel
 

@@ -12,12 +12,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _pending import pending
 from test_orca import Orca, config
 from test_orca import flow as flow  # noqa: F401  (fixture)
 from test_orca import orca as orca  # noqa: F401  (fixture)
 from test_workflow import Workflow
 
+from orca_planner.bounded_context.planning.domain.services.coordinator_prompt import (
+    render_coordinator_prompt,
+)
 from orca_planner.interfaces.cli.app import run
 
 RECEIPT_FIELDS = [
@@ -131,11 +133,9 @@ def test_start_prints_a_text_receipt(started: Started, capsys: pytest.CaptureFix
 def test_prompt_sent_to_orca_is_the_rendered_template(started: Started) -> None:
     """Kind: new. TC5b, AC6. Orca receives exactly the rendered prompt with absolute paths."""
     receipt = start(started.flow, "csv")
-    render = pending(
-        "orca_planner.bounded_context.planning.domain.services.coordinator_prompt",
-        "render_coordinator_prompt",
+    expected = render_coordinator_prompt(
+        "plan", "csv", receipt["store"], str(started.project), started.backend
     )
-    expected = render("plan", "csv", receipt["store"], str(started.project), started.backend)
     assert started.orca.worktrees[0]["prompt"] == expected
     assert Path(receipt["store"]).is_absolute() and Path(receipt["project"]).is_absolute()
     assert receipt["store"] in expected and "csv" in expected

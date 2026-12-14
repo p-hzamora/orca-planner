@@ -17,6 +17,8 @@ from test_worker import (  # noqa: F401  (fixtures)
     single,
 )
 
+from orca_planner.bounded_context.planning.application.dtos.orca_defaults_dto import OrcaDefaultsDto
+
 
 def config(text: str) -> None:
     path = Path(".orca-planner/config.toml")
@@ -220,11 +222,5 @@ def test_coordinator_resolution_rules(
     values: dict[str, str], expected: tuple[str | None, str | None, str | None]
 ) -> None:
     """Kind: new. AC10, contract 3.1. The coordinator choice falls back to `agent` and `effort`."""
-    from _pending import pending
-
-    dto = pending(
-        "orca_planner.bounded_context.planning.application.dtos.orca_defaults_dto",
-        "OrcaDefaultsDto",
-    )
-    coordinator = dto(**values).coordinator
+    coordinator = OrcaDefaultsDto(**values).coordinator
     assert (coordinator.agent, coordinator.effort, coordinator.model) == expected

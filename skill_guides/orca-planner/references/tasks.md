@@ -23,7 +23,12 @@ the task completes when all of them do). A task on a branch a decision did not c
 - `brief`: the self-contained executor brief. The brief is the full message an executor receives, not a summary: the step's instructions plus the plan's request, inputs, parameters and checks. Text mode prints Markdown; `--json` returns
   `plan_id`, `request`, `task`, `content` (the brief), `inputs` (outputs of earlier tasks it
   consumes, pointing at archived copies), `upstream_outputs`, `imports` (outputs from other plans
-  of a program), `prior_conclusions`, `warnings`. Hand `content` to the executor.
+  of a program), `prior_conclusions`, `warnings`, `upstream_commits` (upstream outputs that are
+  `branch@sha`, as `{task: {output: {branch, commit}}}`). Hand `content` to the executor.
+  A brief with outputs tells the executor to write them in its own worktree or a temporary folder,
+  that inputs are read-only, and that nothing goes under the plan store; and to report
+  each output as an absolute path (file or directory), or `branch@sha` for code. A brief
+  without outputs has neither line.
 - Missing requirements: `claim` and `orca dispatch` refuse a task whose required skills or agents
   are not installed (`missing_requirements`; `metadata` has `missing_skills`, `missing_agents`).
   Nothing is written and no worker starts. Tell the user what is missing; after it is installed,
@@ -60,6 +65,10 @@ orca-planner task complete p1 intake intake-1 --output request=docs/request.md \
 `plans/PLAN/evidence/TASK/ASSIGNMENT/`: a single file at `ASSIGNMENT/<file name>`, a directory (or a
 second file with the same name) at `ASSIGNMENT/<output>/<name>`; `inputs` and `imports` in the brief
 point at these paths, and plans archived earlier keep theirs. Non-path outputs (a branch name, `none`) are kept as text.
+A `branch@sha` output is kept as text and shown to dependent briefs as a commit
+(`branch@sha (commit SHA on branch BRANCH)`). An output inside the plan store is refused with
+`output_in_plan_store` (`metadata`: `output`, `path`, `store`): move it out (into a worktree or a
+temporary folder) and complete again; nothing is archived.
 
 ## Split
 

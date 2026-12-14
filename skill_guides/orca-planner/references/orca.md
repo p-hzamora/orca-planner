@@ -68,6 +68,9 @@ only what the plan cannot answer.
   retry a dispatch reserved before placement existed.
 - When Orca wakes you with the worker's `worker_done`, write the evidence file and run
   `task complete` (or `task fail`). Remove the worker's worktree once its evidence is archived.
+  Workers write outputs in their own worktree or a temporary folder, never in the
+  coordinator's plan store, and read inputs without changing them. `worker_done` reports
+  each output as an absolute path or `branch@sha`; pass those values to `task complete` unchanged.
 - The worker's agent and effort come from, first match wins: `--agent`/`--effort`, the
   workflow node's `worker`, the step's `worker`, then `[orca]`. A flag agent drops an effort
   declared for another agent. No agent anywhere: `invalid_usage` (`missing_worker_agent`).

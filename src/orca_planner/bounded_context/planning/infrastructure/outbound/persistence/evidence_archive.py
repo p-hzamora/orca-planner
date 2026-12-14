@@ -6,7 +6,7 @@ import shutil
 from pathlib import Path
 
 from orca_planner.bounded_context.planning.domain.entities.plan import PLAN_ID
-from orca_planner.exceptions.planning_errors import StoreError
+from orca_planner.exceptions.planning_errors import OutputInPlanStore, StoreError
 
 _UNSAFE = re.compile(r"[^A-Za-z0-9._-]")
 
@@ -62,10 +62,36 @@ class EvidenceArchive:
             return flat
         return nested
 
+    @staticmethod
+    def _candidate(reference: str) -> Path | None:
+        """Path named by a reference that exists on disk, if any."""
+        if not reference.strip() or "\n" in reference:
+            return None
+        path = Path(reference).expanduser()
+        return path if path.exists() else None
+
+    def _validate(self, outputs: dict[str, str]) -> None:
+        """Refuse the first output inside the store or containing it; writes nothing."""
+        for name, reference in outputs.items():
+            candidate = self._candidate(reference)
+            if candidate is None:
+                continue
+            resolved = candidate.resolve()
+            if resolved.is_relative_to(self.plans):
+                raise OutputInPlanStore(name, str(resolved), str(self.plans))
+            if resolved.is_dir() and self.plans.is_relative_to(resolved):
+                raise StoreError(
+                    f"Cannot archive output {name!r} from {resolved}: it contains the plan store, "
+                    "so it would be copied into itself. Hand back a file or a directory "
+                    "outside the store instead."
+                )
+
     def keep(
         self, plan_id: str, task: str, assignment: str, outputs: dict[str, str]
     ) -> dict[str, str]:
         """Copy each output that points to an existing path and return the kept references.
+
+        Every output is validated before anything is copied: on a refusal nothing is copied.
 
         Args:
             plan_id: Plan that owns the evidence.
@@ -77,8 +103,10 @@ class EvidenceArchive:
             Output name to the archived path, or the original reference when nothing was copied.
 
         Raises:
+            OutputInPlanStore: If an existing output is inside the plan store.
             StoreError: If a directory output contains the store or the copy fails.
         """
+        self._validate(outputs)
         base = self.plans / _segment(plan_id) / "evidence" / _segment(task) / _segment(assignment)
         names = frozenset(_segment(key) for key in outputs)
         taken: set[str] = set()
@@ -94,15 +122,6 @@ class EvidenceArchive:
                 kept[name] = str(earlier) if earlier is not None else reference
                 continue
             source = source.resolve()
-            if source.is_relative_to(self.plans):
-                kept[name] = str(source)  # already archived
-                continue
-            if source.is_dir() and self.plans.is_relative_to(source):
-                raise StoreError(
-                    f"Cannot archive output {name!r} from {source}: it contains the plan store, "
-                    "so it would be copied into itself. Hand back a file or a directory "
-                    "outside the store instead."
-                )
             try:
                 target = self._target(base, name, source, names, taken)
                 target.parent.mkdir(parents=True, exist_ok=True)

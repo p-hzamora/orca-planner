@@ -45,6 +45,18 @@ class StoreError(InfrastructureException):
     next_steps = ("Check the database path and permissions, then retry.",)
 
 
+class OutputInPlanStore(InfrastructureException):
+    __error_code__ = "output_in_plan_store"
+    next_steps = ("Move the output outside the plan store, then run task complete again.",)
+
+    def __init__(self, output: str, path: str, store: str) -> None:
+        super().__init__(
+            f"Output {output!r} is {path}, inside the plan store {store}. Move it out of the "
+            "plan store (into your worktree or a temporary folder) and run task complete again.",
+            {"output": output, "path": path, "store": store},
+        )
+
+
 class InvalidPlan(InfrastructureException):
     __error_code__ = "invalid_plan"
     next_steps = ("Recover the plan database from a known good backup.",)

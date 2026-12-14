@@ -102,7 +102,10 @@ arguments. A failing adapter only adds a warning to the command's result.
 When a task completes, every output that names a local file or directory is copied to
 `.orca-planner/plans/<id>/evidence/<task>/<assignment>/` and the plan keeps the copy, so later
 briefs still work after the worker's worktree is gone. Other outputs, such as URLs or branch
-names, are kept as given.
+names, are kept as given. The brief tells executors to write outputs in their own worktree or a
+temporary folder and to report each as an absolute path, or `branch@sha` for code, which later
+briefs show as a commit. An output inside the plan store is refused (`output_in_plan_store`).
+See [docs/design/brief-outputs/guide.md](docs/design/brief-outputs/guide.md).
 
 Every change to a plan is appended to its transition log: creation, sealing, claims,
 dispatches, completions, failures, retries, splits with their reason, decisions and
