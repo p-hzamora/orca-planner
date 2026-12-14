@@ -85,7 +85,6 @@ def test_create_is_idempotent_and_refuses_existing_ids(
     ("change", "problem"),
     [
         (("Run ruff check", "Run {{ tool }} check"), "prompt must be fixed text"),
-        (("done_when:\n  - ruff reports no violations\n", ""), "needs at least one done_when"),
         (("kind: task", "kind: task\nowner: me"), "unknown fields"),
         (("outputs: [lint_report]", "outputs: [implementation]"), "both inputs and outputs"),
     ],
@@ -97,6 +96,13 @@ def test_invalid_steps_list_every_problem(
     error = call(capsys, "step", "validate", path, code=1)
     assert error["code"] == "invalid_step"
     assert any(problem in p for p in error["metadata"]["problems"])
+
+
+def test_step_without_done_when_validates_with_a_gap(capsys: pytest.CaptureFixture[str]) -> None:
+    """D-004 (DEC-2): a missing done_when is a gap reported as a warning, not a validation error."""
+    path = write("bad.yaml", STEP.replace("done_when:\n  - ruff reports no violations\n", ""))
+    result = call(capsys, "step", "validate", path)
+    assert result["gaps"] == ["done_when"]
 
 
 def test_editing_keeps_pinned_versions_immutable(capsys: pytest.CaptureFixture[str]) -> None:

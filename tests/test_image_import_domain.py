@@ -282,11 +282,14 @@ def test_draft_drops_edges_that_would_make_the_workflow_invalid(
 
 
 def test_draft_falls_back_to_the_key_for_a_missing_label() -> None:
-    """Kind: new. T-10, R8: an empty label is reported and replaced by the key."""
+    """Kind: new. T-10, R8: an empty label is reported and replaced by the key.
+
+    The key `n1` is sluggable, so it is kept; `node-N` is only for keys that cannot be slugged.
+    """
     result = draft(diagram([("n1", "", "task"), ("n2", "Ship", "task")], [("n1", "n2", None)]))
 
     assert "label_missing" in codes(result)
-    assert re.search(r"^(node-\d+)\[\1\]$", "\n".join(diagram_lines(result)), re.M)
+    assert "n1[n1]" in diagram_lines(result)
 
 
 def test_draft_reports_a_label_changed_by_cleaning() -> None:
