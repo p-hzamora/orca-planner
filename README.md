@@ -64,7 +64,8 @@ coordinator_agent = "claude"  # orca start only; also coordinator_model, coordin
 
 `orca dispatch --placement` overrides `placement` for one task; only `top-level` needs
 `--repo`. Pass `--project PATH` (or `ORCA_PLANNER_PROJECT`) to use a project's config from
-another directory.
+another directory. [docs/design/plan-workspace/guide.md](docs/design/plan-workspace/guide.md)
+covers the errors, recovery, code layout and tests.
 
 Tasks run in parallel unless a real constraint orders them: a prerequisite edge, or an
 earlier task whose `writes` overlap theirs. `workflow validate` warns about edges between

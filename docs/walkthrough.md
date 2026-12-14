@@ -451,20 +451,62 @@ flowchart TD
 
 ## Variant: Orca workers do the tasks
 
-Replace each `task claim` with a dispatch. orca-planner claims the task, starts one worker
-in a new worktree with the brief, and saves the receipt:
+The short way: hand the whole plan to a coordinator agent in its own Orca workspace and stop.
+
+```console
+$ orca-planner orca start issue-42 --yes
+Coordinator workspace plan-issue-42 (plan issue-42)
+  worktree: wt_1
+  terminal: term_1
+  agent: claude
+  launched: yes
+  store: /home/me/project/.orca-planner
+  project: /home/me/project
+  template: coordinator_prompt@1
+  started: 2026-12-14T20:20:06+00:00
+```
+
+`orca start` needs `repo` (and an agent) under `[orca]` in `.orca-planner/config.toml`. It
+opens one top-level Orca worktree named `plan-issue-42`, starts the coordinator agent in it
+with the fixed `coordinator_prompt@1` prompt, and saves the receipt as
+`.orca-planner/workspaces/plan-issue-42.json`. Running it again prints the same receipt and
+calls nothing in Orca. The prompt gives the coordinator the absolute plan store and project
+root: its own worktree has no `.orca-planner`, so it runs every command as
+`orca-planner --store STORE --project PROJECT ...` and sees the same plan. Then it loops:
+`instructions`, dispatch every ready task, end its turn, record each `worker_done` with
+`task complete`, repeat. Decisions and approvals pass on evidence. For a program,
+`orca start --program svc --yes` opens one `program-svc` workspace whose coordinator drives
+every plan of the program. `orca start api --yes` for a plan of that program is then
+refused with `workflow_gate`.
+
+The coordinator dispatches each task itself. orca-planner claims the task, starts one worker
+with the brief, and saves the receipt:
 
 ```sh
 orca-dev orchestration run-create --objective "Fix issue 42" --environment local --json   # gives RUN_ID
-orca-dev repo list --json                                                                 # gives REPO_ID
-orca-planner orca dispatch issue-42 tests tests-1 --run RUN_ID --repo id:REPO_ID --agent claude --yes
-orca-planner orca dispatch issue-42 impl  impl-1  --run RUN_ID --repo id:REPO_ID --agent claude --yes
+orca-planner orca dispatch issue-42 tests tests-1 --run RUN_ID --agent claude --yes
+orca-planner orca dispatch issue-42 impl  impl-1  --run RUN_ID --agent claude --yes
 # Orca wakes the coordinator with worker_done for each; record it:
 orca-planner task complete issue-42 tests tests-1 evidence-tests.json --yes
 ```
 
-Repeating a dispatch never starts a second worker. After a coordinator restart,
-`instructions` shows a `wait` step whose `orca reconcile` command reattaches the worker.
+By default each worker opens as a child worktree of the caller's workspace
+(`--placement child`, Orca's `--worktree new-child`), so a plan adds one entry to the Orca
+sidebar, not one per task. `--placement current` runs the worker in the caller's own
+worktree. `--placement top-level` opens a new root worktree, the old behaviour, and is the
+only placement that needs a repo:
+
+```sh
+orca-dev repo list --json                                                                 # gives REPO_ID
+orca-planner orca dispatch issue-42 tests tests-1 --run RUN_ID --placement top-level --repo id:REPO_ID --agent claude --yes
+```
+
+Set the default with `placement = "child" | "current" | "top-level"` under `[orca]`. Any
+other value is refused with `invalid_settings` before anything is claimed.
+
+Repeating a dispatch never starts a second worker, and repeating it with another placement
+is refused with `workflow_gate`. After a coordinator restart, `instructions` shows a `wait`
+step whose `orca reconcile` command reattaches the worker.
 
 ## Variant: several plans linked into a program
 
