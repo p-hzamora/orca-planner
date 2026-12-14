@@ -77,3 +77,13 @@ after the parent's prerequisites, may `require` only siblings, and inherit `step
 `skills` and `agents`. Together they must produce every parent output and cover every done-when
 check, stay inside the parent's `writes`, and siblings that may run at once must write different
 paths. `--reason` is kept with the plan.
+
+Inputs: a child inherits the parent's `bindings`, then each declared input still unbound resolves
+to the nearest required task that outputs it: the parent's prerequisites and the siblings the
+child `requires`, nearest first, and through required siblings transitively (`a -> b -> c`: `c`
+gets `b`'s outputs, then `a`'s). A gate among them is transparent (the tasks it requires are
+searched at its place). Explicit child `bindings` win per name, so a child needs `bindings` only
+to override; `request` resolves as for the parent. An input that nobody provides still refuses the
+split: `CHILD needs ['INPUT'], which no earlier task produces`. Splitting the same file again is
+`unchanged`. Known limitation: re-splitting a plan stored before this rule, whose parent bindings
+are not empty and were not repeated by the child, may report it as already split.
