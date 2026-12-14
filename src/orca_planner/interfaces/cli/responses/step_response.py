@@ -84,3 +84,27 @@ def describe_deleted(response: DeletedResponse) -> str:
     if response.forgotten_pins:
         text += f" Plans that pinned it keep their tasks: {', '.join(response.forgotten_pins)}."
     return text
+
+
+class LatestResponse(Response):
+    id: str
+    version: int
+    latest: int
+    is_latest: bool
+    label: str
+
+
+class PrunedResponse(Response):
+    layer: str
+    removed: tuple[str, ...]
+    kept: dict[str, tuple[str, ...]]
+
+
+def describe_pruned(response: PrunedResponse) -> str:
+    lines = [
+        f"Removed {', '.join(response.removed)} from the {response.layer} workflow store."
+        if response.removed
+        else f"Nothing to remove from the {response.layer} workflow store."
+    ]
+    lines += [f"Kept {ref}: used by {', '.join(users)}." for ref, users in response.kept.items()]
+    return "\n".join(lines)

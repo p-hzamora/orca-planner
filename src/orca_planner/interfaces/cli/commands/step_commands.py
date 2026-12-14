@@ -8,6 +8,7 @@ from orca_planner.bounded_context.workflow.application.handlers.step_handlers im
     CreateStep,
     DeleteStep,
     EditStep,
+    PruneSteps,
     RenderBrief,
 )
 from orca_planner.interfaces.cli.bootstrap import build_steps
@@ -18,9 +19,12 @@ from orca_planner.interfaces.cli.output import emit
 from orca_planner.interfaces.cli.responses.step_response import (
     BriefTextResponse,
     DeletedResponse,
+    LatestResponse,
+    PrunedResponse,
     StepEntryResponse,
     StepListResponse,
     describe_deleted,
+    describe_pruned,
 )
 
 step_app = typer.Typer(no_args_is_help=True)
@@ -171,6 +175,32 @@ def delete(
     layer = "user" if user else "project"
     deleted = build_steps().delete(DeleteStep(step_id, version, layer))
     emit(DeletedResponse.model_validate(deleted), describe_deleted)
+
+
+@step_app.command()
+def prune(
+    step_id: Annotated[str | None, typer.Argument(help="STEP_ID; omit for every step.")] = None,
+    user: LayerOption = False,
+    yes: YesOption = False,
+    machine: JsonOption = False,
+) -> None:
+    """Delete the old versions nothing uses, keeping the latest and any version a workflow pins."""
+    layer = "user" if user else "project"
+    pruned = build_steps().prune(PruneSteps(step_id, layer))
+    emit(PrunedResponse.model_validate(pruned), describe_pruned)
+
+
+@step_app.command()
+def latest(
+    ref: Annotated[str, typer.Argument(help="STEP_ID or STEP_ID@VERSION.")],
+    machine: JsonOption = False,
+) -> None:
+    """Say whether a step version is the latest; `label` is STEP_ID@latest when it is."""
+    result = build_steps().latest(ref)
+    emit(
+        LatestResponse.model_validate(result),
+        lambda r: f"{r.label} (version {r.version}, latest is {r.latest})",
+    )
 
 
 @step_app.command()

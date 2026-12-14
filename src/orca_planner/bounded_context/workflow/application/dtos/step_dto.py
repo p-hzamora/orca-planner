@@ -74,3 +74,21 @@ class DeletedDto(FrozenObject):
     layer: str
     versions: tuple[int, ...]
     forgotten_pins: tuple[str, ...] = ()
+
+
+class LatestDto(FrozenObject):
+    """Whether a step version is the newest one in the workflow store, across layers."""
+
+    id: str
+    version: int
+    latest: int
+    is_latest: bool
+    label: str
+
+
+class PrunedDto(FrozenObject):
+    """What a prune removed from one layer, and the old versions it kept because they are used."""
+
+    layer: str
+    removed: tuple[str, ...]
+    kept: dict[str, tuple[str, ...]]

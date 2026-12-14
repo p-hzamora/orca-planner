@@ -7,6 +7,8 @@ from orca_planner.bounded_context.workflow.application.dtos.step_dto import (
     BriefTextDto,
     CapabilityReportDto,
     DeletedDto,
+    LatestDto,
+    PrunedDto,
     StepDto,
     StepEntryDto,
 )
@@ -58,6 +60,14 @@ class DeleteStep:
 
     step_id: str
     version: int | None = None
+    layer: str = "project"
+
+
+@dataclass(frozen=True)
+class PruneSteps:
+    """Delete the versions that are not the latest and that nothing uses, from one layer."""
+
+    step_id: str | None = None
     layer: str = "project"
 
 
@@ -234,6 +244,43 @@ class StepService:
         for version in versions:
             self.store.delete(command.step_id, version, command.layer)
         return DeletedDto(id=command.step_id, layer=command.layer, versions=versions)
+
+    def latest(self, ref: str) -> LatestDto:
+        """Whether the referenced version is the newest; `label` is `ID@latest` when it is."""
+        step_ref = StepRef.parse(ref)
+        newest, _ = self.resolve(StepRef(step_ref.id))
+        version = step_ref.version if step_ref.version is not None else newest.version
+        if version not in {v for _, v in self.store.versions(step_ref.id)}:
+            raise UnknownStep(f"No step {str(step_ref)!r} in the workflow store.")
+        is_latest = version == newest.version
+        return LatestDto(
+            id=step_ref.id,
+            version=version,
+            latest=newest.version,
+            is_latest=is_latest,
+            label=f"{step_ref.id}@{'latest' if is_latest else version}",
+        )
+
+    def prune(self, command: PruneSteps) -> PrunedDto:
+        """Remove old versions nothing uses, so one version per step is left in the layer."""
+        self._writable(command.layer)
+        ids = [command.step_id] if command.step_id else sorted(self.store.ids())
+        removed: list[str] = []
+        kept: dict[str, tuple[str, ...]] = {}
+        for step_id in ids:
+            found = self.store.versions(step_id)
+            if not found:
+                raise UnknownStep(f"No step {step_id!r} in the workflow store.")
+            newest = max(v for _, v in found)
+            for version in targets(found, command.layer, None):
+                if version == newest:
+                    continue
+                if users := self.usage.pinned_by(step_id, version):
+                    kept[f"{step_id}@{version}"] = tuple(users)
+                    continue
+                self.store.delete(step_id, version, command.layer)
+                removed.append(f"{step_id}@{version}")
+        return PrunedDto(layer=command.layer, removed=tuple(removed), kept=kept)
 
     def show(self, ref: str) -> StepEntryDto:
         step, layer = self.resolve(StepRef.parse(ref))
