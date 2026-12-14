@@ -78,6 +78,7 @@ from orca_planner.bounded_context.planning.infrastructure.outbound.persistence.s
     SQLitePlanningAdapter,
 )
 from orca_planner.bounded_context.planning.infrastructure.outbound.workflow.workflow_adapter import (
+    InstalledCapabilitiesAdapter,
     WorkflowBriefRenderer,
     WorkflowCatalog,
 )
@@ -271,10 +272,12 @@ class CliState:
             or str(project_path or DEFAULT_STORES[backend])
         )
         adapter = make_storage(backend, path)
-        catalog = WorkflowCatalog(build_workflows())
+        workflows = build_workflows()
+        catalog = WorkflowCatalog(workflows)
+        installed = InstalledCapabilitiesAdapter(workflows.steps)
         memory = build_memory()
         archive = EvidenceArchive(path if backend == "file" else path.parent)
-        workflow = WorkflowHandler(adapter, catalog, memory, archive)
+        workflow = WorkflowHandler(adapter, catalog, memory, archive, installed=installed)
         briefs = TaskBriefHandler(adapter, WorkflowBriefRenderer(), memory, programs=adapter)
         orca = build_orca_defaults()
         return Handlers(
@@ -286,10 +289,10 @@ class CliState:
             workflow,
             OrcaDispatchHandler(workflow, adapter, OrcaWorkersAdapter(), briefs, orca),
             ParseHarnessHandler(HarnessParser()),
-            PlanInstructionsHandler(adapter, orca),
+            PlanInstructionsHandler(adapter, installed, orca),
             PlanEventsHandler(adapter),
             CompileProgramHandler(adapter, catalog, ProgramParser()),
             ShowProgramHandler(adapter),
-            ProgramInstructionsHandler(adapter, orca),
+            ProgramInstructionsHandler(adapter, installed, orca),
             DeletePlanHandler(adapter, catalog, archive),
         )

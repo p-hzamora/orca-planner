@@ -31,6 +31,10 @@ def _body(
     for n, s in enumerate(steps, 1):
         where = f"[{s.plan}] " if s.plan else ""
         lines.extend(["", f"### {n}. {s.kind}: {where}{s.title}", ""])
+        missing = [f"skill {name}" for name in s.missing_skills]
+        missing += [f"agent {name}" for name in s.missing_agents]
+        if missing:
+            lines.append(f"- Missing on this machine: {', '.join(missing)}")
         for label, targets in s.options.items():
             lines.append(f"- Option `{label}` leads to: {', '.join(targets) or 'nothing further'}")
         lines.extend(["", "```sh", *s.commands, "```"])

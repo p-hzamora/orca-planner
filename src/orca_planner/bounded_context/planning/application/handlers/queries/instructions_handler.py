@@ -13,6 +13,9 @@ from orca_planner.bounded_context.planning.application.dtos.plan_dto import Plan
 from orca_planner.bounded_context.planning.application.dtos.task_dto import (
     WorkerPreferenceDto,
 )
+from orca_planner.bounded_context.planning.application.ports.i_installed_capabilities import (
+    IInstalledCapabilities,
+)
 from orca_planner.bounded_context.planning.application.ports.read_repositories import (
     IPlanReadRepository,
 )
@@ -47,10 +50,30 @@ class PlanInstructions(FrozenObject):
 @dataclass
 class PlanInstructionsHandler:
     repository: IPlanReadRepository
+    installed: IInstalledCapabilities
     defaults: OrcaDefaultsDto = OrcaDefaultsDto()
 
     async def handle(self, query: PlanInstructions) -> InstructionsDto:
-        return build(await self.repository.show(query.plan_id), defaults=self.defaults)
+        plan = await self.repository.show(query.plan_id)
+        built = build(plan, defaults=self.defaults)
+        return built.model_copy(update={"steps": annotate(built.steps, plan, self.installed)})
+
+
+def annotate(
+    steps: tuple[StepDto, ...], plan: PlanDto, installed: IInstalledCapabilities
+) -> tuple[StepDto, ...]:
+    """Name what each dispatch step's task requires and this machine does not have."""
+
+    def checked(step: StepDto) -> StepDto:
+        if step.kind != "dispatch" or step.node is None:
+            return step
+        definition = plan.tasks[step.node].definition
+        missing = installed.missing(definition.skills, definition.agents)
+        return step.model_copy(
+            update={"missing_skills": missing.skills, "missing_agents": missing.agents}
+        )
+
+    return tuple(checked(s) for s in steps)
 
 
 def agent_flags(

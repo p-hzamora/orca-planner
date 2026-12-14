@@ -147,7 +147,13 @@ class StepService:
             )
 
     def capabilities(self, step: Step) -> CapabilityReportDto:
-        if not step.requires.skills and not step.requires.agents:
+        return self.missing(step.requires.skills, step.requires.agents)
+
+    def missing(
+        self, required_skills: tuple[str, ...], required_agents: tuple[str, ...]
+    ) -> CapabilityReportDto:
+        """What is not installed; the probe runs only when something is required."""
+        if not required_skills and not required_agents:
             return CapabilityReportDto(checked=True)
         result = self.probe.installed()
         if isinstance(result, str):
@@ -155,8 +161,8 @@ class StepService:
         skills, agents = result
         return CapabilityReportDto(
             checked=True,
-            missing_skills=tuple(s for s in step.requires.skills if not _installed(s, skills)),
-            missing_agents=tuple(a for a in step.requires.agents if not _installed(a, agents)),
+            missing_skills=tuple(s for s in required_skills if not _installed(s, skills)),
+            missing_agents=tuple(a for a in required_agents if not _installed(a, agents)),
         )
 
     def entry(self, step: Step, layer: str, outcome: str) -> StepEntryDto:

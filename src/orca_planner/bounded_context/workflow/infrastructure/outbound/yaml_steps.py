@@ -582,8 +582,15 @@ class CommandCapabilityProbe:
     def __init__(self, command: str | None, timeout: float = 15.0) -> None:
         self.command = command
         self.timeout = timeout
+        self._result: tuple[frozenset[str], frozenset[str]] | str | None = None
 
     def installed(self) -> tuple[frozenset[str], frozenset[str]] | str:
+        """The probe's answer, asked once per instance."""
+        if self._result is None:
+            self._result = self._run()
+        return self._result
+
+    def _run(self) -> tuple[frozenset[str], frozenset[str]] | str:
         if not self.command:
             return "no [capabilities] probe is configured, so requirements were not checked"
         try:

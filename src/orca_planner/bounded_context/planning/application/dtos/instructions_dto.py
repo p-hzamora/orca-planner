@@ -17,6 +17,9 @@ class StepDto(FrozenObject):
     blocked_by: tuple[str, ...]
     plan: str | None = None  # set only in program instructions
     worker: WorkerPreferenceDto | None = None
+    # Required by a dispatch step's task and not installed on this machine.
+    missing_skills: tuple[str, ...] = ()
+    missing_agents: tuple[str, ...] = ()
 
 
 class BlockedDto(FrozenObject):

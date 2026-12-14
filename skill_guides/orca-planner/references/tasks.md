@@ -1,7 +1,7 @@
 # Tasks: claim, brief, complete, fail, retry, split
 
 ```text
-orca-planner task claim PLAN TASK ASSIGNMENT --worker NAME --yes
+orca-planner task claim PLAN TASK ASSIGNMENT --worker NAME [--allow-missing] --yes
 orca-planner task brief PLAN TASK
 orca-planner task complete PLAN TASK ASSIGNMENT --output NAME=VALUE --check N=NOTE --yes
 orca-planner task complete PLAN TASK ASSIGNMENT EVIDENCE_FILE --yes
@@ -24,6 +24,12 @@ the task completes when all of them do). A task on a branch a decision did not c
   `plan_id`, `request`, `task`, `content` (the brief), `inputs` (outputs of earlier tasks it
   consumes, pointing at archived copies), `upstream_outputs`, `imports` (outputs from other plans
   of a program), `prior_conclusions`, `warnings`. Hand `content` to the executor.
+- Missing requirements: `claim` and `orca dispatch` refuse a task whose required skills or agents
+  are not installed (`missing_requirements`; `metadata` has `missing_skills`, `missing_agents`).
+  Nothing is written and no worker starts. Tell the user what is missing; after it is installed,
+  claim again. `--allow-missing` goes ahead anyway: use it only when the user says so. Without a
+  working `[capabilities] probe` nothing is checked. An executor that lacks a requirement runs
+  `task fail ... "missing: skill X, agent Y"`; report that to the user instead of retrying here.
 - `fail` keeps dependents blocked. `retry` releases the failed assignment.
 
 ## Evidence (`task complete`)

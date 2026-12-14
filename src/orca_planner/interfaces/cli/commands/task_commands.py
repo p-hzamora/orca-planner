@@ -29,7 +29,7 @@ from orca_planner.interfaces.cli import evidence as evidence_options
 from orca_planner.interfaces.cli.bootstrap import CliState
 from orca_planner.interfaces.cli.commands.plan_commands import describe, document, plan_app
 from orca_planner.interfaces.cli.errors import InvalidUsage
-from orca_planner.interfaces.cli.options import JsonOption, YesOption
+from orca_planner.interfaces.cli.options import AllowMissingOption, JsonOption, YesOption
 from orca_planner.interfaces.cli.output import emit
 from orca_planner.interfaces.cli.responses.brief_response import BriefResponse
 from orca_planner.interfaces.cli.responses.plan_response import PlanResponse
@@ -109,11 +109,15 @@ def claim(
     task_id: str,
     assignment: str,
     worker: Annotated[str, typer.Option(help="Executor identity.")],
+    allow_missing: AllowMissingOption = False,
     yes: YesOption = False,
     machine: JsonOption = False,
 ) -> None:
     """Atomically claim a ready task with a unique, retry-safe assignment ID."""
-    apply(ctx, plan_id, ClaimTask(key=task_id, assignment=assignment, worker=worker))
+    command = ClaimTask(
+        key=task_id, assignment=assignment, worker=worker, allow_missing=allow_missing
+    )
+    apply(ctx, plan_id, command)
 
 
 @task_app.command()

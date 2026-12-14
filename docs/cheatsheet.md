@@ -171,7 +171,7 @@ Plan IDs: lowercase `[a-z0-9][a-z0-9._-]{0,63}`.
 
 | Command | Arguments | What it does |
 | --- | --- | --- |
-| `instructions` | `PLAN_ID` | The coordinator playbook: dispatch, wait, retry, decide, approve or done steps, each with exact commands, plus what is blocked and why. The output is byte-identical for the same state. |
+| `instructions` | `PLAN_ID` | The coordinator playbook: dispatch, wait, retry, decide, approve or done steps, each with exact commands, plus what is blocked and why. The output is byte-identical for the same state and machine. Dispatch steps carry `missing_skills` and `missing_agents`. |
 | `instructions` | `--program PROGRAM_ID` | The same playbook for every plan of a program at once. Each step and blocked entry names its `plan`; blockers are `plan:task`. Give exactly one of `PLAN_ID` or `--program` (else `invalid_usage`, exit 2). |
 
 ### `program`: plans linked by outputs
@@ -194,7 +194,7 @@ plan-local, so drive a program with `instructions --program` and `program show`.
 | `task put` | `PLAN_ID FILE` | `--yes` | Adds or replaces a task in an unsealed plan (task JSON below). |
 | `task split` | `PLAN_ID TASK_ID FILE` | `--reason TEXT` (required), `--yes` | Splits a pending task into the children listed in FILE (a JSON list). The children together must cover the parent's outputs and checks and stay inside its `writes`. |
 | `task brief` | `PLAN_ID TASK_ID` | — | The executor brief. The brief is the full message an executor receives, not a summary: the step's instructions plus the plan's request, inputs, parameters and checks. Text mode prints the Markdown; `--json` adds `inputs`, `upstream_outputs`, `prior_conclusions` and `warnings`. |
-| `task claim` | `PLAN_ID TASK_ID ASSIGNMENT` | `--worker NAME` (required), `--yes` | Claims a ready task. Exactly one of two racing claims wins. Use a new assignment ID for every attempt. |
+| `task claim` | `PLAN_ID TASK_ID ASSIGNMENT` | `--worker NAME` (required), `--allow-missing`, `--yes` | Claims a ready task. Refused with `missing_requirements` when a required skill or agent is not installed, unless `--allow-missing`. Exactly one of two racing claims wins. Use a new assignment ID for every attempt. |
 | `task complete` | `PLAN_ID TASK_ID ASSIGNMENT [FILE]` | `--output NAME=VALUE`, `--check N=NOTE`, `--gui N=NOTE`, `--yes` | Settles the attempt with evidence, from a JSON file, options, or both (options win). `N` is the check's number in the brief. Refused unless every declared output, done-when check and GUI check is present. |
 | `task fail` | `PLAN_ID TASK_ID ASSIGNMENT REASON` | `--yes` | Records a failed attempt; dependents stay blocked. |
 | `task retry` | `PLAN_ID TASK_ID ASSIGNMENT` | `--yes` | Releases a failed attempt; claim again with a new assignment ID. |
@@ -217,7 +217,7 @@ plan-local, so drive a program with `instructions --program` and `program show`.
 
 | Command | Arguments | Flags | What it does |
 | --- | --- | --- | --- |
-| `orca dispatch` | `PLAN_ID TASK_ID ASSIGNMENT` | `--run RUN_ID`, `--repo SELECTOR` (optional when `[orca] repo` is set), `--agent AGENT` (optional when the node, the step or `[orca]` names an agent), `--effort LEVEL`, `--base REF`, `--yes` | Claims the task, saves the dispatch intent, starts one Orca worker in a new worktree with the brief, and saves the receipt. Repeating it starts no second worker. |
+| `orca dispatch` | `PLAN_ID TASK_ID ASSIGNMENT` | `--run RUN_ID`, `--repo SELECTOR` (optional when `[orca] repo` is set), `--agent AGENT` (optional when the node, the step or `[orca]` names an agent), `--effort LEVEL`, `--base REF`, `--allow-missing`, `--yes` | Claims the task (same `missing_requirements` refusal as `task claim`; no worker starts), saves the dispatch intent, starts one Orca worker in a new worktree with the brief, and saves the receipt. Repeating it starts no second worker. |
 | `orca reconcile` | `PLAN_ID TASK_ID ASSIGNMENT` | `--yes` | Finds a worker whose receipt was lost and attaches it without starting another. |
 
 The Orca executable is `ORCA_CLI_COMMAND` if set, otherwise `orca-dev` in an Orca dev

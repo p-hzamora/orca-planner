@@ -43,6 +43,7 @@
   "orca": [],
   "orca dispatch": [
     "--agent",
+    "--allow-missing",
     "--base",
     "--effort",
     "--json",
@@ -183,6 +184,7 @@
     "task_id"
   ],
   "task claim": [
+    "--allow-missing",
     "--json",
     "--worker",
     "--yes",

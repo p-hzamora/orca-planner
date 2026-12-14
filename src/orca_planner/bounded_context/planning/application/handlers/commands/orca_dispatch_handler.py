@@ -35,6 +35,7 @@ class StartDispatch(Reconcile):
     agent: str | None = None
     base: str | None
     effort: str | None = None
+    allow_missing: bool = False
 
 
 @dataclass
@@ -69,6 +70,7 @@ class OrcaDispatchHandler:
                 base=command.base or self.defaults.base,
                 effort=command.effort,
                 default=self.defaults.worker,
+                allow_missing=command.allow_missing,
             )
             snapshot = await self.workflow.handle(command.plan_id, intent)
         else:
