@@ -197,9 +197,9 @@ plan-local, so drive a program with `instructions --program` and `program show`.
 | --- | --- | --- | --- |
 | `task put` | `PLAN_ID FILE` | `--yes` | Adds or replaces a task in an unsealed plan (task JSON below). |
 | `task split` | `PLAN_ID TASK_ID FILE` | `--reason TEXT` (required), `--yes` | Splits a pending task into the children listed in FILE (a JSON list). The children together must cover the parent's outputs and checks and stay inside its `writes`. |
-| `task brief` | `PLAN_ID TASK_ID` | — | The executor brief. The brief is the full message an executor receives, not a summary: the step's instructions plus the plan's request, inputs, parameters and checks. Text mode prints the Markdown; `--json` adds `inputs`, `upstream_outputs`, `prior_conclusions` and `warnings`. |
+| `task brief` | `PLAN_ID TASK_ID` | — | The executor brief. The brief is the full message an executor receives, not a summary: the step's instructions plus the plan's request, inputs, parameters and checks. Text mode prints the Markdown; `--json` adds `inputs`, `upstream_outputs`, `prior_conclusions`, `warnings` and `upstream_commits` (upstream outputs given as `branch@sha`, as `{task: {output: {branch, commit}}}`). A brief with outputs tells the executor to write them in its own worktree or a temporary folder, never under the plan store, to treat inputs as read-only, and to report each output as an absolute path or `branch@sha`. A `branch@sha` upstream output is shown as `branch@sha (commit SHA on branch BRANCH)`. |
 | `task claim` | `PLAN_ID TASK_ID ASSIGNMENT` | `--worker NAME` (required), `--allow-missing`, `--yes` | Claims a ready task. Refused with `missing_requirements` when a required skill or agent is not installed, unless `--allow-missing`. Exactly one of two racing claims wins. Use a new assignment ID for every attempt. |
-| `task complete` | `PLAN_ID TASK_ID ASSIGNMENT [FILE]` | `--output NAME=VALUE`, `--check N=NOTE`, `--gui N=NOTE`, `--yes` | Settles the attempt with evidence, from a JSON file, options, or both (options win). `N` is the check's number in the brief. Refused unless every declared output, done-when check and GUI check is present. |
+| `task complete` | `PLAN_ID TASK_ID ASSIGNMENT [FILE]` | `--output NAME=VALUE`, `--check N=NOTE`, `--gui N=NOTE`, `--yes` | Settles the attempt with evidence, from a JSON file, options, or both (options win). `N` is the check's number in the brief. Refused unless every declared output, done-when check and GUI check is present. An output that is an existing path under the plan store's `plans/` is refused with `output_in_plan_store`; nothing is archived and the task stays claimed. |
 | `task fail` | `PLAN_ID TASK_ID ASSIGNMENT REASON` | `--yes` | Records a failed attempt; dependents stay blocked. |
 | `task retry` | `PLAN_ID TASK_ID ASSIGNMENT` | `--yes` | Releases a failed attempt; claim again with a new assignment ID. |
 
@@ -474,7 +474,9 @@ Keys must match the task's `outputs`, `criteria` and `gui_checks` exactly; the r
 local files or directories are copied to `plans/ID/evidence/TASK/ASSIGNMENT/`, and the plan
 keeps the copy. A single file lands at `ASSIGNMENT/<file name>`; a directory, or a second
 file with the same name in that assignment, lands under `ASSIGNMENT/<output>/`. Plans archived
-earlier keep their stored paths.
+earlier keep their stored paths. An output inside the plan store (`plans/...`) is refused
+(`output_in_plan_store`): move it into a worktree or a temporary folder and complete again.
+Code is reported as `branch@sha` and kept as text; dependent briefs show it as a commit.
 
 ### Conclusion (handed back by the `conclude` step as `conclusion`)
 
@@ -569,6 +571,7 @@ coordinator_effort = "high"             # orca start only; needs coordinator_mod
 | `workflow_exists`, `step_exists` | `import`: the id is taken; pass another `--id`. Nothing was written. |
 | `incomplete_step` | `plan create`: the workflow pins steps with empty prompts (`metadata.steps`). Fill them with `step edit` and repin. |
 | `orca_unavailable` | Orca failed or timed out; run `orca reconcile` before retrying. |
+| `output_in_plan_store` | `task complete`: an output is a file or directory inside the plan store (`metadata.output`, `path`, `store`). Move it out, into a worktree or a temporary folder, and complete again. Nothing was archived. |
 | `store_error`, `invalid_plan` | The store is unreadable or not where expected. |
 | `CMN-500` | Unexpected error; details are in `${XDG_STATE_HOME:-~/.local/state}/orca-planner/errors.log`. |
 
