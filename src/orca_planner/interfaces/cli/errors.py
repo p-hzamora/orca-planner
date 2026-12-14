@@ -38,6 +38,13 @@ class InvalidSettings(InterfaceException):
     next_steps = ("Supply a readable UTF-8 --env-file or omit the option.",)
 
 
+class InvalidOrcaSetting(InvalidSettings):
+    """An [orca] setting or Orca option the planner cannot use; same code as InvalidSettings."""
+
+    __error_code__ = "invalid_settings"
+    next_steps = ("Fix the [orca] setting in .orca-planner/config.toml or the option you passed.",)
+
+
 class InvalidUsage(InterfaceException):
     __error_code__ = "invalid_usage"
     next_steps = ("Run 'orca-planner --help' or 'orca-planner COMMAND --help'.",)

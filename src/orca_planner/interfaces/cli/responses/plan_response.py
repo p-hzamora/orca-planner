@@ -55,10 +55,11 @@ class EvidenceResponse(Response):
 class DispatchResponse(Response):
     marker: str
     run: str
-    repo: str
+    repo: str | None = None
     agent: str
     base: str | None
     effort: str | None = None
+    placement: str
     remote_task: str | None
     dispatch_id: str | None
     workspace: str | None

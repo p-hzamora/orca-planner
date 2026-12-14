@@ -2,6 +2,7 @@ import os
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
@@ -10,6 +11,7 @@ from dotenv import dotenv_values
 from orca_planner.bounded_context.planning.application.dtos.orca_defaults_dto import (
     OrcaDefaultsDto,
 )
+from orca_planner.bounded_context.planning.application.dtos.workspace_receipt_dto import Backend
 from orca_planner.bounded_context.planning.application.handlers.commands.compile_program_handler import (
     CompileProgramHandler,
 )
@@ -24,6 +26,9 @@ from orca_planner.bounded_context.planning.application.handlers.commands.keep_co
 )
 from orca_planner.bounded_context.planning.application.handlers.commands.orca_dispatch_handler import (
     OrcaDispatchHandler,
+)
+from orca_planner.bounded_context.planning.application.handlers.commands.orca_start_handler import (
+    OrcaStartHandler,
 )
 from orca_planner.bounded_context.planning.application.handlers.commands.workflow_handler import (
     WorkflowHandler,
@@ -55,6 +60,9 @@ from orca_planner.bounded_context.planning.application.handlers.queries.show_pro
 from orca_planner.bounded_context.planning.application.handlers.queries.task_brief_handler import (
     TaskBriefHandler,
 )
+from orca_planner.bounded_context.planning.domain.entities.worker_placement import (
+    WorkerPlacement,
+)
 from orca_planner.bounded_context.planning.infrastructure.inbound.harness_parser import (
     HarnessParser,
 )
@@ -78,6 +86,9 @@ from orca_planner.bounded_context.planning.infrastructure.outbound.persistence.f
 )
 from orca_planner.bounded_context.planning.infrastructure.outbound.persistence.sqlite_adapter import (
     SQLitePlanningAdapter,
+)
+from orca_planner.bounded_context.planning.infrastructure.outbound.persistence.workspace_receipts_adapter import (
+    WorkspaceReceiptsAdapter,
 )
 from orca_planner.bounded_context.planning.infrastructure.outbound.workflow.workflow_adapter import (
     InstalledCapabilitiesAdapter,
@@ -127,6 +138,7 @@ from orca_planner.bounded_context.workflow.infrastructure.outbound.yaml_workflow
     YamlWorkflowCodec,
     workflow_store,
 )
+from orca_planner.exceptions.planning_errors import InvalidPlacement
 from orca_planner.interfaces.cli.errors import InvalidSettings
 
 
@@ -146,6 +158,7 @@ class Handlers:
     show_program: ShowProgramHandler
     program_instructions: ProgramInstructionsHandler
     delete_plan: DeletePlanHandler
+    start: OrcaStartHandler
 
 
 CONFIG = Path(".orca-planner/config.toml")
@@ -153,54 +166,62 @@ BACKENDS = ("file", "sqlite")
 DEFAULT_STORES = {"file": ".orca-planner", "sqlite": ".orca-planner/plans.sqlite3"}
 
 
-def _project_table(name: str) -> dict[str, object]:
+def config_path(project: Path | None) -> Path:
+    """The project config: relative to the current directory unless a project root is given."""
+    return CONFIG if project is None else project / CONFIG
+
+
+def _project_table(name: str, *, project: Path | None = None) -> dict[str, object]:
     """One table of the project config, or nothing when there is no config."""
-    if not CONFIG.is_file():
+    config_file = config_path(project)
+    if not config_file.is_file():
         return {}
     try:
-        config = tomllib.loads(CONFIG.read_text(encoding="utf-8"))
+        config = tomllib.loads(config_file.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, tomllib.TOMLDecodeError) as error:
-        raise InvalidSettings(f"Cannot read {CONFIG}: {error}") from error
+        raise InvalidSettings(f"Cannot read {config_file}: {error}") from error
     table = config.get(name, {})
     if not isinstance(table, dict):
-        raise InvalidSettings(f"[{name}] in {CONFIG} must be a table.")
+        raise InvalidSettings(f"[{name}] in {config_file} must be a table.")
     return table
 
 
-def _project_storage() -> dict[str, object]:
-    return _project_table("storage")
+def _project_storage(*, project: Path | None = None) -> dict[str, object]:
+    return _project_table("storage", project=project)
 
 
-def store_layers() -> list[Layer]:
+def store_layers(*, project: Path | None = None) -> list[Layer]:
     """Project first, then the user workflow store shared by every project. Nothing is built in:
     users add their own steps and workflows (examples/ shows how)."""
     user = Path(os.getenv("ORCA_PLANNER_HOME") or Path.home() / ".orca-planner")
     return [
-        Layer("project", CONFIG.parent, writable=True),
+        Layer("project", config_path(project).parent, writable=True),
         Layer("user", user, writable=True),
     ]
 
 
-def build_workflows() -> WorkflowService:
-    layers = store_layers()
-    project, user = layers[0].root, layers[1].root
+def build_workflows(*, project: Path | None = None) -> WorkflowService:
+    layers = store_layers(project=project)
+    project_root, user = layers[0].root, layers[1].root
     return WorkflowService(
-        store=RegisteringStore(workflow_store(layers), ProjectRegistry(user, project)),
+        store=RegisteringStore(workflow_store(layers), ProjectRegistry(user, project_root)),
         codec=YamlWorkflowCodec(),
-        steps=build_steps(),
+        steps=build_steps(project=project),
         usage=WorkflowUsageAdapter(
-            PinRegistry(layers), WorkflowReferenceUsageAdapter(project, user)
+            PinRegistry(layers), WorkflowReferenceUsageAdapter(project_root, user)
         ),
         runs=RunRegistry(layers),
         bundles=YamlBundleCodec(),
     )
 
 
-def build_steps() -> StepService:
-    probe = _project_table("capabilities").get("probe")
+def build_steps(*, project: Path | None = None) -> StepService:
+    probe = _project_table("capabilities", project=project).get("probe")
     if probe is not None and not isinstance(probe, str):
-        raise InvalidSettings(f"[capabilities] probe in {CONFIG} must be a command string.")
-    layers = store_layers()
+        raise InvalidSettings(
+            f"[capabilities] probe in {config_path(project)} must be a command string."
+        )
+    layers = store_layers(project=project)
     return StepService(
         store=step_store(layers),
         codec=YamlStepCodec(),
@@ -222,15 +243,17 @@ class VisionSettings:
     api_key: str | None = field(default=None, repr=False)
 
 
-def build_vision_settings(env_file_values: Mapping[str, str | None]) -> VisionSettings:
+def build_vision_settings(
+    env_file_values: Mapping[str, str | None], *, project: Path | None = None
+) -> VisionSettings:
     """Provider and model resolve from the environment, the settings file, the `[vision]` table
     of config.toml, then the default. The API key comes from the environment or settings file
     only."""
-    table = _project_table("vision")
+    table = _project_table("vision", project=project)
     for key, value in table.items():
         if key not in ("provider", "model") or not isinstance(value, str):
             raise InvalidSettings(
-                f"[vision] in {CONFIG} takes only provider and model, as strings (got {key!r})."
+                f"[vision] in {config_path(project)} takes only provider and model, as strings (got {key!r})."
             )
 
     def resolve(variable: str, key: str) -> str | None:
@@ -266,8 +289,10 @@ def build_diagram_text_reader() -> IDiagramTextReader:
     return MermaidDiagramReaderAdapter()
 
 
-def build_image_import(settings: VisionSettings) -> ImageImportService:
-    workflows = build_workflows()
+def build_image_import(
+    settings: VisionSettings, *, project: Path | None = None
+) -> ImageImportService:
+    workflows = build_workflows(project=project)
     return ImageImportService(
         steps=workflows.steps.store,
         workflows=workflows.store,
@@ -281,31 +306,53 @@ def build_image_import(settings: VisionSettings) -> ImageImportService:
 MEMORY_ADAPTERS = ("file", "none", "command")
 
 
-ORCA_KEYS = ("repo", "base", "agent", "effort")
+ORCA_KEYS = (
+    "repo",
+    "base",
+    "agent",
+    "effort",
+    "placement",
+    "coordinator_agent",
+    "coordinator_effort",
+    "coordinator_model",
+)
 
 
-def build_orca_defaults() -> OrcaDefaultsDto:
-    """`[orca]` in config.toml: repo, base, agent and effort used when a dispatch names none."""
-    table = _project_table("orca")
+def build_orca_defaults(*, project: Path | None = None) -> OrcaDefaultsDto:
+    """`[orca]` in config.toml: repo, base, agent, effort and placement used when a dispatch
+    names none, and the coordinator_* keys that `orca start` prefers."""
+    config_file = config_path(project)
+    table = _project_table("orca", project=project)
     for key, value in table.items():
         if key not in ORCA_KEYS:
-            raise InvalidSettings(f"Unknown key {key!r} under [orca] in {CONFIG}; use {ORCA_KEYS}.")
+            raise InvalidSettings(
+                f"Unknown key {key!r} under [orca] in {config_file}; use {ORCA_KEYS}."
+            )
         if not isinstance(value, str) or not value.strip():
-            raise InvalidSettings(f"[orca] {key} in {CONFIG} must be a non-empty string.")
+            raise InvalidSettings(f"[orca] {key} in {config_file} must be a non-empty string.")
+        if key == "placement":
+            try:
+                WorkerPlacement.parse(value)
+            except InvalidPlacement as error:
+                raise InvalidSettings(
+                    f"[orca] placement in {config_file} must be one of child, current, "
+                    f"top-level (got {value!r}).",
+                    {"domain_code": error.error_code},
+                ) from error
     return OrcaDefaultsDto.model_validate(table)
 
 
-def build_memory() -> MemoryKeeper:
+def build_memory(*, project: Path | None = None) -> MemoryKeeper:
     """`[memory] adapter` is file (default), none or command; command takes `recall` and
     `remember` command lines."""
-    table = _project_table("memory")
+    table = _project_table("memory", project=project)
     for key, value in table.items():
         if not isinstance(value, str):
-            raise InvalidSettings(f"[memory] {key} in {CONFIG} must be a string.")
+            raise InvalidSettings(f"[memory] {key} in {config_path(project)} must be a string.")
     adapter = str(table.get("adapter", "file"))
     store: FileMemory | NoMemory | CommandMemory
     if adapter == "file":
-        store = FileMemory(CONFIG.parent)
+        store = FileMemory(config_path(project).parent)
     elif adapter == "none":
         store = NoMemory()
     elif adapter == "command":
@@ -327,10 +374,20 @@ def make_storage(backend: str, store: Path) -> FilePlanningAdapter | SQLitePlann
 
 
 @dataclass(frozen=True)
+class Location:
+    """Where this invocation's plans live: absolute store and project root."""
+
+    backend: Backend
+    store: Path
+    project: Path
+
+
+@dataclass(frozen=True)
 class CliState:
     store: Path | None
     env_file: Path | None
     backend: str | None = None
+    project: Path | None = None
 
     def _env_values(self) -> Mapping[str, str | None]:
         if self.env_file is None:
@@ -341,16 +398,13 @@ class CliState:
         except (OSError, UnicodeError) as error:
             raise InvalidSettings(f"Cannot read settings at {self.env_file}.") from error
 
-    def build_image_import(self) -> ImageImportService:
-        """The image import service; builds no planning adapter and creates no plan store."""
-        return build_image_import(build_vision_settings(self._env_values()))
-
-    def build(self) -> Handlers:
-        settings = self._env_values()
-        project = _project_storage()
+    def _resolve_store(self, settings: Mapping[str, str | None]) -> tuple[Backend, Path]:
+        project = _project_storage(project=self.project)
         for key in ("backend", "path"):
             if key in project and not isinstance(project[key], str):
-                raise InvalidSettings(f"[storage] {key} in {CONFIG} must be a string.")
+                raise InvalidSettings(
+                    f"[storage] {key} in {config_path(self.project)} must be a string."
+                )
         # Each setting resolves independently: option, environment, settings file, project
         # config, then the default.
         backend = str(
@@ -370,15 +424,37 @@ class CliState:
             or settings.get("ORCA_PLANNER_STORE")
             or str(project_path or DEFAULT_STORES[backend])
         )
+        return ("sqlite" if backend == "sqlite" else "file"), path
+
+    def location(self) -> Location:
+        """The backend, absolute store and absolute project root, resolved like `build()`."""
+        backend, path = self._resolve_store(self._env_values())
+        return Location(
+            backend=backend,
+            store=path.resolve(),
+            project=(self.project or Path.cwd()).resolve(),
+        )
+
+    def build_image_import(self) -> ImageImportService:
+        """The image import service; builds no planning adapter and creates no plan store."""
+        return build_image_import(
+            build_vision_settings(self._env_values(), project=self.project), project=self.project
+        )
+
+    def build(self) -> Handlers:
+        backend, path = self._resolve_store(self._env_values())
+        project = self.project
         adapter = make_storage(backend, path)
-        workflows = build_workflows()
+        workflows = build_workflows(project=project)
         catalog = WorkflowCatalog(workflows)
         installed = InstalledCapabilitiesAdapter(workflows.steps)
-        memory = build_memory()
-        archive = EvidenceArchive(path if backend == "file" else path.parent)
+        memory = build_memory(project=project)
+        root = path if backend == "file" else path.parent
+        archive = EvidenceArchive(root)
         workflow = WorkflowHandler(adapter, catalog, memory, archive, installed=installed)
         briefs = TaskBriefHandler(adapter, WorkflowBriefRenderer(), memory, programs=adapter)
-        orca = build_orca_defaults()
+        orca = build_orca_defaults(project=project)
+        workers = OrcaWorkersAdapter()
         return Handlers(
             CreatePlanHandler(adapter, catalog),
             ShowPlanHandler(adapter),
@@ -386,7 +462,7 @@ class CliState:
             briefs,
             DecisionBriefHandler(adapter, WorkflowBriefRenderer()),
             workflow,
-            OrcaDispatchHandler(workflow, adapter, OrcaWorkersAdapter(), briefs, orca),
+            OrcaDispatchHandler(workflow, adapter, workers, briefs, orca),
             ParseHarnessHandler(HarnessParser()),
             PlanInstructionsHandler(adapter, installed, orca),
             PlanEventsHandler(adapter),
@@ -394,4 +470,7 @@ class CliState:
             ShowProgramHandler(adapter),
             ProgramInstructionsHandler(adapter, installed, orca),
             DeletePlanHandler(adapter, catalog, archive),
+            OrcaStartHandler(
+                adapter, workers, WorkspaceReceiptsAdapter(root), lambda: datetime.now(UTC), orca
+            ),
         )

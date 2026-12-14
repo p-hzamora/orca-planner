@@ -103,6 +103,14 @@ def root(
         Path | None,
         typer.Option(envvar="ORCA_PLANNER_ENV_FILE", help="Settings file for this invocation."),
     ] = None,
+    project: Annotated[
+        Path | None,
+        typer.Option(
+            envvar="ORCA_PLANNER_PROJECT",
+            help="Project root holding .orca-planner/config.toml and the project workflow layer. "
+            "Defaults to the current directory.",
+        ),
+    ] = None,
     machine: JsonOption = False,
     show_version: Annotated[
         bool,
@@ -111,7 +119,7 @@ def root(
         ),
     ] = False,
 ) -> None:
-    ctx.obj = CliState(store=store, env_file=env_file, backend=backend)
+    ctx.obj = CliState(store=store, env_file=env_file, backend=backend, project=project)
 
 
 def _machine_output(argv: Sequence[str]) -> bool:
@@ -120,7 +128,7 @@ def _machine_output(argv: Sequence[str]) -> bool:
     for arg in arguments:
         if arg == "--":
             break
-        if arg in {"--store", "--env-file", "--backend", "--workflow", "--param"}:
+        if arg in {"--store", "--env-file", "--backend", "--project", "--workflow", "--param"}:
             next(arguments, None)
         elif arg == "--json":
             return True
