@@ -4,6 +4,7 @@
     "--env-file",
     "--install-completion",
     "--json",
+    "--project",
     "--show-completion",
     "--store",
     "--version"
@@ -57,6 +58,7 @@
     "--base",
     "--effort",
     "--json",
+    "--placement",
     "--repo",
     "--run",
     "--yes",
@@ -72,6 +74,13 @@
     "assignment",
     "plan_id",
     "task_id"
+  ],
+  "orca start": [
+    "--json",
+    "--program",
+    "--yes",
+    "-y",
+    "plan_id"
   ],
   "plan": [],
   "plan create": [

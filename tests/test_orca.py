@@ -14,8 +14,11 @@ import json, os, sys
 from pathlib import Path
 
 state_path = Path(os.environ["FAKE_ORCA_STATE"])
-state = json.loads(state_path.read_text()) if state_path.exists() else {"workers": [], "specs": []}
+state = json.loads(state_path.read_text()) if state_path.exists() else {}
+for key in ("workers", "specs", "worktrees", "calls"):
+    state.setdefault(key, [])
 args = sys.argv[2:]
+area = sys.argv[1]
 verb = args[0]
 opts = dict(zip(args[1::1], args[2::1]))
 
@@ -24,21 +27,70 @@ def reply(result):
     print(json.dumps({"ok": True, "result": result}))
 
 
-if verb == "worker-start":
+def save():
+    state_path.write_text(json.dumps(state))
+
+
+if os.environ.get("FAKE_ORCA_FAIL"):
+    sys.exit(1)
+state["calls"].append(f"{area} {verb}")
+save()
+
+if area == "worktree" and verb == "show":
+    name = opts["--worktree"].removeprefix("name:")
+    row = next((w for w in state["worktrees"] if w["name"] == name), None)
+    if os.environ.get("FAKE_ORCA_SHOW_ERROR"):
+        print(json.dumps({"ok": False, "error": {"code": "internal_error"}}))
+        sys.exit(1)
+    if row is None:
+        print(json.dumps({"ok": False, "error": {"code": "worktree_not_found"}}))
+        sys.exit(1)
+    reply({"worktree": {k: row[k] for k in ("id", "name", "path")}})
+elif area == "worktree" and verb == "create":
+    name = opts["--name"]
+    if any(w["name"] == name for w in state["worktrees"]):
+        print(json.dumps({"ok": False, "error": {"code": "already_exists"}}))
+        sys.exit(1)
+    n = len(state["worktrees"]) + 1
+    row = {
+        "id": f"wt_{n}",
+        "name": name,
+        "path": f"/worktrees/{name}",
+        "repo": opts.get("--repo"),
+        "base": opts.get("--base-branch"),
+        "agent": opts.get("--agent"),
+        "effort": opts.get("--effort"),
+        "model": opts.get("--model"),
+        "prompt": opts.get("--prompt"),
+        "no_parent": "--no-parent" in args,
+    }
+    state["worktrees"].append(row)
+    save()
+    if os.environ.get("FAKE_ORCA_LOSE_RECEIPT"):
+        sys.exit(1)
+    reply({
+        "worktree": {k: row[k] for k in ("id", "name", "path")},
+        "terminal": {"handle": f"term_{n}"},
+    })
+elif verb == "worker-start":
     spec = sys.stdin.read()
     n = len(state["workers"]) + 1
     worker = {
         "taskId": f"task_{n}",
         "dispatchId": f"ctx_{n}",
-        "workspace": f"repo::/worktrees/{opts['--name']}",
+        "workspace": f"repo::/worktrees/{opts.get('--name', 'current')}",
         "title": opts["--task-title"],
         "run": opts["--run"],
         "agent": opts["--agent"],
         "base": opts.get("--base-branch"),
+        "worktree": opts.get("--worktree"),
+        "repo": opts.get("--repo"),
+        "name": opts.get("--name"),
+        "effort": opts.get("--effort"),
     }
     state["workers"].append(worker)
     state["specs"].append(spec)
-    state_path.write_text(json.dumps(state))
+    save()
     if os.environ.get("FAKE_ORCA_LOSE_RECEIPT"):
         sys.exit(1)
     reply({k: worker[k] for k in ("taskId", "dispatchId", "workspace")})
@@ -69,6 +121,49 @@ class Orca:
         monkeypatch.setenv("ORCA_CLI_COMMAND", str(script))
         monkeypatch.setenv("FAKE_ORCA_STATE", str(self.state))
         monkeypatch.delenv("FAKE_ORCA_LOSE_RECEIPT", raising=False)
+        monkeypatch.delenv("FAKE_ORCA_FAIL", raising=False)
+        monkeypatch.delenv("FAKE_ORCA_SHOW_ERROR", raising=False)
+
+    def fail(self, on: bool = True) -> None:
+        """Orca is down: the fake exits 1 before it records anything."""
+        self._switch("FAKE_ORCA_FAIL", on)
+
+    def show_error(self, on: bool = True) -> None:
+        """`worktree show` fails with an error that is not "not found"."""
+        self._switch("FAKE_ORCA_SHOW_ERROR", on)
+
+    def _switch(self, name: str, on: bool) -> None:
+        if on:
+            self.monkeypatch.setenv(name, "1")
+        else:
+            self.monkeypatch.delenv(name)
+
+    def seed_worktree(self, name: str, worktree_id: str = "wt_seed") -> None:
+        """A worktree that already exists in Orca, as after a start that died before saving."""
+        state = self._read()
+        state["worktrees"].append(
+            {"id": worktree_id, "name": name, "path": f"/worktrees/{name}", "repo": None,
+             "base": None, "agent": None, "effort": None, "model": None, "prompt": None,
+             "no_parent": True}
+        )  # fmt: skip
+        self.state.write_text(json.dumps(state))
+
+    def _read(self) -> dict[str, Any]:
+        empty: dict[str, Any] = {"workers": [], "specs": [], "worktrees": [], "calls": []}
+        return json.loads(self.state.read_text()) if self.state.exists() else empty
+
+    @property
+    def calls(self) -> list[str]:
+        """Every Orca invocation as `<area> <verb>`, in order."""
+        return list(self._read()["calls"])
+
+    @property
+    def creates(self) -> list[str]:
+        return [c for c in self.calls if c == "worktree create"]
+
+    @property
+    def worktrees(self) -> list[dict[str, Any]]:
+        return list(self._read()["worktrees"])
 
     def lose_receipts(self, lose: bool = True) -> None:
         if lose:
@@ -96,6 +191,30 @@ def flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Workflow:
     w.call("plan", "create", "csv", w.file("request", "Add CSV import"), "--hitl", "--yes")
     w.seal()
     return w
+
+
+def config(text: str) -> None:
+    """Write the project config in the current directory."""
+    path = Path(".orca-planner/config.toml")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+@pytest.fixture
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Run in an empty project folder: no `.orca-planner/config.toml` until a test writes one."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ORCA_PLANNER_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("ORCA_PLANNER_PROJECT", raising=False)
+    return tmp_path
+
+
+def dispatch_bare(flow: Workflow, *extra: str, code: int = 0, task: str = "parser") -> Any:
+    """Dispatch without `--repo`: the placement comes from the flag or the config."""
+    return flow.call(
+        "orca", "dispatch", "csv", task, "p-1", "--run", "run_1", "--agent", "codex", *extra,
+        "--yes", code=code,
+    )  # fmt: skip
 
 
 def dispatch(flow: Workflow, task: str, assignment: str, *extra: str, code: int = 0) -> Any:
@@ -202,3 +321,139 @@ def test_join_dispatches_only_after_both_results_are_recorded(flow: Workflow, or
     assert brief["upstream_outputs"] == {
         key: {key + ".py": f"artifact/{key}.py"} for key in ("fixtures", "parser")
     }
+
+
+# ----------------------------------------------------------------- plan-workspace: placement
+
+
+def test_default_placement_starts_worker_as_child(
+    flow: Workflow, orca: Orca, project: Path
+) -> None:
+    """Kind: new. TC1, AC1. No config, no flag, no repo: the worker opens as a child."""
+    result = dispatch_bare(flow)
+    assert result["outcome"] == "saved"
+    (worker,) = orca.workers
+    assert worker["worktree"] == "new-child"
+    assert worker["repo"] is None
+    assert attempt(flow, "parser")["dispatch"]["placement"] == "child"
+
+
+@pytest.mark.parametrize(
+    ("config_placement", "flag", "extra", "placement", "expected"),
+    [
+        pytest.param(
+            "current", None, (), "current",
+            {"worktree": "current", "repo": None, "name": None, "base": None},
+            id="config-current",
+        ),
+        pytest.param(
+            "child", "current", (), "current",
+            {"worktree": "current", "repo": None, "name": None, "base": None},
+            id="flag-beats-config",
+        ),
+        pytest.param(
+            "child", "top-level", ("--repo", "path:/repo"), "top-level",
+            {"worktree": "new-top-level", "repo": "path:/repo", "base": None},
+            id="flag-top-level",
+        ),
+        pytest.param(
+            None, None, ("--repo", "path:/repo"), "child",
+            {"worktree": "new-child", "repo": None, "base": None},
+            id="child-ignores-repo",
+        ),
+        pytest.param(
+            None, None, ("--base", "main"), "child",
+            {"worktree": "new-child", "repo": None, "base": "main"},
+            id="child-passes-base",
+        ),
+        pytest.param(
+            "current", None, ("--base", "main"), "current",
+            {"worktree": "current", "repo": None, "name": None, "base": None},
+            id="current-ignores-base",
+        ),
+    ],
+)  # fmt: skip
+def test_placement_maps_to_worktree_selector(
+    flow: Workflow,
+    orca: Orca,
+    project: Path,
+    config_placement: str | None,
+    flag: str | None,
+    extra: tuple[str, ...],
+    placement: str,
+    expected: dict[str, str | None],
+) -> None:
+    """Kind: new. TC9, AC1b. Each placement maps to one Orca selector; the flag beats the config."""
+    if config_placement:
+        config(f'[orca]\nplacement = "{config_placement}"\n')
+    flags = ("--placement", flag) if flag else ()
+    dispatch_bare(flow, *flags, *extra)
+    (worker,) = orca.workers
+    for key, value in expected.items():
+        assert worker[key] == value, key
+    marker = attempt(flow, "parser")["dispatch"]["marker"]
+    if "name" not in expected:  # a created worktree is named after the dispatch marker
+        assert worker["name"].startswith(marker)
+    assert attempt(flow, "parser")["dispatch"]["placement"] == placement
+
+
+def test_top_level_without_repo_is_missing_orca_repo(
+    flow: Workflow, orca: Orca, project: Path
+) -> None:
+    """Kind: new. TC9, AC1b. Only `top-level` needs a repo; without one nothing is claimed."""
+    error = dispatch_bare(flow, "--placement", "top-level", code=2)
+    assert error["code"] == "invalid_usage"
+    assert error.get("metadata", {}).get("domain_code") == "missing_orca_repo"
+    assert orca.calls == []
+    assert flow.call("plan", "show", "csv")["tasks"]["parser"]["attempts"] == []
+
+
+@pytest.mark.parametrize("source", ["config", "flag"])
+def test_invalid_placement_is_invalid_settings(
+    flow: Workflow, orca: Orca, project: Path, source: str
+) -> None:
+    """Kind: new. TC2, AC2. A bad placement is `invalid_settings` (exit 2); nothing is claimed."""
+    extra: tuple[str, ...] = ()
+    if source == "config":
+        config('[orca]\nplacement = "sibling"\n')
+    else:
+        extra = ("--placement", "sibling")
+    error = dispatch_bare(flow, *extra, code=2)
+    assert error["code"] == "invalid_settings"
+    assert "sibling" in error["message"]
+    assert orca.workers == []
+    assert orca.calls == []
+    Path(".orca-planner/config.toml").unlink(missing_ok=True)
+    assert flow.call("plan", "show", "csv")["tasks"]["parser"]["attempts"] == []
+
+
+def test_bad_config_placement_names_the_allowed_values_on_any_command(
+    flow: Workflow, project: Path
+) -> None:
+    """Kind: new. Contract 5.2. A bad `[orca] placement` is `invalid_settings`, never CMN-500."""
+    config('[orca]\nplacement = "sibling"\n')
+    error = flow.call("plan", "list", code=2)
+    assert error["code"] == "invalid_settings"
+    assert "child, current, top-level" in error["message"]
+    assert "got 'sibling'" in error["message"]
+
+
+def test_redispatch_with_the_default_placement_is_unchanged(
+    flow: Workflow, orca: Orca, project: Path
+) -> None:
+    """Kind: new. AC1. Repeating a child dispatch recovers the worker; it does not start another."""
+    assert dispatch_bare(flow)["outcome"] == "saved"
+    assert dispatch_bare(flow)["outcome"] == "unchanged"
+    assert len(orca.workers) == 1
+
+
+def test_a_different_placement_for_one_assignment_is_refused_with_a_retry_hint(
+    flow: Workflow, orca: Orca, project: Path
+) -> None:
+    """Kind: new. Contract 2 and 6. Placement is part of the assignment's identity."""
+    dispatch_bare(flow)
+    error = dispatch_bare(flow, "--placement", "current", code=1)
+    assert error["code"] == "workflow_gate"
+    assert "different placement" in error["message"]
+    assert any("--placement top-level" in step for step in error["next_steps"])
+    assert len(orca.workers) == 1
