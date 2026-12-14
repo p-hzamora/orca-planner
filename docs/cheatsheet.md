@@ -231,6 +231,8 @@ checkout, `orca-ide` on Linux, `orca` elsewhere. Create a Run first with
 | `step create` | `STEP_ID` | `--from FILE`, `--user`, `--yes` | Adds version 1 to the project workflow store (or the user store with `--user`). Without `--from` it opens `$EDITOR` on a skeleton. |
 | `step edit` | `STEP_ID` | `--from FILE`, `--user`, `--yes` | Edits in place only when the version is in the same layer and nothing pins it; otherwise writes the next version. |
 | `step delete` | `ID[@V]` | `--user`, `--yes` | Deletes one version, or every version in that layer. Refused with `in_use` while a workflow uses it, including a workflow saved in another project. |
+| `step prune` | `[ID]` | `--user`, `--yes` | Deletes old versions that are not the latest and that no workflow uses, from one layer. Used versions are kept and listed. |
+| `step latest` | `ID[@V]` | — | `is_latest`, the latest version, and `label`: `ID@latest` when the version is the newest, else `ID@V`. |
 | `step show` | `ID[@V]` | — | The step, its layer, versions, who pins it, and missing skills or agents. |
 | `step list` | — | — | The latest version of every step across the layers. |
 | `step validate` | `FILE` | — | Checks a step file without saving it. |

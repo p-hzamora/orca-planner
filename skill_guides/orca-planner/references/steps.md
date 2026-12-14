@@ -7,6 +7,8 @@ orca-planner step create ID [--from FILE] [--user] --yes
 orca-planner step edit ID [--from FILE] [--user] --yes
 orca-planner step validate FILE
 orca-planner step delete ID[@V] [--user] --yes
+orca-planner step prune [ID] [--user] --yes
+orca-planner step latest ID[@V]
 orca-planner step brief ID[@V] [--request FILE] [--input NAME=FILE]... [--param NAME=VALUE]... [--prior FILE]
 ```
 
@@ -18,6 +20,7 @@ orca-planner step brief ID[@V] [--request FILE] [--input NAME=FILE]... [--param 
   next version and reports `versioned`.
 - `delete` removes one version, or every version in the chosen layer. Refused with `in_use`
   while any workflow uses it: edit or delete that workflow first.
+- `prune` deletes every version that is not the latest and that no workflow uses, in the chosen layer, and lists the old versions it kept. `latest` returns `is_latest` and a `label` (`ID@latest` or `ID@V`) for display.
 - A user-store step counts as used by workflows in this project, in the user store, and in
   every other project that has saved a workflow (those register in `~/.orca-planner/projects/`).
   `show` labels a use from another project with its path, `workflow:W@V (/repo/.orca-planner)`;
