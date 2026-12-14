@@ -51,12 +51,19 @@ def import_image(
     ctx: typer.Context,
     path: Annotated[
         Path | None,
-        typer.Option("--path", help="Image of a workflow diagram: PNG, JPEG, WEBP, GIF or SVG."),
+        # readable=False: the command reports an unreadable file as unreadable_image itself.
+        typer.Option(
+            "--path",
+            help="Image of a workflow diagram: PNG, JPEG, WEBP, GIF or SVG.",
+            readable=False,
+        ),
     ] = None,
     diagram: Annotated[
         Path | None,
         typer.Option(
-            "--diagram", help="Mermaid flowchart, as printed by --dry-run, in place of an image."
+            "--diagram",
+            help="Mermaid flowchart, as printed by --dry-run, in place of an image.",
+            readable=False,
         ),
     ] = None,
     workflow_id: Annotated[
