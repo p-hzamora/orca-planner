@@ -11,7 +11,35 @@ class WorkerReceipt(FrozenObject):
     workspace: str
 
 
+class WorkspaceRequest(FrozenObject):
+    name: str
+    repo: str
+    base: str | None
+    agent: str
+    effort: str | None
+    model: str | None
+    prompt: str
+
+
+class OpenedWorkspace(FrozenObject):
+    worktree: str
+    terminal: str | None = None
+    reused: bool = False
+
+
 class IOrcaWorkers(Protocol):
     async def start(self, dispatch: DispatchDto, brief: BriefDto) -> WorkerReceipt: ...
 
     async def locate(self, dispatch: DispatchDto) -> WorkerReceipt: ...
+
+    async def open_workspace(self, request: WorkspaceRequest) -> OpenedWorkspace:
+        """Open the named workspace, idempotent by name.
+
+        Returns the existing worktree (reused=True) or creates it and launches the agent. The
+        agent is launched only in the call that creates the worktree, never on one that already
+        exists.
+
+        Raises:
+            OrcaUnavailable: On any Orca failure.
+        """
+        ...

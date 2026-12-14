@@ -5,6 +5,9 @@ from orca_planner.bounded_context.planning.domain.entities.task import (
     OptionalTool,
     TaskDefinition,
 )
+from orca_planner.bounded_context.planning.domain.entities.worker_placement import (
+    WorkerPlacement,
+)
 from orca_planner.bounded_context.planning.domain.entities.worker_preference import (
     WorkerPreference,
 )
@@ -80,10 +83,11 @@ class EvidenceDto(FrozenObject):
 class DispatchDto(FrozenObject):
     marker: str
     run: str
-    repo: str
+    repo: str | None = None
     agent: str
     base: str | None
     effort: str | None = None
+    placement: WorkerPlacement = WorkerPlacement.TOP_LEVEL
     remote_task: str | None
     dispatch_id: str | None
     workspace: str | None
