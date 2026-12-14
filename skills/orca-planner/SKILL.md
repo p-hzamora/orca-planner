@@ -36,3 +36,10 @@ load a reference only when its condition applies
 (`orca-planner skills get orca-planner --reference <name>`). Prefer `--json`; use
 `orca-planner <command> --help` for anything the guide does not cover. If `skills get` is
 unknown, say orca-planner is too old and use `--help` for read-only discovery only.
+
+## Importing a workflow from an image
+
+`orca-planner import --path IMAGE` builds a draft workflow from a diagram image (the `workflows`
+reference has the details). Image never leaves the machine except to the configured model provider.
+A parseable SVG is read locally; tell the user before importing a raster image, which is sent
+to that provider.
