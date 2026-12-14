@@ -1,6 +1,9 @@
 from dataclasses import dataclass, field
 from typing import Literal
 
+from orca_planner.bounded_context.planning.domain.entities.worker_placement import (
+    WorkerPlacement,
+)
 from orca_planner.bounded_context.planning.domain.entities.worker_preference import (
     WorkerPreference,
     with_default,
@@ -108,10 +111,13 @@ class Evidence:
 class Dispatch:
     marker: str
     run: str
-    repo: str
+    repo: str | None = None
     agent: str
     base: str | None
     effort: str | None = None
+    # Top-level by default only so that dispatches saved before placement existed read as
+    # they ran; a new dispatch always records its placement.
+    placement: WorkerPlacement = WorkerPlacement.TOP_LEVEL
     remote_task: str | None = None
     dispatch_id: str | None = None
     workspace: str | None = None

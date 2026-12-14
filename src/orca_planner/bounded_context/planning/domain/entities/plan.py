@@ -12,8 +12,10 @@ from orca_planner.bounded_context.planning.domain.entities.task import (
     TaskDefinition,
 )
 from orca_planner.exceptions.planning_errors import (
+    DispatchConflict,
     EmptyDocument,
     InvalidIdentifier,
+    MissingOrcaRepo,
     WorkflowGate,
 )
 from orca_planner.shared.paths import conflicts, within
@@ -824,20 +826,16 @@ class Plan:
         return True
 
     def reserve_dispatch(self, key: str, assignment: str, intent: Dispatch) -> bool:
+        if intent.placement.needs_repo and intent.repo is None:
+            raise MissingOrcaRepo(key)
         fresh = self.claim(key, assignment, intent.agent)
         attempt = self.task(key).assigned(assignment)
         if fresh:
             attempt.dispatch = intent
             return True
         old = attempt.dispatch
-        if not old or (old.run, old.repo, old.agent, old.base, old.effort) != (
-            intent.run,
-            intent.repo,
-            intent.agent,
-            intent.base,
-            intent.effort,
-        ):
-            raise WorkflowGate("Assignment already exists with different placement.")
+        if not old or _dispatch_terms(old) != _dispatch_terms(intent):
+            raise DispatchConflict("Assignment already exists with different placement.")
         return False
 
     def attach_dispatch(
@@ -856,3 +854,15 @@ class Plan:
             )
         placement.remote_task, placement.dispatch_id, placement.workspace = ids
         return True
+
+
+def _dispatch_terms(dispatch: Dispatch) -> tuple[str | None, ...]:
+    """The terms two dispatches of one assignment must share to be the same dispatch."""
+    return (
+        dispatch.run,
+        dispatch.placement,
+        dispatch.repo,
+        dispatch.agent,
+        dispatch.base,
+        dispatch.effort,
+    )

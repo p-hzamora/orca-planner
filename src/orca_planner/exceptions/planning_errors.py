@@ -192,3 +192,58 @@ class IncompleteStep(ApplicationException):
             f"Workflow {workflow!r} has steps that are not filled in yet: {', '.join(steps)}.",
             {"workflow": workflow, "nodes": nodes, "steps": steps},
         )
+
+
+PLACEMENT_VALUES: tuple[str, ...] = ("child", "current", "top-level")
+
+
+class InvalidPlacement(DomainException):
+    __error_code__ = "invalid_placement"
+    next_steps = ("Use child, current or top-level.",)
+
+    def __init__(self, value: str) -> None:
+        super().__init__(
+            f"Unknown worker placement {value!r}: use child, current or top-level.",
+            {"value": value, "allowed": list(PLACEMENT_VALUES)},
+        )
+
+
+class InvalidCoordinatorSettings(DomainException):
+    __error_code__ = "invalid_coordinator_settings"
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+
+
+class DispatchConflict(WorkflowGate):
+    next_steps = (
+        "Pass --placement top-level to retry a dispatch reserved before placement existed, "
+        "or inspect the assignment with 'orca-planner plan show PLAN_ID --json'.",
+    )
+
+
+class MissingCoordinatorAgent(MissingWorkerAgent):
+    next_steps = ("Set coordinator_agent or agent under [orca] in .orca-planner/config.toml.",)
+
+    def __init__(self, subject: str, kind: str) -> None:
+        DomainException.__init__(
+            self,
+            f"No coordinator agent for {kind} {subject!r}: set coordinator_agent or agent "
+            "under [orca] in .orca-planner/config.toml.",
+            {"subject": subject, "kind": kind},
+        )
+
+
+class MissingCoordinatorRepo(MissingOrcaRepo):
+    next_steps = (
+        "Set repo under [orca] in .orca-planner/config.toml: a coordinator workspace is "
+        "always top-level.",
+    )
+
+    def __init__(self, subject: str, kind: str) -> None:
+        DomainException.__init__(
+            self,
+            f"No Orca repo for the {kind} {subject!r} workspace: set repo under [orca] in "
+            ".orca-planner/config.toml.",
+            {"subject": subject, "kind": kind},
+        )
