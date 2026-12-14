@@ -5,11 +5,17 @@ from orca_planner.interfaces.cli.responses.plan_response import (
 )
 
 
+class CommitResponse(Response):
+    branch: str
+    commit: str
+
+
 class BriefResponse(Response):
     plan_id: str
     request: str
     task: DefinitionResponse
     upstream_outputs: dict[str, dict[str, str]]
+    upstream_commits: dict[str, dict[str, CommitResponse]] = {}
     inputs: dict[str, str]
     imports: dict[str, str] = {}
     prior_conclusions: tuple[str, ...]
