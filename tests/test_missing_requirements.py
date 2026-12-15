@@ -84,7 +84,7 @@ def claim(capsys: pytest.CaptureFixture[str], *extra: str, code: int = 0) -> Any
 def dispatch(capsys: pytest.CaptureFixture[str], *extra: str, code: int = 0) -> Any:
     return call(
         capsys, "orca", "dispatch", "p", "t", "t-1", "--run", "r", "--repo", "path:/repo",
-        "--agent", "codex", *extra, "--yes", code=code,
+        "--model", "gpt-6-luna", *extra, "--yes", code=code,
     )  # fmt: skip
 
 
