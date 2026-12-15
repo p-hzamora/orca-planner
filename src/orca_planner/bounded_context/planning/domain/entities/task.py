@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 from typing import Literal
 
+from orca_planner.bounded_context.planning.domain.entities.worker_model import WorkerModel
 from orca_planner.bounded_context.planning.domain.entities.worker_placement import (
     WorkerPlacement,
 )
@@ -8,7 +9,7 @@ from orca_planner.bounded_context.planning.domain.entities.worker_preference imp
     WorkerPreference,
     with_default,
 )
-from orca_planner.exceptions.planning_errors import MissingWorkerAgent, WorkflowGate
+from orca_planner.exceptions.planning_errors import MissingWorkerModel, WorkflowGate
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -68,23 +69,34 @@ class TaskDefinition:
         return self.step.partition("@")[0] if self.step else None
 
     def dispatch_worker(
-        self, agent: str | None, effort: str | None, default: WorkerPreference | None = None
-    ) -> tuple[str, str | None]:
-        """The agent and effort to launch with: a flag wins over the declared worker, and the
-        declared worker over the project default (`[orca]` in config.toml).
+        self, model: str | None, effort: str | None, default: WorkerPreference | None = None
+    ) -> tuple[WorkerModel, str | None]:
+        """The model and effort to launch with: a flag wins over the declared worker, and
+        the declared worker over the project default (`[orca]` in config.toml).
 
-        The declared effort is inherited only when the launch uses the declared agent (or
-        nothing declares one), so a flag agent never runs at another agent's effort.
+        The declared effort is inherited only when the launch uses the declared model (no
+        flag, nothing declared, or the flag equals the declared model after stripping), so a
+        flag model never runs at another model's effort.
+
+        Raises:
+            MissingWorkerModel: If no model resolves; carries the legacy agent when stored.
+            UnknownWorkerModel: If the chosen model has no known prefix, including a blank flag.
         """
-        worker = with_default(self.worker, default)
-        chosen = agent or (worker.agent if worker else None)
+        declared = with_default(self.worker, default)
+        chosen = model if model is not None else (declared.model if declared else None)
         if chosen is None:
-            raise MissingWorkerAgent(self.id)
+            raise MissingWorkerModel(self.id, declared.agent if declared else None)
+        resolved = WorkerModel.parse(chosen)
         if effort is not None:
-            return chosen, effort
-        if worker is None or agent is None or worker.agent is None or agent == worker.agent:
-            return chosen, worker.effort if worker else None
-        return chosen, None
+            return resolved, effort
+        if (
+            declared is None
+            or model is None
+            or declared.model is None
+            or resolved.id == declared.model.strip()
+        ):
+            return resolved, declared.effort if declared else None
+        return resolved, None
 
     def validate(self) -> None:
         for name in ("id", "objective", "instructions"):
@@ -113,6 +125,7 @@ class Dispatch:
     run: str
     repo: str | None = None
     agent: str
+    model: str | None = None
     base: str | None
     effort: str | None = None
     # Top-level by default only so that dispatches saved before placement existed read as
