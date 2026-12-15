@@ -75,9 +75,9 @@ def to_binding_dto(binding: Binding) -> BindingDto:
     return BindingDto(task=binding.task, output=binding.output)
 
 
-def _pref(worker: Worker | None) -> WorkerPreferenceDto | None:
+def to_worker_preference_dto(worker: Worker | None) -> WorkerPreferenceDto | None:
     """The only place a workflow Worker becomes planning's own preference."""
-    return None if worker is None else WorkerPreferenceDto(agent=worker.agent, effort=worker.effort)
+    return None if worker is None else WorkerPreferenceDto(model=worker.model, effort=worker.effort)
 
 
 def to_released_dto(records: RecordsDto) -> ReleasedDto:
@@ -158,7 +158,7 @@ class WorkflowCatalog:
                             for t in step.optional
                         ),
                         profile=step.profile,
-                        worker=_pref(effective_worker(node, step)),
+                        worker=to_worker_preference_dto(effective_worker(node, step)),
                         role=step.implements if node.late_bound else None,
                         variant=step.variant if node.late_bound else None,
                         bindings=(
@@ -183,7 +183,7 @@ class WorkflowCatalog:
                     objective=step.description,
                     instructions=step.prompt,
                     worker=(
-                        _pref(effective_worker(node, step))
+                        to_worker_preference_dto(effective_worker(node, step))
                         if node.kind == "decision" and not node.resolve and node.decider == "agent"
                         else None
                     ),

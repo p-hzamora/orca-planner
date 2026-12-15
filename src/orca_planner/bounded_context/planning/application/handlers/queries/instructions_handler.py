@@ -28,8 +28,8 @@ from orca_planner.utils import FrozenObject
 PROTOCOL = (
     "Run `orca-planner instructions PLAN --json` and act on every step in `steps`, in order.",
     "orca-planner never starts workers itself: for a dispatch step run its `orca-planner orca dispatch` command "
-    "(replace <run-id> with your Orca run, and <repo> and <agent>, when shown, with the repository "
-    "and worker agent; `[orca]` in .orca-planner/config.toml fills them in).",
+    "(replace <run-id> with your Orca run, and <repo> and <model>, when shown, with the repository "
+    "and worker model; `[orca]` in .orca-planner/config.toml fills them in).",
     "Record every outcome in orca-planner before moving on: `orca-planner task complete` or `orca-planner task fail` "
     "for tasks, `orca-planner decision resolve` for decisions and approvals.",
     "A decide step may be mapped to an Orca gate: create it, wait for its answer, then record "
@@ -76,18 +76,19 @@ def annotate(
     return tuple(checked(s) for s in steps)
 
 
-def agent_flags(
+def model_flags(
     worker: WorkerPreferenceDto | None, default: WorkerPreferenceDto | None = None
 ) -> str:
-    """`--agent A[ --effort E]` from the declared worker, else the project default; the
-    `<agent>` placeholder when neither names an agent."""
+    """`--model M[ --effort E]` from the declared worker, else the project default; the
+    `<model>` placeholder when no model resolves. Values are shell-quoted; the model is not
+    validated here."""
     preference = with_default(
         worker.to_preference() if worker else None,
         default.to_preference() if default else None,
     )
-    agent = preference.agent if preference else None
+    model = preference.model if preference else None
     effort = preference.effort if preference else None
-    flags = f"--agent {shlex.quote(agent) if agent else '<agent>'}"
+    flags = f"--model {shlex.quote(model) if model else '<model>'}"
     return flags + (f" --effort {shlex.quote(effort)}" if effort else "")
 
 
@@ -173,7 +174,7 @@ def build(
                             f"orca-planner orca dispatch {pid} {key} {assignment}",
                             "--run <run-id>",
                             dispatch_flags(defaults),
-                            agent_flags(task.definition.worker, defaults.worker),
+                            model_flags(task.definition.worker, defaults.worker),
                             "--yes",
                         )
                         if part

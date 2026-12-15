@@ -138,6 +138,8 @@ class OrcaWorkersAdapter:
         if placement.accepts_creation_flags:
             args.extend(["--name", dispatch.marker])
         args.extend(["--agent", dispatch.agent])
+        if dispatch.model:
+            args.extend(["--model", dispatch.model])
         if dispatch.effort:
             args.extend(["--effort", dispatch.effort])
         if dispatch.base and placement.accepts_creation_flags:
@@ -162,8 +164,7 @@ class OrcaWorkersAdapter:
         if request.base:
             args.extend(["--base-branch", request.base])
         args.extend(["--agent", request.agent])
-        if request.model:
-            args.extend(["--model", request.model])
+        args.extend(["--model", request.model])
         if request.effort:
             args.extend(["--effort", request.effort])
         args.extend(["--prompt", request.prompt, "--no-parent"])
