@@ -1,26 +1,25 @@
+# ruff: noqa: F811, E501
 """Worker model (replaces the worker agent): mapping table, dispatch argv, precedence, legacy keys."""
 
 from __future__ import annotations
 
+import importlib
 import json
 from typing import Any
 
 import pytest
-
-import importlib
 from test_brief_definition import surface
-from test_worker import (  # noqa: F401  (fixtures)
+from test_worker import (  # noqa: F401, F811  (fixtures)
     call,
     dispatch,
     isolate,
     make_plan,
-    orca,
+    orca,  # noqa: F811
     single,
     step_text,
     store_step,
     validate_text,
 )
-
 
 MODULE = "orca_planner.bounded_context.planning.domain.entities.worker_model"
 

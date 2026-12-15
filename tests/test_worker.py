@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Worker preference (model, effort) on steps and workflow nodes (designs A-G, AC1, AC5).
 
 Each docstring starts with `[new]` (fails until the feature exists) or `[guard]` (passes today
@@ -223,7 +224,7 @@ TABLE = [
         "", "{effort: high}", ["--model", "claude-haiku-5-5"], "claude-haiku-5-5", "high",
         id="worker-without-agent-keeps-effort",
     ),
-    pytest.param("", "{model: claude-opus-5-5}", ["--model", "claude-haiku-5-5"], "claude-haiku-5-5", None, id="amended-row"),
+    pytest.param("", "{model: claude-opus-5-5}", ["--model", "claude-haiku-5-5"], "claude-haiku-5-5", None, id="amended-row"),  # noqa: E501
     pytest.param("", "{model: claude-opus-5-5}", [], "claude-opus-5-5", None, id="agent-only"),
     pytest.param("{model: gpt-6-luna, effort: high}", "", [], "gpt-6-luna", "high", id="step-only"),
     pytest.param(
