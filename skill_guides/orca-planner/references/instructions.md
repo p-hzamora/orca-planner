@@ -13,7 +13,7 @@ byte-identical for the same state, so rerunning it is always safe.
 - `protocol`: the fixed rules of the loop (act on every step in order, record every outcome,
   rerun until `done`, rerun after a restart).
 - `steps[]`: what to do now. Each has `kind`, `node`, `title`, `commands` (exact command lines;
-  replace `<run-id>`, `<repo>`, `<agent>`, `<reason>`), `options` (branches of a decision),
+  replace `<run-id>`, `<repo>`, `<model>`, `<reason>`), `options` (branches of a decision),
   `blocked_by`, and `plan` (set in program mode).
 - `blocked[]`: `node`, `waiting_for` (task or gate IDs; `plan:task` in program mode), `plan`.
 

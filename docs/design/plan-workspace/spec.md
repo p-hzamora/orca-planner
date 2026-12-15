@@ -1,5 +1,7 @@
 # Specification: `plan-workspace`. One Orca workspace per plan, with workers nested inside
 
+> Since dispatch-model-flag, the `agent` and `coordinator_agent` settings are `model` and `coordinator_model`; see `skill_guides/orca-planner/references/orca.md`.
+
 Status: refined (specify@2) · 2026-12-14 · task `specify` of plan `plan-workspace`
 Inputs: intake `request.md`, `acceptance_criteria.md` (AC1–AC12), `requested_cases.md` (TC1–TC11).
 Method: sdd-workflow (spec, then tests, then code) with ddd-hexagonal-python (dependencies point inward, handlers return DTOs, adapters end in `Adapter`, typed errors rooted in `raised.AppException`).

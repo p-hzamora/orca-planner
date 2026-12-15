@@ -121,7 +121,7 @@ $ orca-planner instructions issue-42
 
 ### 1. dispatch: Dispatch intake: Capture the request, its acceptance criteria and requested test cases verbatim.
 
-orca-planner orca dispatch issue-42 intake intake-1 --run <run-id> --repo <repo> --agent <agent> --yes
+orca-planner orca dispatch issue-42 intake intake-1 --run <run-id> --repo <repo> --model <model> --yes
 orca-planner task brief issue-42 intake --json
 orca-planner task complete issue-42 intake intake-1 evidence.json --yes
 orca-planner task fail issue-42 intake intake-1 "<reason>" --yes
@@ -470,7 +470,7 @@ Coordinator workspace plan-issue-42 (plan issue-42)
   started: 2026-12-14T20:20:06+00:00
 ```
 
-`orca start` needs `repo` (and an agent) under `[orca]` in `.orca-planner/config.toml`. It
+`orca start` needs `repo` (and a model) under `[orca]` in `.orca-planner/config.toml`. It
 opens one top-level Orca worktree named `plan-issue-42`, starts the coordinator agent in it
 with the fixed `coordinator_prompt@1` prompt, and saves the receipt as
 `.orca-planner/workspaces/plan-issue-42.json`. Running it again prints the same receipt and
@@ -488,8 +488,8 @@ with the brief, and saves the receipt:
 
 ```sh
 orca-dev orchestration run-create --objective "Fix issue 42" --environment local --json   # gives RUN_ID
-orca-planner orca dispatch issue-42 tests tests-1 --run RUN_ID --agent claude --yes
-orca-planner orca dispatch issue-42 impl  impl-1  --run RUN_ID --agent claude --yes
+orca-planner orca dispatch issue-42 tests tests-1 --run RUN_ID --model claude-sonnet-5-5 --yes
+orca-planner orca dispatch issue-42 impl  impl-1  --run RUN_ID --model claude-sonnet-5-5 --yes
 # Orca wakes the coordinator with worker_done for each; record it:
 orca-planner task complete issue-42 tests tests-1 evidence-tests.json --yes
 ```
@@ -502,7 +502,7 @@ only placement that needs a repo:
 
 ```sh
 orca-dev repo list --json                                                                 # gives REPO_ID
-orca-planner orca dispatch issue-42 tests tests-1 --run RUN_ID --placement top-level --repo id:REPO_ID --agent claude --yes
+orca-planner orca dispatch issue-42 tests tests-1 --run RUN_ID --placement top-level --repo id:REPO_ID --model claude-sonnet-5-5 --yes
 ```
 
 Set the default with `placement = "child" | "current" | "top-level"` under `[orca]`. Any

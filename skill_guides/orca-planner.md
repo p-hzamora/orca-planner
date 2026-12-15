@@ -68,8 +68,8 @@ coordinator: it plans, dispatches, records and answers the user. Workers do the 
   about the plan while the workers work.
 - When a worker reports, record it (`task complete` or `task fail`), rerun `instructions`, and
   dispatch what became ready.
-- `[orca]` in `.orca-planner/config.toml` fills `--repo`, `--base`, `--agent` and `--effort` in
-  the dispatch commands (reference `orca`). When `<repo>` or `<agent>` still shows, ask the user
+- `[orca]` in `.orca-planner/config.toml` fills `--repo`, `--base`, `--model` and `--effort` in
+  the dispatch commands (reference `orca`). When `<repo>` or `<model>` still shows, ask the user
   once and offer to save the answer there.
 
 ## References

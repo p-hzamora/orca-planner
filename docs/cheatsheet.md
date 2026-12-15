@@ -45,7 +45,7 @@ flowchart LR
 ```mermaid
 flowchart TD
   A["orca-planner instructions PLAN --json"] --> B{step kind}
-  B -->|dispatch| D["orca-planner orca dispatch PLAN TASK ASSIGNMENT<br/>--run RUN --repo REPO --agent AGENT --yes"]
+  B -->|dispatch| D["orca-planner orca dispatch PLAN TASK ASSIGNMENT<br/>--run RUN --repo REPO --model MODEL --yes"]
   B -->|wait| W["Wait for Orca to wake you<br/>(orca reconcile after a restart)"]
   B -->|retry| RT["orca-planner task retry PLAN TASK ASSIGNMENT --yes"]
   B -->|decide| DE["orca-planner decision resolve PLAN NODE BRANCH --yes"]
@@ -222,7 +222,7 @@ plan-local, so drive a program with `instructions --program` and `program show`.
 | Command | Arguments | Flags | What it does |
 | --- | --- | --- | --- |
 | `orca start` | `[PLAN_ID]` | `--program PROGRAM_ID` (instead of `PLAN_ID`), `--yes` | Creates one top-level Orca worktree named `plan-<id>` (or `program-<id>`), launches the coordinator agent in it with the `coordinator_prompt@1` prompt (absolute store and project paths, the dispatch loop), and saves a receipt under `<store>/workspaces/`. Repeating it returns the same receipt and launches nothing. Needs `[orca] repo`. A member plan of a started program, or a program whose member plan has a workspace, is refused (`workflow_gate`). |
-| `orca dispatch` | `PLAN_ID TASK_ID ASSIGNMENT` | `--run RUN_ID`, `--placement child\|current\|top-level` (default `[orca] placement`, else `child`), `--repo SELECTOR` (only for `top-level`; optional when `[orca] repo` is set), `--agent AGENT` (optional when the node, the step or `[orca]` names an agent), `--effort LEVEL`, `--base REF` (not for `current`), `--allow-missing`, `--yes` | Claims the task (same `missing_requirements` refusal as `task claim`; no worker starts), saves the dispatch intent, starts one Orca worker with the brief (a child worktree of the coordinator's workspace by default), and saves the receipt. Repeating it starts no second worker. An assignment reserved before placement existed needs `--placement top-level` to retry. |
+| `orca dispatch` | `PLAN_ID TASK_ID ASSIGNMENT` | `--run RUN_ID`, `--placement child\|current\|top-level` (default `[orca] placement`, else `child`), `--repo SELECTOR` (only for `top-level`; optional when `[orca] repo` is set), `--model MODEL` (optional when the node, the step or `[orca]` names a model; the Orca agent is derived from its prefix), `--effort LEVEL`, `--base REF` (not for `current`), `--allow-missing`, `--yes` | Claims the task (same `missing_requirements` refusal as `task claim`; no worker starts), saves the dispatch intent, starts one Orca worker with the brief (a child worktree of the coordinator's workspace by default), and saves the receipt. Repeating it starts no second worker. An assignment reserved before placement existed needs `--placement top-level` to retry. |
 | `orca reconcile` | `PLAN_ID TASK_ID ASSIGNMENT` | `--yes` | Finds a worker whose receipt was lost and attaches it without starting another. |
 
 "Tackle plan X" means `orca start X --yes`, then stop: the coordinator it launches runs the
@@ -303,7 +303,7 @@ inputs: [integration_branch, acceptance_criteria]   # outputs of earlier steps, 
 outputs: [verification_report]
 writes: [src/**]           # paths or globs it may change (optional)
 reads_forbidden: []        # optional
-worker: {agent: codex, effort: high}   # optional; a suggestion, both keys optional strings
+worker: {model: gpt-6-luna, effort: high}   # optional; a suggestion, both keys optional strings
 requires:
   skills: [pytest]
   agents: [python-suite:ddd-auditor]
@@ -340,7 +340,7 @@ nodes:
 
 Shapes: `[task]`, `{decision}`, `((approval))`. Decision edges need `-->|label|`. An open
 decision node may say `by: agent` (or `by: person`, the default) instead of `resolve`.
-A node may also declare `worker: {agent, effort}`; it replaces the step's `worker` wholesale. `instructions` puts the resolved `--agent`/`--effort` in the dispatch command; `orca dispatch` flags win over node over step over `[orca]` in `config.toml`; with no agent anywhere it fails with `invalid_usage`. Orca's own errors for an unknown agent are reported unchanged.
+A node may also declare `worker: {model, effort}`; it replaces the step's `worker` wholesale. `instructions` puts the resolved `--model`/`--effort` in the dispatch command; `orca dispatch` flags win over node over step over `[orca]` in `config.toml`; with no model anywhere it fails with `invalid_usage` (`missing_worker_model`), and a model with no `claude-`, `gpt-` or `codex-` prefix with `unknown_worker_model`. A legacy `worker.agent` is rejected (`invalid_step` / `invalid_workflow`).
 `when: {LABEL: meaning}` describes each branch for the decision brief. Approval edges may be
 labelled `approved` / `rejected`. A labelled gate branch may loop back to an earlier node
 (`-->|fail| impl`): taking it reruns that node and what follows, up to `max_loops` (default 3). The
@@ -516,11 +516,10 @@ model = "claude-sonnet-5-5"
 placement = "child"                     # --placement: child (default) | current | top-level
 repo = "id:REPO_ID"                     # --repo, for top-level workers and orca start
 base = "main"                           # --base
-agent = "claude"                        # --agent: flag > node worker > step worker > this
-effort = "medium"                       # --effort, with that agent
-coordinator_agent = "claude"            # orca start only; default: agent
-coordinator_model = "MODEL_ID"          # orca start only
-coordinator_effort = "high"             # orca start only; needs coordinator_model
+model = "claude-sonnet-5-5"             # --model: flag > node worker > step worker > this
+effort = "medium"                       # --effort, with that model
+coordinator_model = "claude-opus-5-5"   # orca start only; default: model
+coordinator_effort = "high"             # orca start only; default: effort
 ```
 
 ## Where things live
@@ -605,7 +604,7 @@ orca-planner plan events csv
 ```sh
 orca-dev orchestration run-create --objective "Try orca-planner" --environment local --json
 orca-dev repo list --json                     # pick the repo id
-orca-planner orca dispatch csv intake i1 --run RUN_ID --repo id:REPO_ID --agent claude --yes
+orca-planner orca dispatch csv intake i1 --run RUN_ID --repo id:REPO_ID --model claude-sonnet-5-5 --yes
 # Orca wakes the coordinator with worker_done; record it:
 orca-planner task complete csv intake i1 evidence.json --yes
 ```

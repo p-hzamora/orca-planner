@@ -78,10 +78,11 @@ nodes:
   merge:   {uses: merge@1}
 ```
 
-A node may add `worker: {agent, effort}`; it replaces the step's `worker` wholesale. Precedence for
-`orca dispatch`: its `--agent`/`--effort` flags, then the node, then the step. `instructions` puts
-the resolved values in the dispatch command. With no agent anywhere dispatch fails with
-`invalid_usage`. Only task nodes and `by: agent` decisions use it; on an approval or a `by: person`
+A node may add `worker: {model, effort}`; it replaces the step's `worker` wholesale. Precedence for
+`orca dispatch`: its `--model`/`--effort` flags, then the node, then the step. `instructions` puts
+the resolved values in the dispatch command. With no model anywhere dispatch fails with
+`invalid_usage`. A legacy `worker.agent` is rejected with `invalid_workflow`: set `worker.model`
+to a model id such as `claude-sonnet-5-5`. The model text is not checked until dispatch. Only task nodes and `by: agent` decisions use it; on an approval or a `by: person`
 decision it is accepted and ignored.
 
 `resolve` forms: `B if params.X else C` (bool), `B if params.X == 'v' else C` (str), constant `B`.
