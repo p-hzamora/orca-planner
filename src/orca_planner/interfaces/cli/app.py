@@ -162,8 +162,10 @@ def _usage_error(error: typer.TyperException) -> InvalidUsage:
         getattr(error, "option_name", None) == "--agent"
         and getattr(context, "command_path", "") == "orca-planner orca dispatch"
     ):
-        hint = "Pass --model MODEL (such as claude-sonnet-5-5); orca-planner derives the agent."
-        return InvalidUsage(f"--agent was replaced by --model: {hint}", next_steps=(hint,))
+        sentence = "--model MODEL (such as claude-sonnet-5-5); orca-planner derives the agent."
+        return InvalidUsage(
+            f"--agent was replaced by --model: pass {sentence}", next_steps=(f"Pass {sentence}",)
+        )
     return InvalidUsage(error.format_message())
 
 
