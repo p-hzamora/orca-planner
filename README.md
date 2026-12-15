@@ -294,7 +294,7 @@ one of two readers:
   shapes). Then the image is sent to the Anthropic API.
 
 Outside Orca, with no `reader = "api"` and key, a raster image fails with `vision_unavailable`
-and next steps naming both options. The image itself is not stored.
+and next steps naming both options. Image never leaves the machine except to the configured model provider. That is the Orca worker's Claude session, or the API when the API reader is configured. The image itself is not stored.
 
 ## Programs: plans linked by outputs
 

@@ -278,7 +278,7 @@ Orca: one Orca worker on your subscription, model `--model` / `[orca] model` / `
 placement default `current`) or by the API reader (`[vision] reader = "api"` plus
 `ANTHROPIC_API_KEY`; `uv sync --locked --extra vision`, and `--extra svg-raster` for SVGs with
 no shapes). The image goes to the Orca worker's Claude session (subscription), not to the API,
-unless the API reader is configured. Neither stores it. Outside Orca with no API reader:
+unless the API reader is configured. Image never leaves the machine except to the configured model provider. Neither stores it. Outside Orca with no API reader:
 `vision_unavailable`.
 `workflow show` and `workflow validate` warn "N step(s) have no prompt yet", and `plan create`
 refuses the workflow with `incomplete_step` until each step is filled (`step edit` writes
