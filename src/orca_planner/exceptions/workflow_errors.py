@@ -1,5 +1,4 @@
 from collections.abc import Mapping, Sequence
-from typing import ClassVar
 
 from orca_planner.exceptions.base import (
     ApplicationException,
@@ -21,9 +20,7 @@ class UnknownStep(ApplicationException):
 
 class StepExists(ApplicationException):
     __error_code__ = "step_exists"
-    next_steps: ClassVar[tuple[str, ...]] = (
-        "Change it with 'orca-planner step edit STEP_ID' instead.",
-    )
+    next_steps: tuple[str, ...] = ("Change it with 'orca-planner step edit STEP_ID' instead.",)
 
 
 class InvalidParameter(DomainException):
@@ -64,7 +61,7 @@ class BundleConflict(ApplicationException):
 
 class WorkflowExists(ApplicationException):
     __error_code__ = "workflow_exists"
-    next_steps: ClassVar[tuple[str, ...]] = (
+    next_steps: tuple[str, ...] = (
         "Change it with 'orca-planner workflow edit WORKFLOW_ID' instead.",
     )
 
@@ -129,7 +126,7 @@ class InvalidImportDiagram(DomainException):
 
 class VisionUnavailable(InfrastructureException):
     __error_code__ = "vision_unavailable"
-    next_steps: ClassVar[tuple[str, ...]] = (
+    next_steps: tuple[str, ...] = (
         "Set ORCA_PLANNER_VISION_PROVIDER=anthropic and ANTHROPIC_API_KEY, in the environment "
         "or the --env-file.",
         "Install the provider extra: pip install 'orca-planner[vision]'.",

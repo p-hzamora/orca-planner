@@ -26,7 +26,7 @@ RECEIPT_FIELDS = [
     "kind", "subject", "name", "worktree", "terminal", "store", "project", "backend",
     "agent", "effort", "model", "repo", "launched", "template", "created_at",
 ]  # fmt: skip
-BASE = '[orca]\nrepo = "id:r1"\nbase = "main"\nagent = "claude"\n'
+BASE = '[orca]\nrepo = "id:r1"\nbase = "main"\nmodel = "claude-sonnet-5-5"\n'
 
 
 @dataclass
@@ -67,11 +67,14 @@ def no_receipt(s: Started) -> bool:
 
 
 def test_start_launches_once_and_saves_receipt(started: Started) -> None:
-    """Kind: new. TC3, AC3. One create, one coordinator worktree, one receipt on disk."""
+    """Kind: new. TC3, AC3, AC-07. One create, one coordinator worktree, one receipt on disk;
+    the coordinator runs `--agent claude --model claude-sonnet-5-5` from `[orca] model`."""
     receipt = start(started.flow, "csv")
     assert started.orca.calls == ["worktree show", "worktree create"]
     (w,) = started.orca.worktrees
-    assert (w["name"], w["repo"], w["base"], w["agent"]) == ("plan-csv", "id:r1", "main", "claude")
+    assert (w["name"], w["repo"], w["base"], w["agent"], w["model"], w["effort"]) == (
+        "plan-csv", "id:r1", "main", "claude", "claude-sonnet-5-5", None,
+    )  # fmt: skip
     assert w["no_parent"] is True
     assert list(receipt) == RECEIPT_FIELDS
     assert receipt | {"created_at": None} == {
@@ -85,7 +88,7 @@ def test_start_launches_once_and_saves_receipt(started: Started) -> None:
         "backend": started.backend,
         "agent": "claude",
         "effort": None,
-        "model": None,
+        "model": "claude-sonnet-5-5",
         "repo": "id:r1",
         "launched": True,
         "template": "coordinator_prompt@1",
@@ -109,7 +112,7 @@ def test_second_start_returns_same_receipt(started: Started) -> None:
 
 
 def test_second_start_ignores_a_changed_config(started: Started) -> None:
-    """Kind: new. AC4, D-ORDER. A repeated start does not resolve agent or repo again."""
+    """Kind: new. AC4, D-ORDER. A repeated start does not resolve model or repo again."""
     first = start(started.flow, "csv")
     config("")
     assert start(started.flow, "csv") == first
@@ -123,7 +126,7 @@ def test_start_prints_a_text_receipt(started: Started, capsys: pytest.CaptureFix
     assert lines[0] == "Coordinator workspace plan-csv (plan csv)"
     assert "  worktree: wt_1" in lines
     assert "  terminal: term_1" in lines
-    assert "  agent: claude" in lines
+    assert "  agent: claude model claude-sonnet-5-5" in lines
     assert "  launched: yes" in lines
     assert not any("no agent was launched" in line for line in lines)
     assert f"  store: {Path(started.flow.db).resolve()}" in lines
@@ -164,7 +167,7 @@ def test_coordinator_elsewhere_sees_same_plan(
     assert run([*globals_, "--json", *dispatch]) == 0, capsys.readouterr()
     capsys.readouterr()
     (worker,) = started.orca.workers
-    assert worker["agent"] == "claude"  # the `[orca]` default of the project root
+    assert (worker["agent"], worker["model"]) == ("claude", "claude-sonnet-5-5")  # `[orca]` default
     assert worker["worktree"] == "new-child"
     assert not (elsewhere / ".orca-planner").exists()
 
@@ -257,60 +260,146 @@ def test_start_of_an_unknown_plan_calls_nothing(started: Started) -> None:
 @pytest.mark.parametrize(
     ("orca_config", "expected"),
     [
-        pytest.param('agent = "claude"\n', ("claude", None, None), id="fallback"),
+        pytest.param('model = "claude-sonnet-5-5"\n', ("claude", None, "claude-sonnet-5-5"),
+                     id="fallback"),
         pytest.param(
-            'agent = "claude"\neffort = "low"\n', ("claude", None, None),
-            id="inherited-effort-without-model-is-omitted",
+            'model = "claude-sonnet-5-5"\neffort = "low"\n',
+            ("claude", "low", "claude-sonnet-5-5"),
+            id="inherited-effort",
         ),
         pytest.param(
-            'agent = "claude"\neffort = "low"\ncoordinator_model = "opus"\n',
-            ("claude", "low", "opus"),
-            id="fallback-effort-with-model",
+            'model = "claude-sonnet-5-5"\ncoordinator_model = "claude-opus-5-5"\n',
+            ("claude", None, "claude-opus-5-5"),
+            id="coordinator-model",
         ),
         pytest.param(
-            'agent = "claude"\neffort = "low"\ncoordinator_agent = "codex"\n'
-            'coordinator_effort = "high"\ncoordinator_model = "opus"\n',
-            ("codex", "high", "opus"),
+            'model = "claude-sonnet-5-5"\neffort = "low"\n'
+            'coordinator_model = "claude-opus-5-5"\ncoordinator_effort = "high"\n',
+            ("claude", "high", "claude-opus-5-5"),
             id="override",
+        ),
+        pytest.param(
+            'model = "claude-sonnet-5-5"\ncoordinator_model = "gpt-6-luna"\n',
+            ("codex", None, "gpt-6-luna"),
+            id="coordinator-model-of-another-agent",
         ),
     ],
 )  # fmt: skip
-def test_coordinator_agent_overrides_for_start_only(
+def test_coordinator_model_overrides_for_start_only(
     flow: Workflow, orca: Orca, orca_config: str,  # noqa: F811
-    expected: tuple[str, str | None, str | None],
+    expected: tuple[str, str | None, str],
 ) -> None:  # fmt: skip
-    """Kind: new. TC11, AC10. `coordinator_*` wins for start; dispatch keeps `agent`."""
+    """Kind: new. TC11, AC-08, R-05. `coordinator_model` and `coordinator_effort` win for start;
+    the worker keeps `model`. The expected tuple is (agent, effort, model)."""
     config('[orca]\nrepo = "id:r1"\n' + orca_config)
     receipt = start(flow, "csv")
     (w,) = orca.worktrees
     assert (w["agent"], w["effort"], w["model"]) == expected
     assert (receipt["agent"], receipt["effort"], receipt["model"]) == expected
     flow.call("orca", "dispatch", "csv", "parser", "p-1", "--run", "run_1", "--yes")
-    assert orca.workers[0]["agent"] == "claude"
+    assert (orca.workers[0]["agent"], orca.workers[0]["model"]) == ("claude", "claude-sonnet-5-5")
 
 
-def test_explicit_coordinator_effort_needs_a_model(started: Started) -> None:
-    """Kind: new. TC11, D-A6. `coordinator_effort` alone is `invalid_settings` (exit 2)."""
-    config('[orca]\nrepo = "id:r1"\nagent = "claude"\ncoordinator_effort = "high"\n')
-    error = start(started.flow, "csv", code=2)
-    assert error["code"] == "invalid_settings"
-    assert "coordinator_model" in error["message"]
-    assert started.orca.calls == [] and no_receipt(started)
+def test_coordinator_effort_alone_is_accepted(started: Started) -> None:
+    """Kind: new. AC-17, D-05. `coordinator_effort` without `coordinator_model` is no error: the
+    coordinator takes `model` and the explicit effort."""
+    config('[orca]\nrepo = "id:r1"\nmodel = "claude-sonnet-5-5"\ncoordinator_effort = "high"\n')
+    receipt = start(started.flow, "csv")
+    (w,) = started.orca.worktrees
+    assert (w["agent"], w["model"], w["effort"]) == ("claude", "claude-sonnet-5-5", "high")
+    assert receipt["effort"] == "high"
 
 
-def test_start_without_any_agent_is_missing_worker_agent(started: Started) -> None:
-    """Kind: new. TC11, AC10. No agent anywhere: usage error carrying `missing_worker_agent`."""
+@pytest.mark.parametrize("command", ["dispatch", "start"])
+def test_no_model_anywhere_is_missing_worker_model(started: Started, command: str) -> None:
+    """Kind: new. AC-16, rows 9. No model anywhere: `missing_worker_model` (exit 2) for the
+    dispatch and for the coordinator; nothing is launched or reserved."""
     config('[orca]\nrepo = "id:r1"\n')
-    error = start(started.flow, "csv", code=2)
+    if command == "dispatch":
+        error = started.flow.call(
+            "orca", "dispatch", "csv", "parser", "p-1", "--run", "run_1", "--yes", code=2
+        )
+    else:
+        error = start(started.flow, "csv", code=2)
     assert error["code"] == "invalid_usage"
-    assert error["metadata"]["domain_code"] == "missing_worker_agent"
+    assert error["metadata"]["domain_code"] == "missing_worker_model"
+    if command == "dispatch":
+        assert error["message"] == (
+            "Task 'parser' has no model: pass --model, or declare worker.model on its step "
+            "or workflow node."
+        )
+        assert error["metadata"]["task_id"] == "parser"
+        assert error["next_steps"] == [
+            "Pass --model MODEL (such as claude-sonnet-5-5), declare worker.model on the step "
+            "or the workflow node, or set model under [orca] in .orca-planner/config.toml."
+        ]
+    else:
+        assert error["message"] == (
+            "No coordinator model for plan 'csv': set coordinator_model or model under [orca] "
+            "in .orca-planner/config.toml."
+        )
+        assert error["next_steps"] == [
+            "Set coordinator_model or model under [orca] in .orca-planner/config.toml."
+        ]
     assert started.orca.calls == [] and no_receipt(started)
+    assert started.flow.call("plan", "show", "csv")["tasks"]["parser"]["attempts"] == []
+
+
+def test_orca_start_does_not_take_agent_or_model(started: Started) -> None:
+    """Kind: guard. Contract 7.1. `orca start` options are unchanged: `--agent` stays a generic
+    usage error, not the dispatch `--model` message."""
+    error = started.flow.call("orca", "start", "csv", "--agent", "claude", "--yes", code=2)
+    assert error["code"] == "invalid_usage"
+    assert "--agent" in error["message"]
+    assert "replaced by --model" not in error["message"]
+    assert started.orca.calls == []
 
 
 def test_start_without_a_repo_is_missing_orca_repo(started: Started) -> None:
     """Kind: new. Contract 3.3 step 5. A coordinator workspace is top-level and needs a repo."""
-    config('[orca]\nagent = "claude"\n')
+    config('[orca]\nmodel = "claude-sonnet-5-5"\n')
     error = start(started.flow, "csv", code=2)
     assert error["code"] == "invalid_usage"
     assert error["metadata"]["domain_code"] == "missing_orca_repo"
     assert started.orca.calls == [] and no_receipt(started)
+
+
+def test_old_receipt_loads_and_new_receipt_has_agent_and_model(
+    started: Started, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Kind: new. AC-18, FR-11. A receipt written before `model` loads unchanged, with no Orca
+    call; a new receipt carries the derived agent and the model. (The legacy-load half is guard
+    behaviour; the new-receipt half fails today.)"""
+    legacy = {
+        "kind": "plan",
+        "subject": "csv",
+        "name": "plan-csv",
+        "worktree": "wt_old",
+        "terminal": "term_old",
+        "store": str(Path(started.flow.db).resolve()),
+        "project": str(started.project),
+        "backend": started.backend,
+        "agent": "claude",
+        "effort": None,
+        "model": None,
+        "repo": "id:r1",
+        "launched": True,
+        "template": "coordinator_prompt@1",
+        "created_at": "2026-12-01T00:00:00+00:00",
+    }
+    assert list(legacy) == RECEIPT_FIELDS
+    started.workspaces.mkdir(parents=True, exist_ok=True)
+    document = started.workspaces / "plan-csv.json"
+    document.write_text(json.dumps(legacy, indent=2) + "\n")
+
+    assert start(started.flow, "csv") == legacy
+    assert started.orca.calls == []
+    capsys.readouterr()
+    assert run(["--store", started.flow.db, "orca", "start", "csv", "--yes"]) == 0
+    assert "  agent: claude" in capsys.readouterr().out.splitlines()
+
+    document.unlink()
+    new = start(started.flow, "csv")
+    assert list(new) == RECEIPT_FIELDS
+    assert (new["agent"], new["model"]) == ("claude", "claude-sonnet-5-5")
+    assert json.loads(document.read_text()) == new

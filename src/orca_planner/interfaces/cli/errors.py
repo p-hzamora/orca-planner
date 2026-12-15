@@ -1,3 +1,6 @@
+from collections.abc import Mapping
+from typing import Any
+
 from orca_planner.exceptions.base import InterfaceException, PlannerError
 
 
@@ -35,7 +38,18 @@ class ImageTooLarge(InterfaceException):
 
 class InvalidSettings(InterfaceException):
     __error_code__ = "invalid_settings"
-    next_steps = ("Supply a readable UTF-8 --env-file or omit the option.",)
+    next_steps: tuple[str, ...] = ("Supply a readable UTF-8 --env-file or omit the option.",)
+
+    def __init__(
+        self,
+        message: str,
+        metadata: Mapping[str, Any] | None = None,
+        *,
+        next_steps: tuple[str, ...] | None = None,
+    ) -> None:
+        super().__init__(message, metadata)
+        if next_steps is not None:
+            self.next_steps = next_steps
 
 
 class InvalidOrcaSetting(InvalidSettings):
@@ -47,7 +61,18 @@ class InvalidOrcaSetting(InvalidSettings):
 
 class InvalidUsage(InterfaceException):
     __error_code__ = "invalid_usage"
-    next_steps = ("Run 'orca-planner --help' or 'orca-planner COMMAND --help'.",)
+    next_steps: tuple[str, ...] = ("Run 'orca-planner --help' or 'orca-planner COMMAND --help'.",)
+
+    def __init__(
+        self,
+        message: str,
+        metadata: Mapping[str, Any] | None = None,
+        *,
+        next_steps: tuple[str, ...] | None = None,
+    ) -> None:
+        super().__init__(message, metadata)
+        if next_steps is not None:
+            self.next_steps = next_steps
 
 
 class UnknownGuide(InterfaceException):

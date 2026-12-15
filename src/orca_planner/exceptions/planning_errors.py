@@ -157,18 +157,41 @@ class MissingOrcaRepo(DomainException):
         )
 
 
-class MissingWorkerAgent(DomainException):
-    __error_code__ = "missing_worker_agent"
+class UnknownWorkerModel(DomainException):
+    __error_code__ = "unknown_worker_model"
     next_steps = (
-        "Pass --agent AGENT, declare worker.agent on the step or the workflow node, or set "
-        "agent under [orca] in .orca-planner/config.toml.",
+        "Use a model id starting with claude- (Claude) or gpt- / codex- (Codex), "
+        "such as claude-sonnet-5-5.",
     )
 
-    def __init__(self, task_id: str) -> None:
+    def __init__(self, model: str, prefixes: tuple[str, ...]) -> None:
         super().__init__(
-            f"Task {task_id!r} has no agent: pass --agent, or declare a worker agent on its "
-            "step or workflow node.",
-            {"task_id": task_id},
+            f"Unknown worker model {model!r}: orca-planner derives the Orca agent from the "
+            "model id prefix.",
+            {"model": model, "prefixes": list(prefixes)},
+        )
+
+
+class MissingWorkerModel(DomainException):
+    __error_code__ = "missing_worker_model"
+    next_steps = (
+        "Pass --model MODEL (such as claude-sonnet-5-5), declare worker.model on the step or "
+        "the workflow node, or set model under [orca] in .orca-planner/config.toml.",
+    )
+
+    def __init__(self, task_id: str, legacy_agent: str | None = None) -> None:
+        metadata: dict[str, str] = {"task_id": task_id}
+        hint = "."
+        if legacy_agent is not None:
+            metadata["legacy_agent"] = legacy_agent
+            hint = (
+                f" (its stored worker names the agent {legacy_agent!r}, which no longer "
+                "selects a model)."
+            )
+        super().__init__(
+            f"Task {task_id!r} has no model: pass --model, or declare worker.model on its "
+            f"step or workflow node{hint}",
+            metadata,
         )
 
 
@@ -220,13 +243,6 @@ class InvalidPlacement(DomainException):
         )
 
 
-class InvalidCoordinatorSettings(DomainException):
-    __error_code__ = "invalid_coordinator_settings"
-
-    def __init__(self, message: str) -> None:
-        super().__init__(message)
-
-
 class DispatchConflict(WorkflowGate):
     next_steps = (
         "Pass --placement top-level to retry a dispatch reserved before placement existed, "
@@ -234,13 +250,13 @@ class DispatchConflict(WorkflowGate):
     )
 
 
-class MissingCoordinatorAgent(MissingWorkerAgent):
-    next_steps = ("Set coordinator_agent or agent under [orca] in .orca-planner/config.toml.",)
+class MissingCoordinatorModel(MissingWorkerModel):
+    next_steps = ("Set coordinator_model or model under [orca] in .orca-planner/config.toml.",)
 
     def __init__(self, subject: str, kind: str) -> None:
         DomainException.__init__(
             self,
-            f"No coordinator agent for {kind} {subject!r}: set coordinator_agent or agent "
+            f"No coordinator model for {kind} {subject!r}: set coordinator_model or model "
             "under [orca] in .orca-planner/config.toml.",
             {"subject": subject, "kind": kind},
         )

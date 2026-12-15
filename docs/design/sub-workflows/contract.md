@@ -1,5 +1,7 @@
 # Contract: sub-workflows
 
+> Since dispatch-model-flag, the `agent` and `coordinator_agent` settings are `model` and `coordinator_model`; see `skill_guides/orca-planner/references/orca.md`.
+
 Status: proposed. Q-001 settled: T11 in test-designs.md corrected to generation 2 / 1. Once sealed it changes only by reopening the `contract` step.
 
 Inputs: `request.md`, `spec.md`, `test-designs.md`, `decomposition.md`, and the code (`Workflow`, `WorkflowNode`, `StepRef`, `YamlWorkflowCodec`, `WorkflowService`, `WorkflowCatalog.compile`, `Plan`, `TaskDefinition`, `DefinitionDto`, `CreatePlanHandler`, `CompileProgramHandler`, `WorkflowHandler`, `program_readiness`, `shared/mermaid.py`, both persistence adapters, `pyproject.toml`).

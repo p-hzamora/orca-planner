@@ -1,5 +1,7 @@
 from typing import Literal
 
+from pydantic import Field
+
 from orca_planner.bounded_context.planning.domain.entities.task import (
     Binding,
     OptionalTool,
@@ -30,11 +32,14 @@ class BindingDto(FrozenObject):
 
 
 class WorkerPreferenceDto(FrozenObject):
-    agent: str | None = None
+    model: str | None = None
     effort: str | None = None
+    # Read-only legacy field; left out of every dump when None.
+    agent: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
     def to_preference(self) -> WorkerPreference:
-        return WorkerPreference(agent=self.agent, effort=self.effort)
+        """Maps model, effort and the legacy agent (lossless; no silent drop)."""
+        return WorkerPreference(model=self.model, effort=self.effort, agent=self.agent)
 
 
 class DefinitionDto(FrozenObject):
@@ -85,6 +90,7 @@ class DispatchDto(FrozenObject):
     run: str
     repo: str | None = None
     agent: str
+    model: str | None = None
     base: str | None
     effort: str | None = None
     placement: WorkerPlacement = WorkerPlacement.TOP_LEVEL

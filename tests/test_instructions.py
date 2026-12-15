@@ -37,6 +37,7 @@ def steps(flow: Flow) -> dict[str, dict[str, Any]]:
 
 
 def test_ac001_roots_dispatch_and_join_blocked(csv: Flow) -> None:
+    """Kind: new (was guard). T-5. The dispatch command carries `--model <model>`, not `--agent`."""
     result = playbook(csv)
     assert result["plan_id"] == "csv" and result["protocol"]
     assert [(s["kind"], s["node"]) for s in result["steps"]] == [
@@ -45,7 +46,7 @@ def test_ac001_roots_dispatch_and_join_blocked(csv: Flow) -> None:
     ]
     commands = result["steps"][0]["commands"]
     assert commands[0] == (
-        "orca-planner orca dispatch csv parser parser-1 --run <run-id> --agent <agent> --yes"
+        "orca-planner orca dispatch csv parser parser-1 --run <run-id> --model <model> --yes"
     )
     assert "orca-planner task brief csv parser --json" in commands
     assert any(c.startswith("orca-planner task complete csv parser parser-1 ") for c in commands)
@@ -90,9 +91,10 @@ def test_ac003_resolved_branch_skips_and_approval(csv: Flow) -> None:
 
 
 def test_ac004_dispatched_waits_and_failed_retries(csv: Flow, orca: Orca) -> None:
+    """Kind: new (was guard). T-5. The dispatch is made with `--model gpt-6-luna`."""
     csv.call(
         "orca", "dispatch", "csv", "parser", "parser-1",
-        "--run", "run_1", "--repo", "path:/repo", "--agent", "codex", "--yes",
+        "--run", "run_1", "--repo", "path:/repo", "--model", "gpt-6-luna", "--yes",
     )  # fmt: skip
     csv.finish("fixtures")
     by_node = steps(csv)
@@ -136,3 +138,15 @@ def test_ac006_text_is_markdown_naming_json_commands(
 
 def test_unsealed_plan_is_refused(flow: Flow) -> None:
     assert flow.call("instructions", "csv", code=1)["code"] == "workflow_gate"
+
+
+def test_protocol_tells_the_coordinator_to_fill_the_model(csv: Flow) -> None:
+    """Kind: new. Contract 4.2. The protocol sentence for dispatch names `<model>` and `[orca]`."""
+    protocol = playbook(csv)["protocol"]
+    assert (
+        "orca-planner never starts workers itself: for a dispatch step run its "
+        "`orca-planner orca dispatch` command (replace <run-id> with your Orca run, and <repo> "
+        "and <model>, when shown, with the repository and worker model; `[orca]` in "
+        ".orca-planner/config.toml fills them in)."
+    ) in protocol
+    assert not any("<agent>" in line for line in protocol)

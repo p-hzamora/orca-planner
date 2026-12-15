@@ -57,10 +57,33 @@ task. Configure it under `[orca]` in `.orca-planner/config.toml`:
 ```toml
 [orca]
 repo = "id:REPO_ID"           # the coordinator workspace is top-level and needs a repo
-agent = "claude"              # worker agent, and the coordinator's unless overridden
+model = "claude-sonnet-5-5"   # worker model, and the coordinator's unless overridden
 placement = "child"           # where workers go: child (default) | current | top-level
-coordinator_agent = "claude"  # orca start only; also coordinator_model, coordinator_effort
+coordinator_model = "claude-opus-5-5"  # orca start only; also coordinator_effort
 ```
+
+The Orca agent is derived from the model id (`claude-*` is `claude`, `gpt-*` and `codex-*` are
+`codex`); `orca dispatch --model` overrides `model` for one task, and the legacy `agent` and
+`coordinator_agent` keys are refused with `invalid_settings`.
+
+### Migrating from `agent` to `model`
+
+`--agent` and `[orca] agent` are gone: pass a model id and orca-planner derives the agent. Old
+inputs fail with a message that names the fix (output of `uv run orca-planner`):
+
+```console
+$ orca-planner orca dispatch PLAN TASK A --run R --agent claude --yes
+error [invalid_usage]: --agent was replaced by --model: pass --model MODEL (such as claude-sonnet-5-5); orca-planner derives the agent.
+$ orca-planner orca dispatch PLAN TASK A --run R --yes       # config.toml still has [orca] agent
+error [invalid_settings]: [orca] agent in .orca-planner/config.toml was replaced by model: orca-planner now takes a model id and derives the agent.
+$ orca-planner orca start PLAN --yes                         # config.toml still has coordinator_agent
+error [invalid_settings]: [orca] coordinator_agent in .orca-planner/config.toml was removed: the coordinator's agent is derived from coordinator_model.
+```
+
+Rename `agent = "claude"` to `model = "claude-sonnet-5-5"`, and `coordinator_agent` to
+`coordinator_model`. Steps and workflows that declare `worker: {agent: ...}` are rejected
+(`invalid_step` / `invalid_workflow`); use `worker: {model: ...}`. Receipts saved by an earlier
+`orca start` still load.
 
 `orca dispatch --placement` overrides `placement` for one task; only `top-level` needs
 `--repo`. Pass `--project PATH` (or `ORCA_PLANNER_PROJECT`) to use a project's config from

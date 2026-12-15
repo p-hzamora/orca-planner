@@ -1,10 +1,8 @@
-from typing import ClassVar
-
 from orca_planner._vendor.raised import AppException
 
 
 class PlannerError(AppException):
-    next_steps: ClassVar[tuple[str, ...]] = ()
+    next_steps: tuple[str, ...] = ()
 
 
 class DomainException(PlannerError):

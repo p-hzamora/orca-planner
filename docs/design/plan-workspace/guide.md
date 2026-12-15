@@ -29,11 +29,10 @@ Three plans made about 45 root worktrees in the Orca sidebar. Now:
    prompt therefore puts `--store <abs> --project <abs>` on every command. The new global
    option `--project PATH` (env `ORCA_PLANNER_PROJECT`) makes `.orca-planner/config.toml` and
    the project workflow layer resolve from the original project.
-5. **Coordinator settings.** `[orca] coordinator_agent`, `coordinator_model` and
-   `coordinator_effort` apply to `orca start` only, and never change what `dispatch` sends.
-   The coordinator agent falls back to `agent`. Orca rejects `--effort` without `--model`,
-   so an explicit `coordinator_effort` needs `coordinator_model`, and the inherited `effort`
-   is used only when `coordinator_model` is set.
+5. **Coordinator settings.** `[orca] coordinator_model` and `coordinator_effort` apply to
+   `orca start` only, and never change what `dispatch` sends. The coordinator runs on
+   `coordinator_model`, else `model`, with `coordinator_effort`, else `effort`; its agent is
+   derived from the model id. With no model, `orca start` is refused before any Orca call.
 6. **Skill guide.** `skill_guides/orca-planner/references/orca.md` says that "tackle plan X"
    means `orca start X --yes`, then stop, and that an agent whose prompt starts with the
    coordinator preamble follows the loop.
@@ -45,11 +44,10 @@ Configure `[orca]` in `.orca-planner/config.toml`:
 ```toml
 [orca]
 repo = "id:REPO_ID"           # needed by orca start and by top-level workers
-agent = "claude"              # worker agent, and the coordinator's unless overridden
+model = "claude-sonnet-5-5"   # worker model, and the coordinator's unless overridden
 placement = "child"           # child (default) | current | top-level
-coordinator_agent = "claude"  # orca start only
-# coordinator_model = "MODEL_ID"
-# coordinator_effort = "high"  # needs coordinator_model
+coordinator_model = "claude-opus-5-5"  # orca start only; defaults to model
+# coordinator_effort = "high"
 ```
 
 Hand a plan, or a whole program, to a coordinator, then stop:
@@ -87,8 +85,8 @@ orca-planner orca dispatch csv-import intake intake-1 --run RUN_ID --placement t
 | --- | --- | --- |
 | `placement` (config or flag) is not `child`, `current` or `top-level` | `invalid_settings` (`invalid_placement`) | 2 |
 | `top-level` dispatch, or `orca start`, without a repo | `invalid_usage` (`missing_orca_repo`) | 2 |
-| `orca start` without an agent | `invalid_usage` (`missing_worker_agent`) | 2 |
-| `coordinator_effort` without `coordinator_model` | `invalid_settings` (`invalid_coordinator_settings`) | 2 |
+| `orca start` without a model | `invalid_usage` (`missing_worker_model`) | 2 |
+| `model` or `coordinator_model` without a known prefix, or a legacy `agent` or `coordinator_agent` key | `invalid_settings` | 2 |
 | Both or neither of `PLAN_ID` and `--program` | `invalid_usage` | 2 |
 | Unknown plan or program | `unknown_plan`, `unknown_program` | 1 |
 | A plan of a program that already has a workspace, or a program whose plan has one | `workflow_gate` | 1 |
@@ -171,7 +169,7 @@ EOF
 export ORCA_CLI_COMMAND=$PWD/fake-orca FAKE_ORCA_STATE=$PWD/orca.json
 echo 'Add CSV import in src/importer.py. An empty file imports zero rows.' > request.md
 mkdir -p .orca-planner
-printf '[orca]\nrepo = "id:REPO_ID"\nagent = "claude"\n' > .orca-planner/config.toml
+printf '[orca]\nrepo = "id:REPO_ID"\nmodel = "claude-sonnet-5-5"\n' > .orca-planner/config.toml
 orca-planner plan create csv-import request.md --workflow feature-tdd --no-hitl --yes
 orca-planner orca start csv-import --yes                  # worktree wt_1, terminal term_1
 orca-planner orca start csv-import --yes                  # same receipt, no new Orca call

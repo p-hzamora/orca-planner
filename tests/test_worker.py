@@ -1,4 +1,5 @@
-"""Worker preference (agent, effort) on steps and workflow nodes (designs A-G, AC1, AC5).
+# ruff: noqa: E501
+"""Worker preference (model, effort) on steps and workflow nodes (designs A-G, AC1, AC5).
 
 Each docstring starts with `[new]` (fails until the feature exists) or `[guard]` (passes today
 and must keep passing). Everything is black-box: the CLI with --json plus a fake Orca binary
@@ -138,27 +139,27 @@ def test_a_step_worker_reaches_brief_instructions_and_step_show(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """[new] A: a step's worker is the effective worker when the node declares none."""
-    single(step_worker="{agent: codex, effort: high}")
-    expected = {"agent": "codex", "effort": "high"}
+    single(step_worker="{model: gpt-6-luna, effort: high}")
+    expected = {"model": "gpt-6-luna", "effort": "high"}
     assert call(capsys, "step", "show", "s")["step"]["worker"] == expected
     make_plan(capsys)
     assert call(capsys, "task", "brief", "p", "t")["task"]["worker"] == expected
     command = dispatch_command(capsys)
-    assert "--agent codex --effort high" in command and "<agent>" not in command
+    assert "--model gpt-6-luna --effort high" in command and "<model>" not in command
 
 
 def test_a_step_worker_without_effort_omits_the_effort_flag(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """[new] A (sub-case): agent only -> effort None, command has --agent and no --effort.
+    """[new] A (sub-case): model only -> effort None, command has --model and no --effort.
 
     Tagged new rather than guard: a `worker` key is rejected today, so it cannot pass yet."""
-    single(step_worker="{agent: codex}")
+    single(step_worker="{model: gpt-6-luna}")
     make_plan(capsys)
     worker = call(capsys, "task", "brief", "p", "t")["task"]["worker"]
-    assert (worker["agent"], worker["effort"]) == ("codex", None)
+    assert (worker["model"], worker["effort"]) == ("gpt-6-luna", None)
     command = dispatch_command(capsys)
-    assert "--agent codex" in command and "--effort" not in command
+    assert "--model gpt-6-luna" in command and "--effort" not in command
 
 
 # ----------------------------------------------------------------------------------------- B
@@ -167,21 +168,22 @@ def test_a_step_worker_without_effort_omits_the_effort_flag(
 def test_b_node_worker_replaces_the_step_worker_wholesale(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """[new] B: node {agent: claude} wins over step {codex, high}; effort is not inherited."""
-    single(step_worker="{agent: codex, effort: high}", node_worker="{agent: claude}")
+    """[new] B: node {model: claude-opus-5-5} wins over step {gpt-6-luna, high}; effort is not inherited."""
+    single(step_worker="{model: gpt-6-luna, effort: high}", node_worker="{model: claude-opus-5-5}")
     make_plan(capsys)
     worker = call(capsys, "task", "brief", "p", "t")["task"]["worker"]
-    assert (worker["agent"], worker["effort"]) == ("claude", None)
+    assert (worker["model"], worker["effort"]) == ("claude-opus-5-5", None)
     command = dispatch_command(capsys)
-    assert "--agent claude" in command and "--effort" not in command and "codex" not in command
+    assert "--model claude-opus-5-5" in command and "--effort" not in command
+    assert "gpt-6-luna" not in command
 
 
 def test_b_empty_node_worker_clears_the_step_worker(capsys: pytest.CaptureFixture[str]) -> None:
     """[new] B (D-001): node `worker: {}` clears the step worker; the placeholder returns."""
-    single(step_worker="{agent: codex, effort: high}", node_worker="{}")
+    single(step_worker="{model: gpt-6-luna, effort: high}", node_worker="{}")
     make_plan(capsys)
     assert call(capsys, "task", "brief", "p", "t")["task"].get("worker") in (None, {})
-    assert "--agent <agent> --yes" in dispatch_command(capsys)
+    assert "--model <model> --yes" in dispatch_command(capsys)
 
 
 # ----------------------------------------------------------------------------------------- C
@@ -190,64 +192,66 @@ def test_b_empty_node_worker_clears_the_step_worker(capsys: pytest.CaptureFixtur
 def test_c_dispatch_flags_win_over_node_and_step(
     capsys: pytest.CaptureFixture[str], orca: Orca
 ) -> None:
-    """[new] C: --agent/--effort flags beat both node and step; --effort reaches worker-start."""
-    single(step_worker="{agent: codex, effort: high}", node_worker="{agent: claude}")
+    """[new] C: --model/--effort flags beat both node and step; --effort reaches worker-start."""
+    single(step_worker="{model: gpt-6-luna, effort: high}", node_worker="{model: claude-opus-5-5}")
     make_plan(capsys)
-    dispatch(capsys, "--agent", "gemini", "--effort", "low")
+    dispatch(capsys, "--model", "claude-haiku-5-5", "--effort", "low")
     (start,) = orca.starts
-    assert orca.option(start, "--agent") == "gemini"
+    assert orca.option(start, "--agent") == "claude"
+    assert orca.option(start, "--model") == "claude-haiku-5-5"
     assert orca.option(start, "--effort") == "low"
 
 
-# Rows: (step worker, node worker, flags, expected agent, expected effort).
+# Rows: (step worker, node worker, flags, expected model, expected effort).
 TABLE = [
-    pytest.param("", "{agent: codex, effort: high}", [], "codex", "high", id="node-only"),
+    pytest.param("", "{model: gpt-6-luna, effort: high}", [], "gpt-6-luna", "high", id="node-only"),
     pytest.param(
-        "", "{agent: codex, effort: high}", ["--effort", "low"], "codex", "low", id="flag-effort"
+        "", "{model: gpt-6-luna, effort: high}", ["--effort", "low"], "gpt-6-luna", "low", id="flag-effort"
     ),
     pytest.param(
-        "", "{agent: codex, effort: high}", ["--agent", "codex"], "codex", "high",
+        "", "{model: gpt-6-luna, effort: high}", ["--model", "gpt-6-luna"], "gpt-6-luna", "high",
         id="same-agent-inherits-effort",
     ),
     pytest.param(
-        "", "{agent: codex, effort: high}", ["--agent", "gemini"], "gemini", None,
+        "", "{model: gpt-6-luna, effort: high}", ["--model", "claude-haiku-5-5"], "claude-haiku-5-5", None,
         id="other-agent-drops-effort",
     ),
     pytest.param(
-        "", "{agent: codex, effort: high}", ["--agent", "gemini", "--effort", "low"], "gemini",
+        "", "{model: gpt-6-luna, effort: high}", ["--model", "claude-haiku-5-5", "--effort", "low"], "claude-haiku-5-5",
         "low", id="other-agent-own-effort",
     ),
     pytest.param(
-        "", "{effort: high}", ["--agent", "gemini"], "gemini", "high",
+        "", "{effort: high}", ["--model", "claude-haiku-5-5"], "claude-haiku-5-5", "high",
         id="worker-without-agent-keeps-effort",
     ),
-    pytest.param("", "{agent: claude}", ["--agent", "gemini"], "gemini", None, id="amended-row"),
-    pytest.param("", "{agent: claude}", [], "claude", None, id="agent-only"),
-    pytest.param("{agent: codex, effort: high}", "", [], "codex", "high", id="step-only"),
+    pytest.param("", "{model: claude-opus-5-5}", ["--model", "claude-haiku-5-5"], "claude-haiku-5-5", None, id="amended-row"),  # noqa: E501
+    pytest.param("", "{model: claude-opus-5-5}", [], "claude-opus-5-5", None, id="agent-only"),
+    pytest.param("{model: gpt-6-luna, effort: high}", "", [], "gpt-6-luna", "high", id="step-only"),
     pytest.param(
-        "{agent: codex, effort: high}", "{agent: claude}", ["--agent", "gemini"], "gemini", None,
+        "{model: gpt-6-luna, effort: high}", "{model: claude-opus-5-5}", ["--model", "claude-haiku-5-5"], "claude-haiku-5-5", None,
         id="node-claude-flag-gemini-no-inherited-effort",
     ),
-    pytest.param("", "", ["--agent", "gemini", "--effort", "low"], "gemini", "low", id="no-worker"),
+    pytest.param("", "", ["--model", "claude-haiku-5-5", "--effort", "low"], "claude-haiku-5-5", "low", id="no-worker"),
 ]  # fmt: skip
 
 
-@pytest.mark.parametrize(("step_worker", "node_worker", "flags", "agent", "effort"), TABLE)
+@pytest.mark.parametrize(("step_worker", "node_worker", "flags", "model", "effort"), TABLE)
 def test_c_dispatch_worker_precedence_table(
     step_worker: str,
     node_worker: str,
     flags: list[str],
-    agent: str,
+    model: str,
     effort: str | None,
     capsys: pytest.CaptureFixture[str],
     orca: Orca,
 ) -> None:
-    """[new] C: resolved agent and effort handed to worker-start for every precedence row."""
+    """[new] C: resolved model and effort handed to worker-start for every precedence row."""
     single(step_worker=step_worker, node_worker=node_worker)
     make_plan(capsys)
     dispatch(capsys, *flags)
     (start,) = orca.starts
-    assert orca.option(start, "--agent") == agent
+    assert orca.option(start, "--model") == model
+    assert orca.option(start, "--agent") == ("codex" if model.startswith("gpt-") else "claude")
     assert orca.option(start, "--effort") == effort
 
 
@@ -255,11 +259,11 @@ def test_c_repeating_a_dispatch_resolved_from_the_worker_is_unchanged(
     capsys: pytest.CaptureFixture[str], orca: Orca
 ) -> None:
     """[new] C: replay compares resolved values, so a flagless repeat starts no second worker."""
-    single(node_worker="{agent: codex, effort: high}")
+    single(node_worker="{model: gpt-6-luna, effort: high}")
     make_plan(capsys)
     assert dispatch(capsys)["outcome"] == "saved"
     assert dispatch(capsys)["outcome"] == "unchanged"
-    assert dispatch(capsys, "--agent", "codex", "--effort", "high")["outcome"] == "unchanged"
+    assert dispatch(capsys, "--model", "gpt-6-luna", "--effort", "high")["outcome"] == "unchanged"
     assert len(orca.starts) == 1
 
 
@@ -269,24 +273,25 @@ def test_c_repeating_a_dispatch_resolved_from_the_worker_is_unchanged(
 def test_d_no_worker_and_no_flag_is_invalid_usage_and_changes_nothing(
     capsys: pytest.CaptureFixture[str], orca: Orca
 ) -> None:
-    """[new] D: no agent anywhere -> invalid_usage naming --agent and worker; nothing reserved."""
+    """[new] D: no model anywhere -> invalid_usage naming --model and worker; nothing reserved."""
     single()
     make_plan(capsys)
     error = dispatch(capsys, code=2)
     assert error["code"] == "invalid_usage"
-    assert "--agent" in error["message"] and "worker" in error["message"]
+    assert error["metadata"]["domain_code"] == "missing_worker_model"
+    assert "--model" in error["message"] and "worker" in error["message"]
     assert call(capsys, "plan", "show", "p")["tasks"]["t"]["attempts"] == []
     assert orca.calls == []
 
 
-def test_d_worker_without_agent_and_no_flag_is_invalid_usage(
+def test_d_worker_without_model_and_no_flag_is_invalid_usage(
     capsys: pytest.CaptureFixture[str], orca: Orca
 ) -> None:
-    """[new] D: a worker that only names effort still leaves the agent unresolved."""
+    """[new] D: a worker that only names effort still leaves the model unresolved."""
     single(node_worker="{effort: high}")
     make_plan(capsys)
     error = dispatch(capsys, code=2)
-    assert error["code"] == "invalid_usage" and "--agent" in error["message"]
+    assert error["code"] == "invalid_usage" and "--model" in error["message"]
     assert call(capsys, "plan", "show", "p")["tasks"]["t"]["attempts"] == []
     assert orca.calls == []
 
@@ -302,11 +307,11 @@ def test_e_decision_by_agent_carries_its_worker(capsys: pytest.CaptureFixture[st
         "dec",
         "t[T] --> d{Pick}\nd -->|a| x[X]\nd -->|b| y[Y]",
         "t: {uses: s1@1}\n"
-        "d: {uses: pick@1, by: agent, worker: {agent: claude, effort: medium}}\n"
+        "d: {uses: pick@1, by: agent, worker: {model: claude-opus-5-5, effort: medium}}\n"
         "x: {uses: s2@1}\ny: {uses: s3@1}",
     )
     store_workflow("dec", text)
-    expected = {"agent": "claude", "effort": "medium"}
+    expected = {"model": "claude-opus-5-5", "effort": "medium"}
     call(capsys, "workflow", "validate", "dec@1")
     node = call(capsys, "workflow", "show", "dec@1")["workflow"]["nodes"]["d"]
     assert node["by"] == "agent" and node["worker"] == expected
@@ -333,12 +338,12 @@ def test_f_worker_only_edit_versions_a_pinned_step(capsys: pytest.CaptureFixture
     single()
     first = Path(".orca-planner/steps/s@1.yaml").read_text()
     edited = Path("edited.yaml")
-    edited.write_text(first.replace("kind: task\n", "kind: task\nworker: {agent: codex}\n"))
+    edited.write_text(first.replace("kind: task\n", "kind: task\nworker: {model: gpt-6-luna}\n"))
     result = call(capsys, "step", "edit", "s", "--from", str(edited), "--yes")
     assert (result["outcome"], result["step"]["version"]) == ("versioned", 2)
     assert Path(".orca-planner/steps/s@1.yaml").read_text() == first
     assert "worker" in Path(".orca-planner/steps/s@2.yaml").read_text()
-    assert call(capsys, "step", "show", "s@2")["step"]["worker"]["agent"] == "codex"
+    assert call(capsys, "step", "show", "s@2")["step"]["worker"]["model"] == "gpt-6-luna"
     saved = Path("saved.yaml")
     saved.write_text(Path(".orca-planner/steps/s@2.yaml").read_text())
     again = call(capsys, "step", "edit", "s", "--from", str(saved), "--yes")
@@ -349,7 +354,7 @@ def test_f_worker_only_edit_versions_a_pinned_step(capsys: pytest.CaptureFixture
 
 
 def test_g_old_files_and_plans_load_unchanged(capsys: pytest.CaptureFixture[str]) -> None:
-    """[guard] G: files without a worker validate; show keeps every old key; plans still work."""
+    """[new] G (now --model): files without a worker validate; show keeps every old key; plans still work."""
     single()
     step = call(capsys, "step", "validate", ".orca-planner/steps/s@1.yaml")
     call(capsys, "workflow", "validate", "one@1")
@@ -364,7 +369,7 @@ def test_g_old_files_and_plans_load_unchanged(capsys: pytest.CaptureFixture[str]
     make_plan(capsys)
     assert call(capsys, "task", "brief", "p", "t")["task"].get("worker") is None
     assert dispatch_command(capsys) == (
-        "orca-planner orca dispatch p t t-1 --run <run-id> --agent <agent> --yes"
+        "orca-planner orca dispatch p t t-1 --run <run-id> --model <model> --yes"
     )
 
 
@@ -384,9 +389,10 @@ def validate_text(capsys: pytest.CaptureFixture[str], kind: str, worker: str, co
 @pytest.mark.parametrize(
     ("worker", "fragment"),
     [
-        pytest.param("{agent: 1}", "worker.agent", id="agent-not-text"),
+        pytest.param("{model: 1}", "worker.model", id="model-not-text"),
         pytest.param("{effort: [x]}", "worker.effort", id="effort-not-text"),
-        pytest.param("{agent: a, model: x}", "unknown keys", id="unknown-key"),
+        pytest.param("{model: a, agent: x}", "worker.agent was replaced", id="legacy-agent"),
+        pytest.param("{model: a, other: x}", "unknown keys", id="unknown-key"),
         pytest.param("codex", None, id="string"),
         pytest.param("[]", None, id="list"),
     ],
@@ -404,11 +410,11 @@ def test_ac1_invalid_worker_is_rejected_and_named(
 
 
 @pytest.mark.parametrize("kind", ["step", "node"])
-@pytest.mark.parametrize("worker", ["{}", "{agent: a}", "{effort: e}", "{agent: a, effort: e}"])
+@pytest.mark.parametrize("worker", ["{}", "{model: m}", "{effort: e}", "{model: m, effort: e}"])
 def test_ac1_valid_worker_shapes_are_accepted(
     kind: str, worker: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """[new] AC1: empty, agent-only, effort-only and full workers validate."""
+    """[new] AC1: empty, model-only, effort-only and full workers validate."""
     validate_text(capsys, kind, worker, 0)
 
 
@@ -418,10 +424,10 @@ def test_ac1_valid_worker_shapes_are_accepted(
 def test_ac5_effort_flag_is_appended_to_worker_start(
     capsys: pytest.CaptureFixture[str], orca: Orca
 ) -> None:
-    """[new] AC5: `--effort high` follows the agent in the worker-start argv."""
+    """[new] AC5: `--effort high` follows the model in the worker-start argv."""
     single()
     make_plan(capsys)
-    dispatch(capsys, "--agent", "codex", "--effort", "high")
+    dispatch(capsys, "--model", "gpt-6-luna", "--effort", "high")
     (start,) = orca.starts
     assert start[start.index("--effort") : start.index("--effort") + 2] == ["--effort", "high"]
 
@@ -429,9 +435,9 @@ def test_ac5_effort_flag_is_appended_to_worker_start(
 def test_ac5_no_effort_means_no_effort_argument(
     capsys: pytest.CaptureFixture[str], orca: Orca
 ) -> None:
-    """[guard] AC5: without an effort the worker-start argv carries no --effort."""
+    """[new] AC5 (now --model): without an effort the worker-start argv carries no --effort."""
     single()
     make_plan(capsys)
-    dispatch(capsys, "--agent", "codex")
+    dispatch(capsys, "--model", "gpt-6-luna")
     (start,) = orca.starts
     assert "--effort" not in start and orca.option(start, "--agent") == "codex"

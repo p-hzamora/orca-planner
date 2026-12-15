@@ -35,7 +35,7 @@ class Reconcile(FrozenObject):
 class StartDispatch(Reconcile):
     run: str
     repo: str | None
-    agent: str | None = None
+    model: str | None = None
     base: str | None
     effort: str | None = None
     placement: str | None = None
@@ -73,7 +73,7 @@ class OrcaDispatchHandler:
                 run=command.run,
                 repo=repo,
                 placement=placement,
-                agent=command.agent,
+                model=command.model,
                 base=command.base or self.defaults.base,
                 effort=command.effort,
                 default=self.defaults.worker,

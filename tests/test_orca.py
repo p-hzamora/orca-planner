@@ -1,8 +1,10 @@
 """P5: Orca dispatch, coordinator restart, and reconciliation against a fake Orca CLI."""
 
 import json
+import sqlite3
 import stat
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -87,6 +89,7 @@ elif verb == "worker-start":
         "repo": opts.get("--repo"),
         "name": opts.get("--name"),
         "effort": opts.get("--effort"),
+        "model": opts.get("--model"),
     }
     state["workers"].append(worker)
     state["specs"].append(spec)
@@ -212,7 +215,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def dispatch_bare(flow: Workflow, *extra: str, code: int = 0, task: str = "parser") -> Any:
     """Dispatch without `--repo`: the placement comes from the flag or the config."""
     return flow.call(
-        "orca", "dispatch", "csv", task, "p-1", "--run", "run_1", "--agent", "codex", *extra,
+        "orca", "dispatch", "csv", task, "p-1", "--run", "run_1", "--model", "gpt-6-luna", *extra,
         "--yes", code=code,
     )  # fmt: skip
 
@@ -220,9 +223,50 @@ def dispatch_bare(flow: Workflow, *extra: str, code: int = 0, task: str = "parse
 def dispatch(flow: Workflow, task: str, assignment: str, *extra: str, code: int = 0) -> Any:
     return flow.call(
         "orca", "dispatch", "csv", task, assignment,
-        "--run", "run_1", "--repo", "path:/repo", "--agent", "codex", *extra, "--yes",
+        "--run", "run_1", "--repo", "path:/repo", "--model", "gpt-6-luna", *extra, "--yes",
         code=code,
     )  # fmt: skip
+
+
+def dispatch_model(
+    flow: Workflow, model: str, *extra: str, assignment: str = "p-1", code: int = 0
+) -> Any:
+    """Dispatch `parser` with an explicit `--model`."""
+    return flow.call(
+        "orca", "dispatch", "csv", "parser", assignment,
+        "--run", "run_1", "--repo", "path:/repo", "--model", model, *extra, "--yes",
+        code=code,
+    )  # fmt: skip
+
+
+def edit_plan(flow: Workflow, backend: str, mutate: Callable[[dict[str, Any]], None]) -> None:
+    """Rewrite plan `csv` on disk through its JSON document, on either backend (test side only)."""
+    if backend == "file":
+        path = Path(flow.db) / "plans" / "csv" / "plan.json"
+        document = json.loads(path.read_text())
+        mutate(document)
+        path.write_text(json.dumps(document, indent=2) + "\n")
+        return
+    with sqlite3.connect(flow.db) as conn:
+        (text,) = conn.execute("SELECT document FROM plans WHERE id = 'csv'").fetchone()
+        document = json.loads(text)
+        mutate(document)
+        conn.execute("UPDATE plans SET document = ? WHERE id = 'csv'", (json.dumps(document),))
+
+
+def forget_dispatch_models(flow: Workflow, backend: str) -> None:
+    """Make every saved dispatch look like one written before `model` existed."""
+    seen: list[dict[str, Any]] = []
+
+    def strip(document: dict[str, Any]) -> None:
+        for task in document["tasks"].values():
+            for saved in task.get("attempts", []):
+                if saved.get("dispatch"):
+                    saved["dispatch"].pop("model", None)
+                    seen.append(saved["dispatch"])
+
+    edit_plan(flow, backend, strip)
+    assert seen, "no dispatch record to strip"
 
 
 def attempt(flow: Workflow, task: str) -> dict[str, Any]:
@@ -233,6 +277,7 @@ def attempt(flow: Workflow, task: str) -> dict[str, Any]:
 def test_dispatch_roots_survive_restart_without_duplicate_workers(
     flow: Workflow, orca: Orca
 ) -> None:
+    """Kind: new (was guard). Dispatching through `--model` survives a restart without a repeat."""
     for task in ("parser", "fixtures"):
         assert dispatch(flow, task, task + "-1", "--base", "main")["outcome"] == "saved"
     assert [w["title"] for w in orca.workers] == [
@@ -252,6 +297,7 @@ def test_dispatch_roots_survive_restart_without_duplicate_workers(
 
 
 def test_lost_receipt_is_reconciled_without_a_second_worker(flow: Workflow, orca: Orca) -> None:
+    """Kind: new (was guard). A lost receipt is reconciled; the dispatch is made through `--model`."""
     orca.lose_receipts()
     error = dispatch(flow, "parser", "p-1", code=1)
     assert error["code"] == "orca_unavailable"
@@ -270,6 +316,7 @@ def test_lost_receipt_is_reconciled_without_a_second_worker(flow: Workflow, orca
 def test_retried_dispatch_after_lost_receipt_locates_existing_worker(
     flow: Workflow, orca: Orca
 ) -> None:
+    """Kind: new (was guard). A retry after a lost receipt finds the worker; flag is `--model`."""
     orca.lose_receipts()
     dispatch(flow, "parser", "p-1", code=1)
     orca.lose_receipts(False)
@@ -281,6 +328,7 @@ def test_retried_dispatch_after_lost_receipt_locates_existing_worker(
 def test_launch_that_never_reached_orca_cannot_be_reconciled(
     flow: Workflow, orca: Orca, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Kind: new (was guard). A launch that never reached Orca stays unreconcilable."""
     monkeypatch.setenv("ORCA_CLI_COMMAND", str(flow.path / "missing-orca"))
     assert dispatch(flow, "parser", "p-1", code=1)["code"] == "orca_unavailable"
     monkeypatch.setenv("ORCA_CLI_COMMAND", str(flow.path / "fake-orca"))
@@ -290,17 +338,15 @@ def test_launch_that_never_reached_orca_cannot_be_reconciled(
 
 
 def test_conflicting_placement_for_one_assignment_is_refused(flow: Workflow, orca: Orca) -> None:
+    """Kind: new (was guard). Another agent family for one assignment (codex then claude) is refused."""
     dispatch(flow, "parser", "p-1")
-    error = flow.call(
-        "orca", "dispatch", "csv", "parser", "p-1",
-        "--run", "run_1", "--repo", "path:/repo", "--agent", "claude", "--yes",
-        code=1,
-    )  # fmt: skip
+    error = dispatch_model(flow, "claude-sonnet-5-5", code=1)
     assert error["code"] == "workflow_gate"
     assert len(orca.workers) == 1
 
 
 def test_failed_worker_is_retried_under_a_new_assignment(flow: Workflow, orca: Orca) -> None:
+    """Kind: new (was guard). A failed worker is retried under a new assignment."""
     dispatch(flow, "parser", "p-1")
     flow.call("task", "fail", "csv", "parser", "p-1", "worker crashed", "--yes")
     flow.call("task", "retry", "csv", "parser", "p-1", "--yes")
@@ -310,6 +356,7 @@ def test_failed_worker_is_retried_under_a_new_assignment(flow: Workflow, orca: O
 
 
 def test_join_dispatches_only_after_both_results_are_recorded(flow: Workflow, orca: Orca) -> None:
+    """Kind: new (was guard). A join dispatches only after both upstream results are recorded."""
     dispatch(flow, "parser", "p-1")
     dispatch(flow, "fixtures", "f-1")
     finish(flow, "parser", "p-1")
@@ -456,4 +503,171 @@ def test_a_different_placement_for_one_assignment_is_refused_with_a_retry_hint(
     assert error["code"] == "workflow_gate"
     assert "different placement" in error["message"]
     assert any("--placement top-level" in step for step in error["next_steps"])
+    assert len(orca.workers) == 1
+
+
+# ------------------------------------------------------------------- dispatch-model-flag
+
+
+def test_dispatch_passes_agent_and_model_to_worker_start(flow: Workflow, orca: Orca) -> None:
+    """Kind: new. AC-01. The fake records the parsed `--agent` and `--model` of the worker-start."""
+    dispatch_model(flow, "claude-sonnet-5-5", "--effort", "medium")
+    (worker,) = orca.workers
+    assert (worker["agent"], worker["model"], worker["effort"]) == (
+        "claude",
+        "claude-sonnet-5-5",
+        "medium",
+    )
+    saved = attempt(flow, "parser")["dispatch"]
+    assert (saved["agent"], saved["model"]) == ("claude", "claude-sonnet-5-5")
+
+
+@pytest.mark.parametrize(
+    "form",
+    [
+        pytest.param(["--agent", "claude"], id="separate"),
+        pytest.param(["--agent=claude"], id="joined"),
+    ],
+)
+def test_agent_flag_is_replaced_by_model(
+    flow: Workflow, orca: Orca, project: Path, form: list[str]
+) -> None:
+    """Kind: new. AC-02, D-11. `--agent` is a usage error that names `--model`; nothing runs."""
+    error = flow.call(
+        "orca", "dispatch", "csv", "parser", "p-1", "--run", "run_1", *form, "--yes", code=2
+    )
+    assert error["code"] == "invalid_usage"
+    assert error["message"] == (
+        "--agent was replaced by --model: pass --model MODEL (such as claude-sonnet-5-5); "
+        "orca-planner derives the agent."
+    )
+    assert any("--model" in step for step in error["next_steps"])
+    assert orca.calls == []
+    assert flow.call("plan", "show", "csv")["tasks"]["parser"]["attempts"] == []
+
+
+@pytest.mark.parametrize(
+    ("model", "message"),
+    [
+        pytest.param(
+            "foo-1",
+            "Unknown worker model 'foo-1': orca-planner derives the Orca agent from the model "
+            "id prefix.",
+            id="unknown",
+        ),
+        pytest.param(
+            "opus",
+            "Unknown worker model 'opus': orca-planner derives the Orca agent from the model "
+            "id prefix.",
+            id="bare-alias",
+        ),
+        pytest.param(
+            "",
+            "Unknown worker model '': orca-planner derives the Orca agent from the model id "
+            "prefix.",
+            id="blank",
+        ),
+        pytest.param("   ", None, id="whitespace"),
+    ],
+)
+def test_unknown_model_is_refused_before_anything_is_reserved(
+    flow: Workflow, orca: Orca, project: Path, model: str, message: str | None
+) -> None:
+    """Kind: new. AC-13, rows 12 and 13. A bad `--model` is `unknown_worker_model`, never Missing."""
+    error = flow.call(
+        "orca", "dispatch", "csv", "parser", "p-1", "--run", "run_1", "--model", model, "--yes",
+        code=2,
+    )  # fmt: skip
+    assert error["code"] == "invalid_usage"
+    metadata = error.get("metadata", {})
+    assert metadata.get("domain_code") == "unknown_worker_model"
+    assert metadata.get("prefixes") == ["claude-", "gpt-", "codex-"]
+    if message is None:
+        assert error["message"].startswith("Unknown worker model")
+    else:
+        assert error["message"] == message
+    assert error["next_steps"] == [
+        "Use a model id starting with claude- (Claude) or gpt- / codex- (Codex), "
+        "such as claude-sonnet-5-5."
+    ]
+    assert orca.calls == []
+    assert flow.call("plan", "show", "csv")["tasks"]["parser"]["attempts"] == []
+
+
+def test_a_model_flag_is_matched_case_sensitively(flow: Workflow, orca: Orca) -> None:
+    """Kind: new. A-01. `Claude-Sonnet-5-5` has no known prefix."""
+    error = dispatch_model(flow, "Claude-Sonnet-5-5", code=2)
+    assert error.get("metadata", {}).get("domain_code") == "unknown_worker_model"
+    assert orca.calls == []
+
+
+@pytest.mark.parametrize(
+    ("model", "agent"),
+    [
+        pytest.param("claude-opus-5-5", "claude", id="claude"),
+        pytest.param("gpt-6-luna", "codex", id="gpt"),
+        pytest.param("codex-mini", "codex", id="codex"),
+    ],
+)
+def test_the_agent_is_derived_from_the_model_prefix(
+    flow: Workflow, orca: Orca, model: str, agent: str
+) -> None:
+    """Kind: new. AC-14 end to end. The agent given to Orca follows the model id prefix."""
+    dispatch_model(flow, model)
+    (worker,) = orca.workers
+    assert (worker["agent"], worker["model"]) == (agent, model)
+    assert attempt(flow, "parser")["dispatch"]["agent"] == agent
+
+
+def test_replay_with_another_model_of_the_same_agent_is_refused(flow: Workflow, orca: Orca) -> None:
+    """Kind: new. T-3, contract 3.4. opus then sonnet is a `workflow_gate` and starts no worker."""
+    assert dispatch_model(flow, "claude-opus-5-5")["outcome"] == "saved"
+    error = dispatch_model(flow, "claude-sonnet-5-5", code=1)
+    assert error["code"] == "workflow_gate"
+    assert error["message"] == (
+        "Assignment already exists with model 'claude-opus-5-5', not 'claude-sonnet-5-5'."
+    )
+    assert len(orca.workers) == 1
+    assert attempt(flow, "parser")["dispatch"]["model"] == "claude-opus-5-5"
+
+
+def test_replay_with_the_same_model_is_unchanged(flow: Workflow, orca: Orca) -> None:
+    """Kind: new. Contract 3.4. The same model repeats as `unchanged` and starts no second worker."""
+    assert dispatch_model(flow, "claude-opus-5-5")["outcome"] == "saved"
+    assert dispatch_model(flow, "claude-opus-5-5")["outcome"] == "unchanged"
+    assert len(orca.workers) == 1
+
+
+def test_replay_of_a_record_without_a_model_is_unchanged(
+    flow: Workflow, orca: Orca, backend: str
+) -> None:
+    """Kind: new. T-3, contract 3.4. A dispatch saved before `model` existed matches any model
+    of its agent and is not rewritten."""
+    dispatch_model(flow, "claude-opus-5-5")
+    forget_dispatch_models(flow, backend)
+    assert attempt(flow, "parser")["dispatch"]["model"] is None
+    assert dispatch_model(flow, "claude-sonnet-5-5")["outcome"] == "unchanged"
+    assert len(orca.workers) == 1
+    assert attempt(flow, "parser")["dispatch"]["model"] is None
+
+
+def test_replay_of_a_record_without_a_model_still_refuses_another_agent_family(
+    flow: Workflow, orca: Orca, backend: str
+) -> None:
+    """Kind: new. Contract 3.4. Saved agent `claude` without a model; asking for `gpt-*` is a
+    `workflow_gate` from the claim."""
+    dispatch_model(flow, "claude-opus-5-5")
+    forget_dispatch_models(flow, backend)
+    error = dispatch_model(flow, "gpt-6-luna", code=1)
+    assert error["code"] == "workflow_gate"
+    assert len(orca.workers) == 1
+
+
+def test_a_different_agent_family_for_one_assignment_is_refused(flow: Workflow, orca: Orca) -> None:
+    """Kind: new. Contract 3.4. claude then gpt is `workflow_gate`; the model message is for
+    one agent family only."""
+    dispatch_model(flow, "claude-opus-5-5")
+    error = dispatch_model(flow, "gpt-6-luna", code=1)
+    assert error["code"] == "workflow_gate"
+    assert "with model" not in error["message"]
     assert len(orca.workers) == 1

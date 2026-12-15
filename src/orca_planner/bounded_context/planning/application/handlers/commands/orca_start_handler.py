@@ -28,8 +28,7 @@ from orca_planner.bounded_context.planning.domain.services.coordinator_prompt im
     render_coordinator_prompt,
 )
 from orca_planner.exceptions.planning_errors import (
-    InvalidCoordinatorSettings,
-    MissingCoordinatorAgent,
+    MissingCoordinatorModel,
     MissingCoordinatorRepo,
     UnknownPlan,
     UnknownProgram,
@@ -75,9 +74,9 @@ class OrcaStartHandler:
             UnknownPlan: If the plan does not exist.
             UnknownProgram: If the program does not exist.
             WorkflowGate: If the start would give a plan a second coordinator.
-            MissingCoordinatorAgent: If no coordinator agent is configured.
-            InvalidCoordinatorSettings: If a coordinator effort is set without a model.
+            MissingCoordinatorModel: If no coordinator model is configured.
             MissingCoordinatorRepo: If no Orca repo is configured.
+            UnknownWorkerModel: If the configured model has no known agent prefix.
             OrcaUnavailable: If Orca cannot open the workspace; nothing is saved.
         """
         found = await self._subject(command)
@@ -133,12 +132,8 @@ class OrcaStartHandler:
     async def _open(self, command: StartWorkspace) -> WorkspaceReceiptDto:
         """Resolve the coordinator, open the workspace, then save the receipt."""
         coordinator = self.defaults.coordinator
-        if coordinator.agent is None:
-            raise MissingCoordinatorAgent(command.subject, command.kind)
-        if self.defaults.coordinator_effort and not coordinator.model:
-            raise InvalidCoordinatorSettings(
-                "A coordinator effort needs a model: set coordinator_model under [orca]."
-            )
+        if coordinator.model is None or coordinator.agent is None:
+            raise MissingCoordinatorModel(command.subject, command.kind)
         repo = self.defaults.repo
         if repo is None:
             raise MissingCoordinatorRepo(command.subject, command.kind)

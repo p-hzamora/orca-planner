@@ -900,6 +900,10 @@ class Plan:
         old = attempt.dispatch
         if not old or _dispatch_terms(old) != _dispatch_terms(intent):
             raise DispatchConflict("Assignment already exists with different placement.")
+        if not _same_model(old, intent):
+            raise DispatchConflict(
+                f"Assignment already exists with model {old.model!r}, not {intent.model!r}."
+            )
         return False
 
     def attach_dispatch(
@@ -918,6 +922,14 @@ class Plan:
             )
         placement.remote_task, placement.dispatch_id, placement.workspace = ids
         return True
+
+
+def _same_model(old: Dispatch, intent: Dispatch) -> bool:
+    """Whether a replayed reservation asks for the model the saved dispatch recorded.
+
+    True when `old.model is None` (a record saved before this change) or both ids are equal.
+    """
+    return old.model is None or old.model == intent.model
 
 
 def _dispatch_terms(dispatch: Dispatch) -> tuple[str | None, ...]:

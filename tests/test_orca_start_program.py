@@ -17,7 +17,7 @@ from test_programs import isolate as isolate  # noqa: F401  (autouse fixture)
 def program(capsys: pytest.CaptureFixture[str], orca: Orca) -> Orca:  # noqa: F811
     service()
     compile_program(capsys)
-    config('[orca]\nrepo = "id:r1"\nagent = "claude"\n')
+    config('[orca]\nrepo = "id:r1"\nmodel = "claude-sonnet-5-5"\n')
     return orca
 
 

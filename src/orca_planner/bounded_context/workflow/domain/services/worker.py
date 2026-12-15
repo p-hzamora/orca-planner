@@ -5,8 +5,9 @@ from orca_planner.bounded_context.workflow.domain.entities.workflow import Workf
 
 
 def effective_worker(node: WorkflowNode, step: Step | None) -> Worker | None:
-    """The node's worker replaces the step's wholesale; nothing declared gives None."""
+    """The node's worker replaces the step's wholesale; nothing declared, or an empty
+    Worker (model and effort both None), gives None."""
     chosen = node.worker if node.worker is not None else (step.worker if step else None)
-    if chosen is None or (chosen.agent is None and chosen.effort is None):
+    if chosen is None or (chosen.model is None and chosen.effort is None):
         return None
     return chosen
