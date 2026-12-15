@@ -256,17 +256,17 @@ class ReserveDispatch(FrozenObject):
     run: str
     repo: str | None
     placement: WorkerPlacement
-    agent: str | None = None
+    model: str | None = None
     base: str | None
     effort: str | None = None
     default: WorkerPreferenceDto | None = None
     allow_missing: bool = False
 
     def apply(self, plan: Plan) -> bool:
-        # Resolved before the claim, so a task without an agent writes nothing.
+        # Resolved before the claim, so a task without a model writes nothing.
         default = self.default.to_preference() if self.default else None
-        agent, effort = plan.task(self.key).definition.dispatch_worker(
-            self.agent, self.effort, default
+        worker, effort = plan.task(self.key).definition.dispatch_worker(
+            self.model, self.effort, default
         )
         return plan.reserve_dispatch(
             self.key,
@@ -275,7 +275,8 @@ class ReserveDispatch(FrozenObject):
                 marker=self.marker,
                 run=self.run,
                 repo=self.repo,
-                agent=agent,
+                agent=worker.agent,
+                model=worker.id,
                 base=self.base,
                 effort=effort,
                 placement=self.placement,

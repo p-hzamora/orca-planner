@@ -60,6 +60,7 @@ from orca_planner.bounded_context.planning.application.handlers.queries.show_pro
 from orca_planner.bounded_context.planning.application.handlers.queries.task_brief_handler import (
     TaskBriefHandler,
 )
+from orca_planner.bounded_context.planning.domain.entities.worker_model import WorkerModel
 from orca_planner.bounded_context.planning.domain.entities.worker_placement import (
     WorkerPlacement,
 )
@@ -138,7 +139,7 @@ from orca_planner.bounded_context.workflow.infrastructure.outbound.yaml_workflow
     YamlWorkflowCodec,
     workflow_store,
 )
-from orca_planner.exceptions.planning_errors import InvalidPlacement
+from orca_planner.exceptions.planning_errors import InvalidPlacement, UnknownWorkerModel
 from orca_planner.interfaces.cli.errors import InvalidSettings
 
 
@@ -309,20 +310,44 @@ MEMORY_ADAPTERS = ("file", "none", "command")
 ORCA_KEYS = (
     "repo",
     "base",
-    "agent",
+    "model",
     "effort",
     "placement",
-    "coordinator_agent",
-    "coordinator_effort",
     "coordinator_model",
+    "coordinator_effort",
 )
 
 
 def build_orca_defaults(*, project: Path | None = None) -> OrcaDefaultsDto:
-    """`[orca]` in config.toml: repo, base, agent, effort and placement used when a dispatch
-    names none, and the coordinator_* keys that `orca start` prefers."""
+    """`[orca]` in config.toml: repo, base, model, effort and placement used when a dispatch
+    names none, and the coordinator_* keys that `orca start` prefers.
+
+    Raises:
+        InvalidSettings: On a legacy `agent` or `coordinator_agent` key (checked first, whatever
+            the value), an unknown key, a non-string or blank value, a bad placement, or a model
+            id that is not known.
+    """
     config_file = config_path(project)
     table = _project_table("orca", project=project)
+    if "agent" in table:
+        raise InvalidSettings(
+            f"[orca] agent in {config_file} was replaced by model: orca-planner now takes a "
+            "model id and derives the agent.",
+            next_steps=(
+                f"Rename agent to model under [orca] in {config_file} and give a model id, "
+                'such as model = "claude-sonnet-5-5".',
+            ),
+        )
+    if "coordinator_agent" in table:
+        raise InvalidSettings(
+            f"[orca] coordinator_agent in {config_file} was removed: the coordinator's agent "
+            "is derived from coordinator_model.",
+            next_steps=(
+                f"Replace coordinator_agent with coordinator_model under [orca] in "
+                f'{config_file}, such as coordinator_model = "claude-opus-5-5" '
+                "(or remove it to use model).",
+            ),
+        )
     for key, value in table.items():
         if key not in ORCA_KEYS:
             raise InvalidSettings(
@@ -338,6 +363,16 @@ def build_orca_defaults(*, project: Path | None = None) -> OrcaDefaultsDto:
                     f"[orca] placement in {config_file} must be one of child, current, "
                     f"top-level (got {value!r}).",
                     {"domain_code": error.error_code},
+                ) from error
+    for key in ("model", "coordinator_model"):
+        if key in table:
+            try:
+                WorkerModel.parse(str(table[key]))
+            except UnknownWorkerModel as error:
+                raise InvalidSettings(
+                    f"[orca] {key} in {config_file} is not a known model id (got {table[key]!r}).",
+                    {"domain_code": error.error_code},
+                    next_steps=error.next_steps,
                 ) from error
     return OrcaDefaultsDto.model_validate(table)
 

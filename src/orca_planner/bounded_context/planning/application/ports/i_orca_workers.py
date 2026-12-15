@@ -17,7 +17,7 @@ class WorkspaceRequest(FrozenObject):
     base: str | None
     agent: str
     effort: str | None
-    model: str | None
+    model: str
     prompt: str
 
 

@@ -1,5 +1,7 @@
 from typing import Literal
 
+from pydantic import Field
+
 from orca_planner.interfaces.cli.responses import Response
 
 
@@ -16,8 +18,10 @@ class BindingResponse(Response):
 
 
 class WorkerPreferenceResponse(Response):
-    agent: str | None = None
+    model: str | None = None
     effort: str | None = None
+    # Legacy; shown only when a stored worker still carries it.
+    agent: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class DefinitionResponse(Response):
@@ -57,6 +61,7 @@ class DispatchResponse(Response):
     run: str
     repo: str | None = None
     agent: str
+    model: str | None = None
     base: str | None
     effort: str | None = None
     placement: str

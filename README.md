@@ -57,10 +57,14 @@ task. Configure it under `[orca]` in `.orca-planner/config.toml`:
 ```toml
 [orca]
 repo = "id:REPO_ID"           # the coordinator workspace is top-level and needs a repo
-agent = "claude"              # worker agent, and the coordinator's unless overridden
+model = "claude-sonnet-5-5"   # worker model, and the coordinator's unless overridden
 placement = "child"           # where workers go: child (default) | current | top-level
-coordinator_agent = "claude"  # orca start only; also coordinator_model, coordinator_effort
+coordinator_model = "claude-opus-5-5"  # orca start only; also coordinator_effort
 ```
+
+The Orca agent is derived from the model id (`claude-*` is `claude`, `gpt-*` and `codex-*` are
+`codex`); `orca dispatch --model` overrides `model` for one task, and the legacy `agent` and
+`coordinator_agent` keys are refused with `invalid_settings`.
 
 `orca dispatch --placement` overrides `placement` for one task; only `top-level` needs
 `--repo`. Pass `--project PATH` (or `ORCA_PLANNER_PROJECT`) to use a project's config from

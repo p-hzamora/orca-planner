@@ -1,5 +1,7 @@
 # verification_report: plan `plan-workspace`, task `verify` (verify@1)
 
+> Since dispatch-model-flag, the `agent` and `coordinator_agent` settings are `model` and `coordinator_model`; see `skill_guides/orca-planner/references/orca.md`.
+
 Verified commit: `8dda3e0`, the tip of `plan-workspace/integrate`. The input names `73a22d3`, but the branch has since gained `d34aa6a` (test alignment) and `8dda3e0` (docs), and the integration worktree is at `8dda3e0`. Checks ran in a worktree at that same commit:
 /home/phzamora/orca/workspaces/pronoia/orca-planner-13110251d7ec4697865b44f90fe5b48f
 

@@ -3,7 +3,7 @@
 ```text
 orca-planner orca start PLAN_ID --yes
 orca-planner orca start --program PROGRAM_ID --yes
-orca-planner orca dispatch PLAN TASK ASSIGNMENT --run RUN_ID [--placement child|current|top-level] [--repo SELECTOR] [--agent AGENT] [--effort LEVEL] [--base REF] --yes
+orca-planner orca dispatch PLAN TASK ASSIGNMENT --run RUN_ID [--placement child|current|top-level] [--repo SELECTOR] [--model MODEL] [--effort LEVEL] [--base REF] --yes
 orca-planner orca reconcile PLAN TASK ASSIGNMENT --yes
 ```
 
@@ -71,11 +71,18 @@ only what the plan cannot answer.
   Workers write outputs in their own worktree or a temporary folder, never in the
   coordinator's plan store, and read inputs without changing them. `worker_done` reports
   each output as an absolute path or `branch@sha`; pass those values to `task complete` unchanged.
-- The worker's agent and effort come from, first match wins: `--agent`/`--effort`, the
-  workflow node's `worker`, the step's `worker`, then `[orca]`. A flag agent drops an effort
-  declared for another agent. No agent anywhere: `invalid_usage` (`missing_worker_agent`).
-  Orca's own errors for an unknown agent are reported unchanged. The worker starts with
-  `orca orchestration worker-start`, which takes `--effort`.
+- The worker's model and effort come from, first match wins: `--model`/`--effort`, the
+  workflow node's `worker`, the step's `worker`, then `[orca]` `model`/`effort`. A flag model
+  drops an effort declared for another model. orca-planner derives the Orca agent from the
+  model id prefix: `claude-*` is `claude`, `gpt-*` and `codex-*` are `codex`. The worker starts
+  with `orca orchestration worker-start --agent A --model M [--effort E]`.
+- Errors, all `invalid_usage` with exit 2: no model anywhere is `missing_worker_model`; a model
+  with no known prefix (an alias such as `opus`, or a blank `--model ""`) is
+  `unknown_worker_model`. A node or step `worker.model` is not checked until dispatch.
+  `--agent` no longer exists: it is a usage error that says to pass `--model`.
+- Replaying an assignment with another model of the same agent is refused (`workflow_gate`):
+  it already exists with the model it first used. A record saved before models existed accepts
+  any model of its agent.
 - `reconcile` attaches a worker whose receipt was lost (coordinator crash, timeout) without
   starting another. Run it before retrying after `orca_unavailable`.
 
@@ -89,17 +96,20 @@ So `instructions` prints complete dispatch commands and `orca start` needs no fl
 placement = "child"            # --placement: child (default) | current | top-level
 repo = "id:REPO_ID"            # --repo, for top-level workers and the coordinator workspace
 base = "main"                  # --base
-agent = "claude"               # --agent, after the node and step worker
-effort = "medium"              # --effort, with that agent
-coordinator_agent = "claude"   # orca start only; defaults to agent
-coordinator_model = "MODEL_ID" # orca start only
-coordinator_effort = "high"    # orca start only; needs coordinator_model
+model = "claude-sonnet-5-5"    # --model, after the node and step worker
+effort = "medium"              # --effort, with that model
+coordinator_model = "claude-opus-5-5"  # orca start only; defaults to model
+coordinator_effort = "high"    # orca start only; defaults to effort
 ```
 
-- Each key is a non-empty string; any other key, or a bad `placement`, is `invalid_settings`.
+- Each key is a non-empty string; any other key, a bad `placement`, or a `model` or
+  `coordinator_model` without a known prefix is `invalid_settings`. The legacy keys `agent` and
+  `coordinator_agent` are `invalid_settings` too: rename `agent` to `model` and replace
+  `coordinator_agent` with `coordinator_model`.
 - The `coordinator_*` keys apply to `orca start` only and never reach the workers. The
-  inherited `effort` is passed to the coordinator only when `coordinator_model` is set; an
-  explicit `coordinator_effort` without `coordinator_model` is `invalid_settings`.
+  coordinator runs on `coordinator_model`, else `model`, with `coordinator_effort`, else
+  `effort`; the agent is derived from the model. With neither, `orca start` is `invalid_usage`
+  (`missing_worker_model`) and calls no Orca.
 - The project root is the current directory, or `--project PATH` / `ORCA_PLANNER_PROJECT`.
 - The Orca executable is `ORCA_CLI_COMMAND` if set, else `orca-dev` in an Orca dev checkout,
   `orca-ide` on Linux, `orca` elsewhere. Never run bare `orca` on Linux outside Orca's terminals.

@@ -151,6 +151,24 @@ def _unexpected() -> None:
     emit_error(UnexpectedFailure(message))
 
 
+def _usage_error(error: typer.TyperException) -> InvalidUsage:
+    """Turn a click usage error into InvalidUsage.
+
+    A "no such option" for `--agent` raised by `orca-planner orca dispatch` becomes the
+    `--model` usage error. Detection is structural, so no private click module is imported.
+    """
+    context = getattr(error, "ctx", None)
+    if (
+        getattr(error, "option_name", None) == "--agent"
+        and getattr(context, "command_path", "") == "orca-planner orca dispatch"
+    ):
+        sentence = "--model MODEL (such as claude-sonnet-5-5); orca-planner derives the agent."
+        return InvalidUsage(
+            f"--agent was replaced by --model: pass {sentence}", next_steps=(f"Pass {sentence}",)
+        )
+    return InvalidUsage(error.format_message())
+
+
 def run(argv: Sequence[str]) -> int:
     with output_scope(_machine_output(argv)):
         try:
@@ -160,7 +178,7 @@ def run(argv: Sequence[str]) -> int:
             emit_error(error)
             return exit_code_for(error)
         except typer.TyperException as error:
-            emit_error(InvalidUsage(error.format_message()))
+            emit_error(_usage_error(error))
             return ExitCode.USAGE
         except KeyboardInterrupt:
             return ExitCode.INTERRUPTED
