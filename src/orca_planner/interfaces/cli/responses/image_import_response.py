@@ -1,6 +1,7 @@
 from typing import Literal
 
 from orca_planner.bounded_context.workflow.application.dtos.image_import_dto import ImageImportDto
+from orca_planner.bounded_context.workflow.application.dtos.image_read_dto import ReadStatusDto
 from orca_planner.interfaces.cli.responses import Response
 
 
@@ -58,3 +59,29 @@ def describe_image_import(response: ImageImportResponse) -> str:
     if not response.dry_run:
         lines.append("Next: fill each step's prompt with 'orca-planner step edit STEP_ID'.")
     return "\n".join(lines)
+
+
+class ReadErrorResponse(Response):
+    code: str
+    message: str
+    next_steps: tuple[str, ...]
+
+
+class ReadStatusResponse(Response):
+    handle: str | None
+    status: Literal["running", "done"]
+    diagram: ImageImportResponse | None
+    error: ReadErrorResponse | None
+
+
+def to_read_status_response(dto: ReadStatusDto) -> ReadStatusResponse:
+    return ReadStatusResponse.model_validate(dto)
+
+
+def describe_read_status(response: ReadStatusResponse) -> str:
+    if response.diagram is not None:
+        return describe_image_import(response.diagram)
+    return (
+        f"Reading the image with an Orca worker: {response.handle}  [running]\n"
+        f"Next: orca-planner import --result {response.handle}"
+    )

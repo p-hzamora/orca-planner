@@ -1,10 +1,6 @@
 """Orca adapter: the only module that knows Orca argv, for workers and plan workspaces."""
 
-import asyncio
-import json
-import os
-import sys
-from typing import Any, Literal
+from typing import Any
 
 from orca_planner.bounded_context.planning.application.dtos.brief_dto import BriefDto
 from orca_planner.bounded_context.planning.application.dtos.task_dto import DispatchDto
@@ -16,35 +12,24 @@ from orca_planner.bounded_context.planning.application.ports.i_orca_workers impo
 from orca_planner.bounded_context.planning.domain.entities.worker_placement import (
     WorkerPlacement,
 )
+from orca_planner.exceptions.orca_errors import OrcaCommandFailed
 from orca_planner.exceptions.planning_errors import MissingOrcaRepo, OrcaUnavailable
-from orca_planner.utils import FrozenObject
+from orca_planner.shared.orca.placement import OrcaPlacement
+from orca_planner.shared.orca.runner import OrcaArea, OrcaReply, executable, run_orca
+from orca_planner.shared.orca.worker_start import WorkerStartSpec, worker_start_args
 
-type OrcaArea = Literal["orchestration", "worktree"]
-
-# The Orca worktree selector each placement maps to. Only this adapter knows them.
-_WORKTREE_SELECTORS: dict[WorkerPlacement, str] = {
-    WorkerPlacement.CHILD: "new-child",
-    WorkerPlacement.CURRENT: "current",
-    WorkerPlacement.TOP_LEVEL: "new-top-level",
-}
+__all__ = ["OrcaReply", "OrcaWorkersAdapter", "executable"]
 
 
-def executable() -> str:
-    if override := os.environ.get("ORCA_CLI_COMMAND"):
-        return override
-    if os.environ.get("ORCA_DEV_REPO_ROOT"):
-        return "orca-dev"
-    if sys.platform.startswith("linux") and not os.environ.get("ORCA_TERMINAL_HANDLE"):
-        return "orca-ide"
-    return "orca"
+def to_orca_placement(placement: WorkerPlacement) -> OrcaPlacement:
+    """The shared kernel's placement for a planning worker placement."""
+    return OrcaPlacement(placement.value)
 
 
-class OrcaReply(FrozenObject):
-    """One Orca answer, kept whether or not Orca reported success."""
-
-    returncode: int
-    ok: bool
-    body: dict[str, Any] | None
+def _unavailable(error: OrcaCommandFailed) -> OrcaUnavailable:
+    """The planning error for a failed Orca command; a timeout asks to reconcile."""
+    suffix = " Reconcile this assignment." if error.reason == "timeout" else ""
+    return OrcaUnavailable(error.message + suffix)
 
 
 class OrcaWorkersAdapter:
@@ -55,45 +40,9 @@ class OrcaWorkersAdapter:
             OrcaUnavailable: If Orca cannot be launched, times out or prints no JSON object.
         """
         try:
-            process = await asyncio.create_subprocess_exec(
-                executable(),
-                area,
-                *args,
-                # Pin every call to this machine's Orca, whatever ORCA_ENVIRONMENT selects, so
-                # the Run, its Tasks and its workers are always looked up in the same place.
-                "--environment",
-                "local",
-                "--json",
-                stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-        except OSError as error:
-            raise OrcaUnavailable(f"Cannot launch Orca: {error}") from error
-        try:
-            stdout, stderr = await asyncio.wait_for(
-                process.communicate(stdin.encode() if stdin is not None else None), timeout=180
-            )
-        except TimeoutError as error:
-            process.kill()
-            await process.wait()
-            raise OrcaUnavailable(
-                "Timed out waiting for Orca. Reconcile this assignment."
-            ) from error
-        try:
-            body = json.loads(stdout)
-        except ValueError as error:
-            raise OrcaUnavailable(
-                f"Invalid Orca response to {args[0]}. {stderr.decode(errors='replace')[:400]}"
-            ) from error
-        if not isinstance(body, dict):
-            raise OrcaUnavailable(
-                f"Invalid Orca response to {args[0]}. {stderr.decode(errors='replace')[:400]}"
-            )
-        returncode = process.returncode or 0
-        return OrcaReply(
-            returncode=returncode, ok=not returncode and bool(body.get("ok")), body=body
-        )
+            return await run_orca(area, *args, stdin=stdin)
+        except OrcaCommandFailed as error:
+            raise _unavailable(error) from error
 
     async def _call(self, area: OrcaArea, *args: str, stdin: str | None = None) -> dict[str, Any]:
         """Run one Orca command and return its result.
@@ -120,31 +69,19 @@ class OrcaWorkersAdapter:
             + brief.model_dump_json(indent=2)
         )
         placement = dispatch.placement
-        args = [
-            "worker-start",
-            "--run",
-            dispatch.run,
-            "--spec-file",
-            "-",
-            "--task-title",
-            dispatch.marker,
-            "--worktree",
-            _WORKTREE_SELECTORS[placement],
-        ]
-        if placement.needs_repo:
-            if dispatch.repo is None:
-                raise MissingOrcaRepo(dispatch.marker)
-            args.extend(["--repo", dispatch.repo])
-        if placement.accepts_creation_flags:
-            args.extend(["--name", dispatch.marker])
-        args.extend(["--agent", dispatch.agent])
-        if dispatch.model:
-            args.extend(["--model", dispatch.model])
-        if dispatch.effort:
-            args.extend(["--effort", dispatch.effort])
-        if dispatch.base and placement.accepts_creation_flags:
-            args.extend(["--base-branch", dispatch.base])
-        result = await self._call("orchestration", *args, stdin=spec)
+        if placement.needs_repo and dispatch.repo is None:
+            raise MissingOrcaRepo(dispatch.marker)
+        start_spec = WorkerStartSpec(
+            run=dispatch.run,
+            title=dispatch.marker,
+            placement=to_orca_placement(placement),
+            repo=dispatch.repo,
+            agent=dispatch.agent,
+            model=dispatch.model,
+            effort=dispatch.effort,
+            base=dispatch.base,
+        )
+        result = await self._call("orchestration", *worker_start_args(start_spec), stdin=spec)
         return self._receipt(result)
 
     async def open_workspace(self, request: WorkspaceRequest) -> OpenedWorkspace:
