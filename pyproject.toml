@@ -170,3 +170,43 @@ source_modules = [
     "orca_planner.bounded_context.workflow.application",
 ]
 forbidden_modules = ["orca_planner.shared.mermaid"]
+
+[[tool.importlinter.contracts]]
+name = "The workflow context does not import the planning context"
+type = "forbidden"
+source_modules = ["orca_planner.bounded_context.workflow"]
+forbidden_modules = ["orca_planner.bounded_context.planning"]
+
+[[tool.importlinter.contracts]]
+name = "The shared Orca kernel is free of contexts, interfaces and frameworks"
+type = "forbidden"
+source_modules = ["orca_planner.shared.orca"]
+forbidden_modules = [
+    "orca_planner.bounded_context",
+    "orca_planner.interfaces",
+    "typer",
+    "click",
+    "orca_planner.exceptions.planning_errors",
+    "orca_planner.exceptions.workflow_errors",
+]
+
+[[tool.importlinter.contracts]]
+name = "Domain and application do not run Orca"
+type = "forbidden"
+source_modules = [
+    "orca_planner.bounded_context.planning.domain",
+    "orca_planner.bounded_context.planning.application",
+    "orca_planner.bounded_context.workflow.domain",
+    "orca_planner.bounded_context.workflow.application",
+]
+forbidden_modules = ["orca_planner.shared.orca"]
+
+[[tool.importlinter.contracts]]
+name = "CLI commands and responses do not reach the Orca kernel"
+type = "forbidden"
+source_modules = [
+    "orca_planner.interfaces.cli.commands",
+    "orca_planner.interfaces.cli.responses",
+]
+forbidden_modules = ["orca_planner.shared.orca"]
+allow_indirect_imports = true
