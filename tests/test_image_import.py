@@ -680,7 +680,9 @@ def test_import_png_with_a_provider_but_no_key_fails_without_network(
     error = fail(capsys, "import", "--path", "one-decision.png", "--yes")
 
     assert error["code"] == "vision_unavailable"
-    assert error["metadata"]["reason"] == "no_reader"  # a provider setting alone never selects the API reader
+    assert (
+        error["metadata"]["reason"] == "no_reader"
+    )  # a provider setting alone never selects the API reader
 
 
 def test_import_with_an_unknown_provider_is_an_invalid_setting(

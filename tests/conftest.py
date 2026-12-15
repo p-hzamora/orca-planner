@@ -100,7 +100,9 @@ def tiny_png() -> bytes:
 
     header = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
     pixels = zlib.compress(b"\x00\xff\xff\xff")
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", pixels) + chunk(b"IEND", b"")
+    return (
+        b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", pixels) + chunk(b"IEND", b"")
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -234,7 +236,9 @@ class FakeReaderWorkers:
             return ReaderPoll(
                 status=ReadStatus.DONE, job=job, mermaid=self.mermaid, failure=None, reason=None
             )
-        return ReaderPoll(status=ReadStatus.RUNNING, job=job, mermaid=None, failure=None, reason=None)
+        return ReaderPoll(
+            status=ReadStatus.RUNNING, job=job, mermaid=None, failure=None, reason=None
+        )
 
     async def release(self, handle: Any) -> None:
         self.releases.append(handle.value)

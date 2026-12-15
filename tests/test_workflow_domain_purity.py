@@ -69,7 +69,9 @@ def test_d11_no_literal_orca_argv_in_the_workflow_context() -> None:
         f"{path.name}: {node.value}"
         for path in sorted(CONTEXT.rglob("*.py"))
         for node in ast.walk(ast.parse(path.read_text()))
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in ARGV_TOKENS
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and node.value in ARGV_TOKENS
     ]
 
     assert hits == []

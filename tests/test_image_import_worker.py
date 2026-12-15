@@ -16,7 +16,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
 from conftest import CANNED_MERMAID, Cli, FakeReaderWorkers, OrcaEnv
 
 FIXTURES = Path(__file__).parent / "fixtures" / "images"
@@ -68,7 +67,11 @@ def diagram_calls(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
 
 
 def test_d1_worker_reads_the_image_without_a_key_inside_orca(
-    cli: Cli, orca_env: OrcaEnv, no_key: None, stub_reader_workers: FakeReaderWorkers, png_image: Path
+    cli: Cli,
+    orca_env: OrcaEnv,
+    no_key: None,
+    stub_reader_workers: FakeReaderWorkers,
+    png_image: Path,
 ) -> None:
     """[new] D1, AC1: one worker, default model, the worker's diagram is printed, nothing saved."""
     before = listings(cli)
@@ -84,7 +87,11 @@ def test_d1_worker_reads_the_image_without_a_key_inside_orca(
 
 
 def test_d1_text_output_shows_the_diagram_the_worker_read(
-    cli: Cli, orca_env: OrcaEnv, no_key: None, stub_reader_workers: FakeReaderWorkers, png_image: Path
+    cli: Cli,
+    orca_env: OrcaEnv,
+    no_key: None,
+    stub_reader_workers: FakeReaderWorkers,
+    png_image: Path,
 ) -> None:
     """[new] AC1: stdout (text mode) contains the diagram returned by the worker."""
     out = cli.text("import", "--path", str(png_image), "--id", "flow", "--dry-run")
@@ -175,7 +182,9 @@ def test_d3_top_level_without_a_repo_is_a_usage_error(
 @pytest.mark.parametrize(
     ("flags", "settings", "expected"),
     [
-        pytest.param(["--model", "gpt-6-luna"], '[orca]\nmodel = "claude-opus-5"\n', "gpt-6-luna", id="flag"),
+        pytest.param(
+            ["--model", "gpt-6-luna"], '[orca]\nmodel = "claude-opus-5"\n', "gpt-6-luna", id="flag"
+        ),
         pytest.param([], '[orca]\nmodel = "claude-opus-5"\n', "claude-opus-5", id="config"),
         pytest.param([], "", DEFAULT_MODEL, id="default"),
     ],
@@ -258,7 +267,9 @@ def test_d6_the_read_is_released_once_and_the_error_code_is_kept(
 ) -> None:
     """[new] D6, AC3: release runs once per read in each outcome; failures keep their code."""
     config('[orca]\nrepo = "/work/repo"\n')
-    stub_reader_workers.mode = {"success": "done", "failure": "failed", "timeout": "running"}[outcome]
+    stub_reader_workers.mode = {"success": "done", "failure": "failed", "timeout": "running"}[
+        outcome
+    ]
     args = ["import", "--path", str(png_image), "--id", "wf", "--dry-run", "--placement", placement]
 
     if outcome == "success":
@@ -316,8 +327,9 @@ def test_d7_a_key_alone_does_not_select_the_api_reader(
 
 
 def _stub_vision(monkeypatch: pytest.MonkeyPatch) -> Any:
-    from orca_planner.interfaces.cli import bootstrap
     from test_image_import import ONE_DECISION, StubVision
+
+    from orca_planner.interfaces.cli import bootstrap
 
     vision = StubVision(spec=ONE_DECISION)
     monkeypatch.setattr(bootstrap, "build_vision_reader", lambda *a, **k: vision, raising=False)
@@ -349,7 +361,11 @@ def test_d8_api_reader_setting_beats_the_worker_inside_orca(
 
 
 def test_d9_blocking_import_times_out_with_next_steps_and_releases(
-    cli: Cli, orca_env: OrcaEnv, no_key: None, stub_reader_workers: FakeReaderWorkers, png_image: Path
+    cli: Cli,
+    orca_env: OrcaEnv,
+    no_key: None,
+    stub_reader_workers: FakeReaderWorkers,
+    png_image: Path,
 ) -> None:
     """[new] D9a: --timeout 1 on a worker that never finishes -> vision_worker_timeout, released."""
     stub_reader_workers.mode = "running"
@@ -392,7 +408,11 @@ def test_d9_no_wait_returns_a_handle_and_result_reports_each_state(
 
 
 def test_d9_result_of_a_failed_job_is_an_error_envelope(
-    cli: Cli, orca_env: OrcaEnv, no_key: None, stub_reader_workers: FakeReaderWorkers, png_image: Path
+    cli: Cli,
+    orca_env: OrcaEnv,
+    no_key: None,
+    stub_reader_workers: FakeReaderWorkers,
+    png_image: Path,
 ) -> None:
     """[new] D9c, D-011: a failed job is ok:false, exit 1, vision_worker_failed with the handle."""
     stub_reader_workers.mode = "failed"
@@ -522,4 +542,3 @@ def test_d10_canned_mermaid_is_importable_as_a_diagram(cli: Cli, no_key: None) -
         "Done": "task",
         "Fix": "task",
     }
-
