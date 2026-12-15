@@ -59,10 +59,16 @@ def test_model_without_a_known_prefix_is_refused(text: str) -> None:
 
 def test_table_is_the_documented_one() -> None:
     """Kind: new. I-1."""
-    assert worker_model().MODEL_AGENTS == (("claude-", "claude"), ("gpt-", "codex"), ("codex-", "codex"))
+    assert worker_model().MODEL_AGENTS == (
+        ("claude-", "claude"),
+        ("gpt-", "codex"),
+        ("codex-", "codex"),
+    )
 
 
-def test_ac1_dispatch_passes_agent_model_and_effort(capsys: pytest.CaptureFixture[str], orca: Any) -> None:
+def test_ac1_dispatch_passes_agent_model_and_effort(
+    capsys: pytest.CaptureFixture[str], orca: Any
+) -> None:
     """Kind: new. Case 1 / AC-1."""
     single()
     make_plan(capsys)
@@ -80,7 +86,9 @@ def test_ac1_dispatch_passes_agent_model_and_effort(capsys: pytest.CaptureFixtur
     assert (record["agent"], record["model"]) == ("claude", "claude-sonnet-5-5")
 
 
-@pytest.mark.parametrize("form", [["--agent", "claude"], ["--agent=claude"]], ids=["separate", "joined"])
+@pytest.mark.parametrize(
+    "form", [["--agent", "claude"], ["--agent=claude"]], ids=["separate", "joined"]
+)
 def test_agent_flag_is_a_usage_error_naming_model(
     capsys: pytest.CaptureFixture[str], orca: Any, form: list[str]
 ) -> None:

@@ -34,4 +34,4 @@ def test_readme_and_cheatsheet_document_the_command_and_the_settings() -> None:
         text = path.read_text()
         assert "orca start" in text, path.name
         assert "placement" in text, path.name
-        assert "coordinator_agent" in text, path.name
+        assert "coordinator_model" in text, path.name

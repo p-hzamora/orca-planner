@@ -126,8 +126,7 @@ def test_start_prints_a_text_receipt(started: Started, capsys: pytest.CaptureFix
     assert lines[0] == "Coordinator workspace plan-csv (plan csv)"
     assert "  worktree: wt_1" in lines
     assert "  terminal: term_1" in lines
-    assert "  agent: claude" in lines
-    assert "  model: claude-sonnet-5-5" in lines
+    assert "  agent: claude model claude-sonnet-5-5" in lines
     assert "  launched: yes" in lines
     assert not any("no agent was launched" in line for line in lines)
     assert f"  store: {Path(started.flow.db).resolve()}" in lines
