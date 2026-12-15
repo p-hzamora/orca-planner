@@ -15,10 +15,10 @@ from orca_planner.bounded_context.planning.application.handlers.commands.orca_st
 )
 from orca_planner.exceptions.base import PlannerError
 from orca_planner.exceptions.planning_errors import (
-    InvalidCoordinatorSettings,
     InvalidPlacement,
     MissingOrcaRepo,
-    MissingWorkerAgent,
+    MissingWorkerModel,
+    UnknownWorkerModel,
 )
 from orca_planner.interfaces.cli.bootstrap import CliState
 from orca_planner.interfaces.cli.commands.plan_commands import describe
@@ -42,7 +42,9 @@ def execute(ctx: typer.Context, command: Reconcile) -> None:
 def _translated(error: PlannerError) -> PlannerError:
     """Surface a domain reason as the CLI's usage or settings error, keeping its code."""
     metadata = {**error.metadata, "domain_code": error.error_code}
-    if isinstance(error, (MissingWorkerAgent, MissingOrcaRepo)):
+    if isinstance(error, (MissingWorkerModel, UnknownWorkerModel)):
+        return InvalidUsage(error.message, metadata, next_steps=error.next_steps)
+    if isinstance(error, MissingOrcaRepo):
         return InvalidUsage(error.message, metadata)
     return InvalidOrcaSetting(error.message, metadata)
 
@@ -62,17 +64,20 @@ def dispatch(
             "Defaults to repo under the orca table in .orca-planner/config.toml."
         ),
     ] = None,
-    agent: Annotated[
+    model: Annotated[
         str | None,
         typer.Option(
-            help="Orca agent ID for the worker, such as claude. Defaults to the task's worker "
-            "agent, then agent under the orca table in .orca-planner/config.toml."
+            help="Model the worker runs on, such as claude-sonnet-5-5; orca-planner derives "
+            "the Orca agent from it (claude-* -> claude, gpt-*/codex-* -> codex). Defaults to "
+            "the workflow node's worker model, then the step's, then model under the orca "
+            "table in .orca-planner/config.toml."
         ),
     ] = None,
     effort: Annotated[
         str | None,
         typer.Option(
-            help="Effort level passed to the worker. Defaults to the task's worker effort."
+            help="Effort level passed to the worker with its model. Defaults to the task's "
+            "worker effort, then effort under the orca table."
         ),
     ] = None,
     base: Annotated[
@@ -100,7 +105,7 @@ def dispatch(
         assignment=assignment,
         run=run,
         repo=repo,
-        agent=agent,
+        model=model,
         base=base,
         effort=effort,
         placement=placement,
@@ -108,7 +113,7 @@ def dispatch(
     )
     try:
         execute(ctx, command)
-    except (MissingWorkerAgent, MissingOrcaRepo, InvalidPlacement) as error:
+    except (MissingWorkerModel, UnknownWorkerModel, MissingOrcaRepo, InvalidPlacement) as error:
         raise _translated(error) from error
 
 
@@ -144,7 +149,7 @@ def start(
     )
     try:
         dto = asyncio.run(handlers.start.handle(command))
-    except (MissingWorkerAgent, MissingOrcaRepo, InvalidCoordinatorSettings) as error:
+    except (MissingWorkerModel, UnknownWorkerModel, MissingOrcaRepo) as error:
         raise _translated(error) from error
     emit(WorkspaceReceiptResponse.model_validate(dto), workspace_text)
 

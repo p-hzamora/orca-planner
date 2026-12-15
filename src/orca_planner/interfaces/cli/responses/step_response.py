@@ -22,7 +22,7 @@ class OptionalToolResponse(Response):
 
 
 class WorkerResponse(Response):
-    agent: str | None = None
+    model: str | None = None
     effort: str | None = None
 
 

@@ -96,7 +96,7 @@ def describe(entry: StepEntryResponse) -> str:
     if step.worker is not None:
         parts = [
             f"{name} {value}"
-            for name, value in (("agent", step.worker.agent), ("effort", step.worker.effort))
+            for name, value in (("model", step.worker.model), ("effort", step.worker.effort))
             if value is not None
         ]
         lines.append(f"Worker: {', '.join(parts)}" if parts else "Worker: none")
