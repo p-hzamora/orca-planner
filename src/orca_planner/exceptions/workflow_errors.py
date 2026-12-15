@@ -127,14 +127,56 @@ class InvalidImportDiagram(DomainException):
 class VisionUnavailable(InfrastructureException):
     __error_code__ = "vision_unavailable"
     next_steps: tuple[str, ...] = (
-        "Set ORCA_PLANNER_VISION_PROVIDER=anthropic and ANTHROPIC_API_KEY, in the environment "
+        "Run inside an Orca workspace: an Orca worker reads the image with your Claude "
+        "subscription, no API key needed.",
+        'Or set reader = "api" under [vision] in .orca-planner/config.toml, with '
+        "ORCA_PLANNER_VISION_PROVIDER=anthropic and ANTHROPIC_API_KEY set in the environment "
         "or the --env-file.",
-        "Install the provider extra: pip install 'orca-planner[vision]'.",
+        "Install the provider extra for the API reader: pip install 'orca-planner[vision]'.",
         "Or import an SVG export, which is read without a model, or use --diagram.",
     )
 
     def __init__(self, message: str, reason: str, provider: str | None = None) -> None:
         super().__init__(message, {"reason": reason, "provider": provider})
+
+
+class VisionWorkerFailed(ApplicationException):
+    __error_code__ = "vision_worker_failed"
+    __http_error__ = 502
+    next_steps = (
+        "Run the import again; if it keeps failing, export the diagram as a clearer, "
+        "higher-resolution image.",
+        "Or write the flowchart yourself and import it with "
+        "'orca-planner import --diagram FILE.mmd'; run with --dry-run first to see the format.",
+        'Or configure the API reader: [vision] reader = "api" in .orca-planner/config.toml, '
+        "with ANTHROPIC_API_KEY set.",
+    )
+
+    def __init__(self, message: str, reason: str, handle: str | None = None) -> None:
+        super().__init__(message, {"reason": reason, "handle": handle, "status": "failed"})
+
+
+class VisionWorkerTimeout(ApplicationException):
+    __error_code__ = "vision_worker_timeout"
+    __http_error__ = 504
+    next_steps = (
+        "Run the import again with a larger --timeout SECONDS (default 300).",
+        "Or start the read with --no-wait and poll it with 'orca-planner import --result HANDLE'.",
+    )
+
+    def __init__(self, timeout_seconds: float, handle: str | None = None) -> None:
+        super().__init__(
+            f"The Orca worker did not finish reading the image within {timeout_seconds:g} seconds.",
+            {"timeout_seconds": timeout_seconds, "handle": handle},
+        )
+
+
+class InvalidReadHandle(DomainException):
+    __error_code__ = "invalid_read_handle"
+    next_steps = ("Pass the handle printed by 'orca-planner import --path FILE --no-wait'.",)
+
+    def __init__(self, handle: str) -> None:
+        super().__init__(f"{handle!r} is not a valid read handle.", {"handle": handle})
 
 
 class RasterizerUnavailable(VisionUnavailable):

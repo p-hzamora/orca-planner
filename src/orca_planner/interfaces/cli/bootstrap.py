@@ -1,4 +1,5 @@
 import os
+import shutil
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -99,6 +100,9 @@ from orca_planner.bounded_context.planning.infrastructure.outbound.workflow.work
 from orca_planner.bounded_context.workflow.application.handlers.image_import_handlers import (
     ImageImportService,
 )
+from orca_planner.bounded_context.workflow.application.handlers.image_read_handlers import (
+    ImageReadService,
+)
 from orca_planner.bounded_context.workflow.application.handlers.step_handlers import StepService
 from orca_planner.bounded_context.workflow.application.handlers.workflow_handlers import (
     WorkflowService,
@@ -109,14 +113,34 @@ from orca_planner.bounded_context.workflow.application.ports.i_diagram_reader im
     ISvgDiagramReader,
     IVisionDiagramReader,
 )
+from orca_planner.bounded_context.workflow.application.ports.i_reader_workers import (
+    IReaderWorkers,
+    ReaderConfig,
+)
+from orca_planner.bounded_context.workflow.domain.services.reader_selection import (
+    ReaderSelection,
+)
+from orca_planner.bounded_context.workflow.domain.value_objects.reader_kind import (
+    ReaderKind,
+    ReaderSetting,
+)
+from orca_planner.bounded_context.workflow.domain.value_objects.reader_placement import (
+    ReaderPlacement,
+)
 from orca_planner.bounded_context.workflow.infrastructure.outbound.mermaid_diagram_reader import (
     MermaidDiagramReaderAdapter,
+)
+from orca_planner.bounded_context.workflow.infrastructure.outbound.orca_reader_worker import (
+    OrcaReaderWorkerAdapter,
 )
 from orca_planner.bounded_context.workflow.infrastructure.outbound.svg_diagram_reader import (
     SvgDiagramReaderAdapter,
 )
 from orca_planner.bounded_context.workflow.infrastructure.outbound.svg_rasterizer import (
     CairoSvgRasterizerAdapter,
+)
+from orca_planner.bounded_context.workflow.infrastructure.outbound.unavailable_vision_reader import (
+    UnavailableVisionReaderAdapter,
 )
 from orca_planner.bounded_context.workflow.infrastructure.outbound.vision_diagram_reader import (
     VisionDiagramReaderAdapter,
@@ -140,7 +164,8 @@ from orca_planner.bounded_context.workflow.infrastructure.outbound.yaml_workflow
     workflow_store,
 )
 from orca_planner.exceptions.planning_errors import InvalidPlacement, UnknownWorkerModel
-from orca_planner.interfaces.cli.errors import InvalidSettings
+from orca_planner.interfaces.cli.errors import InvalidSettings, InvalidUsage
+from orca_planner.shared.orca.runner import executable
 
 
 @dataclass(frozen=True)
@@ -242,6 +267,7 @@ class VisionSettings:
     provider: str | None = None
     model: str = DEFAULT_VISION_MODEL
     api_key: str | None = field(default=None, repr=False)
+    reader: ReaderSetting | None = None
 
 
 def build_vision_settings(
@@ -252,10 +278,21 @@ def build_vision_settings(
     only."""
     table = _project_table("vision", project=project)
     for key, value in table.items():
-        if key not in ("provider", "model") or not isinstance(value, str):
+        if key not in ("provider", "model", "reader") or not isinstance(value, str):
             raise InvalidSettings(
-                f"[vision] in {config_path(project)} takes only provider and model, as strings (got {key!r})."
+                f"[vision] in {config_path(project)} takes only provider, model and reader, "
+                f"as strings (got {key!r})."
             )
+    reader_text = table.get("reader")
+    reader: ReaderSetting | None = None
+    if reader_text is not None:
+        try:
+            reader = ReaderSetting(str(reader_text))
+        except ValueError as error:
+            raise InvalidSettings(
+                f"[vision] reader in {config_path(project)} must be one of "
+                f"{[setting.value for setting in ReaderSetting]} (got {reader_text!r})."
+            ) from error
 
     def resolve(variable: str, key: str) -> str | None:
         value = os.getenv(variable) or env_file_values.get(variable) or table.get(key)
@@ -270,6 +307,7 @@ def build_vision_settings(
         provider=provider,
         model=resolve("ORCA_PLANNER_VISION_MODEL", "model") or DEFAULT_VISION_MODEL,
         api_key=os.getenv("ANTHROPIC_API_KEY") or env_file_values.get("ANTHROPIC_API_KEY") or None,
+        reader=reader,
     )
 
 
@@ -290,17 +328,136 @@ def build_diagram_text_reader() -> IDiagramTextReader:
     return MermaidDiagramReaderAdapter()
 
 
+DEFAULT_READER_MODEL: Final[str] = "claude-sonnet-5-5"
+ORCA_ENVIRONMENT_MARKERS: Final = ("ORCA_TERMINAL_HANDLE", "ORCA_DEV_REPO_ROOT", "ORCA_CLI_COMMAND")
+
+
+@dataclass(frozen=True)
+class ReaderOptions:
+    """The reader flags of one `import` invocation, as typed."""
+
+    model: str | None = None
+    placement: str | None = None
+    force_worker: bool = False
+
+
+@dataclass(frozen=True)
+class OrcaFacts:
+    """What this process can tell about Orca."""
+
+    executable_found: bool
+    in_orca: bool
+
+    @property
+    def available(self) -> bool:
+        """Whether an Orca worker can be started from here."""
+        return self.executable_found and self.in_orca
+
+
+def detect_orca(env: Mapping[str, str]) -> OrcaFacts:
+    """Look for the Orca command and for signs that this process runs inside Orca."""
+    return OrcaFacts(
+        executable_found=shutil.which(executable()) is not None,
+        in_orca=any(env.get(name) for name in ORCA_ENVIRONMENT_MARKERS),
+    )
+
+
+def resolve_reader_model(flag: str | None, defaults: OrcaDefaultsDto) -> WorkerModel:
+    """The reader's model: the flag, then `[orca] model`, then the default.
+
+    Raises:
+        InvalidUsage: When the flag is not a known model id.
+    """
+    if flag is not None:
+        try:
+            return WorkerModel.parse(flag)
+        except UnknownWorkerModel as error:
+            raise InvalidUsage(
+                f"--model {flag!r} is not a known model id.",
+                {"domain_code": error.error_code},
+                next_steps=error.next_steps,
+            ) from error
+    return WorkerModel.parse(defaults.model or DEFAULT_READER_MODEL)
+
+
+def resolve_reader_placement(flag: str | None, *, project: Path | None = None) -> ReaderPlacement:
+    """The reader's placement: the flag, then an explicit `[orca] placement`, then current.
+
+    Raises:
+        InvalidUsage: When the flag names no placement.
+    """
+    text = flag if flag is not None else _project_table("orca", project=project).get("placement")
+    if text is None:
+        return ReaderPlacement.CURRENT
+    try:
+        return ReaderPlacement(str(text))
+    except ValueError as error:
+        raise InvalidUsage(
+            f"--placement must be one of child, current, top-level (got {text!r})."
+        ) from error
+
+
+def resolve_reader_config(options: ReaderOptions, *, project: Path | None = None) -> ReaderConfig:
+    """Model, derived agent, placement and repo of the worker that reads an image.
+
+    Raises:
+        InvalidUsage: On an unknown model or placement, or top-level with no `[orca] repo`.
+    """
+    defaults = build_orca_defaults(project=project)
+    model = resolve_reader_model(options.model, defaults)
+    placement = resolve_reader_placement(options.placement, project=project)
+    if placement.needs_repo and not defaults.repo:
+        raise InvalidUsage(
+            "--placement top-level needs repo under [orca] in .orca-planner/config.toml.",
+            next_steps=(
+                "Set repo under [orca] in .orca-planner/config.toml, or use --placement current "
+                "or child.",
+            ),
+        )
+    return ReaderConfig(model=model.id, agent=model.agent, placement=placement, repo=defaults.repo)
+
+
+def build_reader_workers() -> IReaderWorkers:
+    return OrcaReaderWorkerAdapter()
+
+
 def build_image_import(
-    settings: VisionSettings, *, project: Path | None = None
+    settings: VisionSettings,
+    options: ReaderOptions | None = None,
+    *,
+    project: Path | None = None,
 ) -> ImageImportService:
+    options = options or ReaderOptions()
     workflows = build_workflows(project=project)
+    kind = (
+        ReaderKind.WORKER
+        if options.force_worker
+        else ReaderSelection.choose(
+            orca_available=detect_orca(os.environ).available,
+            reader_setting=settings.reader,
+            key_present=settings.api_key is not None,
+        )
+    )
+    reads: ImageReadService | None = None
+    vision_reader: IVisionDiagramReader
+    match kind:
+        case ReaderKind.WORKER:
+            reads = ImageReadService(
+                build_reader_workers(), lambda: resolve_reader_config(options, project=project)
+            )
+            vision_reader = UnavailableVisionReaderAdapter()
+        case ReaderKind.API:
+            vision_reader = build_vision_reader(settings)
+        case ReaderKind.NONE:
+            vision_reader = UnavailableVisionReaderAdapter()
     return ImageImportService(
         steps=workflows.steps.store,
         workflows=workflows.store,
         svg_reader=build_svg_reader(),
-        vision_reader=build_vision_reader(settings),
+        vision_reader=vision_reader,
         rasterizer=build_rasterizer(),
         text_reader=build_diagram_text_reader(),
+        reads=reads,
     )
 
 
@@ -470,10 +627,12 @@ class CliState:
             project=(self.project or Path.cwd()).resolve(),
         )
 
-    def build_image_import(self) -> ImageImportService:
+    def build_image_import(self, options: ReaderOptions | None = None) -> ImageImportService:
         """The image import service; builds no planning adapter and creates no plan store."""
         return build_image_import(
-            build_vision_settings(self._env_values(), project=self.project), project=self.project
+            build_vision_settings(self._env_values(), project=self.project),
+            options,
+            project=self.project,
         )
 
     def build(self) -> Handlers:
