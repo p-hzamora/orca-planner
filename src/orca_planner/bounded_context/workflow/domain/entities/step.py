@@ -47,14 +47,18 @@ PROFILES: dict[str, Profile] = {
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Worker:
-    """Who should run a task: an Orca agent id and an effort level. A suggestion only."""
+    """Who should run a task: a model id and an effort level. A suggestion only."""
 
-    agent: str | None = None
+    model: str | None = None
     effort: str | None = None
 
     def problems(self, label: str = "worker") -> list[str]:
+        """Checks `model` and `effort` are text and non-blank.
+
+        The model text is opaque; it is not mapped to an agent here.
+        """
         found: list[str] = []
-        for name in ("agent", "effort"):
+        for name in ("model", "effort"):
             value: object = getattr(self, name)
             if value is None:
                 continue

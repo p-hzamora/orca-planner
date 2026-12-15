@@ -22,7 +22,7 @@ class OptionalToolDto(FrozenObject):
 
 
 class WorkerDto(FrozenObject):
-    agent: str | None = None
+    model: str | None = None
     effort: str | None = None
 
 

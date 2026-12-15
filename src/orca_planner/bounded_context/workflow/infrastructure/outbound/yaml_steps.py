@@ -59,29 +59,37 @@ def _strings(value: object, name: str, problems: list[str]) -> tuple[str, ...]:
 
 
 def read_worker(value: object, problems: list[str]) -> Worker | None:
-    """`worker: {agent, effort}`; absent is None, and an empty map is an empty Worker."""
+    """`worker: {model, effort}`; absent is None, and an empty map is an empty Worker.
+
+    A legacy `agent` key is rejected with one problem naming `worker.model`.
+    """
     if value is None:
         return None
     if not isinstance(value, dict):
-        problems.append("worker must be a map with agent and effort")
+        problems.append("worker must be a map with model and effort")
         return None
-    if unknown := sorted(str(k) for k in set(value) - {"agent", "effort"}):
+    if "agent" in value:
+        problems.append(
+            "worker.agent was replaced by worker.model: set worker.model to a model id "
+            "such as claude-sonnet-5-5"
+        )
+    if unknown := sorted(str(k) for k in set(value) - {"agent", "model", "effort"}):
         problems.append(f"worker has unknown keys {unknown}")
     texts: dict[str, str | None] = {}
-    for name in ("agent", "effort"):
+    for name in ("model", "effort"):
         item = value.get(name)
         if item is not None and not isinstance(item, str):
             problems.append(f"worker.{name} must be text")
             item = None
         texts[name] = item
-    return Worker(agent=texts["agent"], effort=texts["effort"])
+    return Worker(model=texts["model"], effort=texts["effort"])
 
 
 def encode_worker(worker: Worker) -> dict[str, str]:
     """Only the keys the worker sets."""
     return {
         name: value
-        for name, value in (("agent", worker.agent), ("effort", worker.effort))
+        for name, value in (("model", worker.model), ("effort", worker.effort))
         if value is not None
     }
 
