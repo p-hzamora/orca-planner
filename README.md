@@ -278,12 +278,23 @@ writes `STEP_ID@2`, since the workflow pins version 1), then pin the new version
 `workflow edit`. See [`docs/import-from-image.md`](docs/import-from-image.md) for the whole
 walk-through, the error codes and how the feature is tested.
 
-An SVG with drawn shapes and text is read locally, without a model. Any other image is sent to
-the vision model you configure: set `ORCA_PLANNER_VISION_PROVIDER=anthropic` and
-`ANTHROPIC_API_KEY`, and install the extra in this checkout with `uv sync --locked --extra vision` (add
-`--extra svg-raster` to rasterise an SVG that has no shapes to read).
-Without a provider such an image fails with `vision_unavailable`. Image never leaves the
-machine except to the configured model provider. The image itself is not stored.
+An SVG with drawn shapes and text is read locally, without a model. Any other image is read by
+one of two readers:
+
+- **Worker reader** (default inside an Orca workspace): one Orca worker opens the image, writes
+  a Mermaid flowchart, and `import` feeds it to the `--diagram` path. It needs no API key. The
+  image goes to the Orca worker's Claude session (your subscription), not to the API.
+  `--model` picks the worker's model (else `[orca] model`, else `claude-sonnet-5-5`),
+  `--placement child|current|top-level` where it runs (default `current`; an explicit
+  `[orca] placement` is honoured), `--timeout SECONDS` how long to wait (default 300), and
+  `--no-wait` prints a handle to collect later with `--result HANDLE`.
+- **API reader** (explicit opt-in): set `reader = "api"` under `[vision]`, plus
+  `ORCA_PLANNER_VISION_PROVIDER=anthropic` and `ANTHROPIC_API_KEY`, and install the extra with
+  `uv sync --locked --extra vision` (add `--extra svg-raster` to rasterise an SVG that has no
+  shapes). Then the image is sent to the Anthropic API.
+
+Outside Orca, with no `reader = "api"` and key, a raster image fails with `vision_unavailable`
+and next steps naming both options. The image itself is not stored.
 
 ## Programs: plans linked by outputs
 

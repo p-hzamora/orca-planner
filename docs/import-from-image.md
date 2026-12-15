@@ -16,9 +16,12 @@ command from its Workflows page ("Import from image").
   gap, not an error. `step show` returns `gaps`, and `workflow show` and `workflow validate`
   warn "N step(s) have no prompt yet". `plan create` refuses such a workflow with
   `incomplete_step`, so a plan never runs an empty prompt.
-- New settings for the vision model: `ORCA_PLANNER_VISION_PROVIDER`,
-  `ORCA_PLANNER_VISION_MODEL` and `ANTHROPIC_API_KEY`, and two optional extras, `vision` and
-  `svg-raster`.
+- Raster images are read by an **Orca worker** on your Claude subscription, with no API key.
+  New options `--model`, `--placement`, `--timeout`, `--no-wait` and `--result`, and a new
+  `[vision] reader` setting (`worker` or `api`).
+- The API-key vision adapter stays as an optional alternative (the API reader): settings
+  `ORCA_PLANNER_VISION_PROVIDER`, `ORCA_PLANNER_VISION_MODEL`, `ANTHROPIC_API_KEY`, and two
+  optional extras, `vision` and `svg-raster`.
 
 ## Use it
 
@@ -128,19 +131,47 @@ Inspector does both writes for you.
 ## Where the image goes
 
 An SVG with drawn shapes and text is parsed locally, with no network call. Every other image
-(and an SVG with no shapes, after it is rasterised) is sent to the configured vision model.
-Image never leaves the machine except to the configured model provider. The image is not stored
-or logged; only the extracted workflow and steps are saved.
+(and an SVG with no shapes, after it is rasterised) is read by one of two readers:
 
-Configure the provider (the only one supported is `anthropic`):
+- **Worker reader.** Default when the command runs inside an Orca workspace (the `orca`
+  executable is found and `ORCA_*` variables are set). `import` copies the image to a temporary
+  directory outside any repository and starts one Orca worker (a Claude Code agent) with a fixed
+  brief: open the image, extract the nodes (task, decision, approval or terminal, by shape),
+  labels, edges and branch labels, write the Mermaid flowchart to a file, and check it with
+  `orca-planner import --diagram FILE --dry-run`. `import` then reads the file back and runs the
+  normal `--diagram` path itself, so the worker never saves anything. **The image goes to the
+  Orca worker's Claude session (your subscription), not to the API.** No key, no paid API call.
+- **API reader.** Only when you set `reader = "api"` under `[vision]` and provide
+  `ANTHROPIC_API_KEY`. The image is sent to the Anthropic API. A key alone does not select it.
+
+The image is not stored or logged by orca-planner; the temporary directory is removed after the
+read, and a child or top-level worktree the worker opened is removed once its diagram is read
+back (a `current` worker opens none).
+
+### Worker options
+
+| Option | Meaning | Default |
+| --- | --- | --- |
+| `--model ID` | model of the reading worker | `[orca] model`, else `claude-sonnet-5-5` |
+| `--placement child\|current\|top-level` | where the worker runs; `top-level` needs `[orca] repo` | `[orca] placement` if set explicitly, else `current` (the reader changes no repository file) |
+| `--timeout SECONDS` | how long to wait for the worker (error `vision_worker_timeout`) | 300 |
+| `--no-wait` | start the read and print its handle, without waiting | wait |
+| `--result HANDLE` | collect a read started with `--no-wait`: `running`, `done` or `failed` | — |
+
+The GUI uses `--no-wait` and polls `--result`, so its dialog can show "reading the image" and
+then the usual preview, edit and save steps.
+
+### Choose the reader
 
 | Setting | Environment / `--env-file` | `.orca-planner/config.toml` | Default |
 | --- | --- | --- | --- |
-| provider | `ORCA_PLANNER_VISION_PROVIDER` | `[vision] provider` | unset: raster images fail with `vision_unavailable` |
-| model | `ORCA_PLANNER_VISION_MODEL` | `[vision] model` | `claude-sonnet-5-5` |
+| reader | — | `[vision] reader` = `"worker"` or `"api"` | unset: worker reader inside Orca, else none |
+| API provider | `ORCA_PLANNER_VISION_PROVIDER` | `[vision] provider` | unset (API reader only; `anthropic` is the only value) |
+| API model | `ORCA_PLANNER_VISION_MODEL` | `[vision] model` | `claude-sonnet-5-5` |
 | API key | `ANTHROPIC_API_KEY` | — (never stored in config) | — |
 
-The SDKs are optional extras:
+`[vision] model` is the API reader's model; the worker's model is `--model` / `[orca] model`.
+The API reader's SDKs are optional extras:
 
 ```sh
 uv sync --locked --extra vision --extra svg-raster
@@ -157,7 +188,9 @@ that has no shapes to read. Files over 5 MiB are refused with `image_too_large`.
 | `image_too_large` | 2 | The file is over 5 MiB. |
 | `unsupported_image_format` | 1 | The content is not PNG, JPEG, WEBP, GIF or SVG (`.txt`, HEIC, PDF, a text file named `.png`, ...). |
 | `no_workflow_found` | 1 | No task, decision or approval node was found. Try a clearer image, or `--diagram`. |
-| `vision_unavailable` | 1 | A raster image (or a shapeless SVG) with no provider, no API key, no SDK, no rasteriser, or a failed provider call (`metadata.reason`). |
+| `vision_unavailable` | 1 | A raster image (or a shapeless SVG) and no usable reader: outside Orca, and no `reader = "api"` with key, SDK or rasteriser (`metadata.reason`). Its next steps name both options. |
+| `vision_worker_failed` | 1 | The Orca worker could not read the image, or `--result` has an unknown or failed handle. |
+| `vision_worker_timeout` | 1 | The worker did not finish within `--timeout`. |
 | `workflow_exists`, `step_exists` | 1 | The id is taken; pass another `--id`. |
 | `confirmation_required` | 2 | A save without `--yes`. |
 | `incomplete_step` | 1 | `plan create` from a workflow whose steps have empty prompts. |
@@ -167,7 +200,7 @@ uv run orca-planner import --path missing.png --dry-run    # unreadable_image, e
 echo hi > notes.txt
 uv run orca-planner import --path notes.txt --dry-run      # unsupported_image_format, exit 1
 uv run orca-planner import --path tests/fixtures/images/one-decision.png --dry-run
-                                                           # vision_unavailable (no provider), exit 1
+                                      # outside Orca, no API reader: vision_unavailable, exit 1
 ```
 
 ## For developers
@@ -181,18 +214,26 @@ application layers import no SVG, HTTP or provider code:
 | `ExtractedDiagram`, `ExtractedNode`, `ExtractedEdge`, `ShapeKind`, `ImportWarning` | `bounded_context/workflow/domain/entities/extracted_diagram.py` |
 | Factory: extracted diagram → workflow + placeholder steps | `bounded_context/workflow/domain/services/image_import.py` |
 | Ports (`ISvgDiagramReader`, `IVisionDiagramReader`, `IImageRasterizer`) | `bounded_context/workflow/application/ports/i_diagram_reader.py` |
+| Reader worker port (`IReaderWorkers`) and use case (`ImageReadService`) | `bounded_context/workflow/application/` |
+| Reader choice (`ReaderSelection`) and brief (`reader_brief.build`) | `bounded_context/workflow/domain/services/reader_selection.py`, `reader_brief.py` |
+| Worker adapter (`OrcaReaderWorkerAdapter`, reuses the planning Orca placement mapping) | `bounded_context/workflow/infrastructure/outbound/orca_reader_worker.py` |
 | Adapters (SVG, vision, Cairo rasteriser, Mermaid reader) | `bounded_context/workflow/infrastructure/outbound/` |
 | Command and wiring | `interfaces/cli/commands/import_commands.py`, `interfaces/cli/bootstrap.py` |
 
 Reading order: a parseable SVG uses the SVG reader only; an SVG with no shapes is rasterised
-and sent to the vision reader; a raster image goes to the vision reader. Steps are written
+and read by the selected reader; a raster image goes to the selected reader (worker or API). The
+worker's Mermaid goes through the same `--diagram` path (`ImageImportService.import_diagram`):
+the diagram-to-workflow logic exists once. Steps are written
 before the workflow, and a failed write removes what the command already wrote.
 
 ### How it is verified
 
 Tests use committed fixtures in `tests/fixtures/images/` (`linear.svg`, `one-decision.png`,
-`hexagon.svg`, `blank.svg`, `malformed.svg`, `entity.svg`) and a stub vision reader and
-rasteriser wired through the composition root, so no test calls a provider. They cover the
+`hexagon.svg`, `blank.svg`, `malformed.svg`, `entity.svg`) and a stub vision reader, rasteriser
+and Orca reader worker wired through the composition root, so no test calls a provider or starts
+a real worker. They assert the worker brief, the Orca selector per placement, the cleanup of
+child and top-level worktrees, the model precedence, reader selection and the `--diagram`
+hand-off. They cover the
 linear SVG (zero vision calls), the PNG with one decision (branch labels, one vision call),
 the error cases above, `--dry-run` writing nothing, `--diagram`, id rules, unknown shapes,
 `incomplete_step` and the privacy sentence in these docs.
@@ -207,5 +248,5 @@ uv run lint-imports
 ```
 
 `lint-imports` keeps the contract "Workflow domain and application do not import the diagram
-parser". A real provider call is not part of the test suite; it needs a key and the `vision`
-extra.
+parser". A real worker or provider call is not part of the test suite; manual live checks are
+optional.

@@ -10,7 +10,7 @@ orca-planner workflow promote ID@V --yes
 orca-planner workflow export ID[@V] --output FILE --yes
 orca-planner workflow import FILE [--user] --yes
 orca-planner workflow delete ID[@V] [--user] [--force] --yes
-orca-planner import --path IMAGE|--diagram FILE [--id ID] [--name NAME] [--dry-run] --yes
+orca-planner import --path IMAGE|--diagram FILE [--id ID] [--name NAME] [--dry-run] [--model ID] [--placement P] [--timeout S] [--no-wait | --result HANDLE] --yes
 ```
 
 Nothing is built in: users write their own workflows. `examples/feature-tdd/` in the
@@ -44,9 +44,14 @@ circles approvals; start/end ovals are dropped; other shapes become tasks with a
 `unknown_shape` warning. `--dry-run` prints `mermaid`, `nodes`, `edges`, `warnings` and saves
 nothing; `--diagram FILE` saves an edited copy of that Mermaid instead of an image.
 
-Image never leaves the machine except to the configured model provider. A parseable SVG is read
-locally; other images go to `ORCA_PLANNER_VISION_PROVIDER` (`anthropic`, with
-`ANTHROPIC_API_KEY`), else `vision_unavailable`. Other errors: `unreadable_image`,
+A parseable SVG is read locally. Other images are read by the worker reader (default inside
+Orca): one Orca worker writes a Mermaid flowchart, which goes through `--diagram`. The image goes
+to the Orca worker's Claude session (subscription), not to the API; no key needed. Options:
+`--model` (else `[orca] model`, else `claude-sonnet-5-5`), `--placement` (default `current`),
+`--timeout` (default 300, else `vision_worker_timeout`), `--no-wait` (prints a handle) and
+`--result HANDLE` (`running|done|failed`). The API reader is opt-in: `[vision] reader = "api"`
+with `ANTHROPIC_API_KEY`. Outside Orca without it: `vision_unavailable`, whose next steps name
+both options. Other errors: `vision_worker_failed`, `unreadable_image`,
 `image_too_large`, `unsupported_image_format`, `no_workflow_found`, `workflow_exists`,
 `step_exists`.
 

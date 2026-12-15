@@ -152,7 +152,8 @@ Where settings come from (first match wins):
 | backend | `--backend` | `ORCA_PLANNER_BACKEND` | `ORCA_PLANNER_BACKEND` | `[storage] backend` | `file` |
 | store | `--store` | `ORCA_PLANNER_STORE` | `ORCA_PLANNER_STORE` | `[storage] path` (only for that backend) | `.orca-planner` or `.orca-planner/plans.sqlite3` |
 | user workflow store | — | `ORCA_PLANNER_HOME` | — | — | `~/.orca-planner` |
-| vision provider (`import`) | — | `ORCA_PLANNER_VISION_PROVIDER` | `ORCA_PLANNER_VISION_PROVIDER` | `[vision] provider` | unset (`anthropic` is the only value) |
+| vision reader (`import`) | — | — | — | `[vision] reader` | unset: worker inside Orca (`worker` \| `api`) |
+| vision provider (`import`, API reader) | — | `ORCA_PLANNER_VISION_PROVIDER` | `ORCA_PLANNER_VISION_PROVIDER` | `[vision] provider` | unset (`anthropic` is the only value) |
 | vision model (`import`) | — | `ORCA_PLANNER_VISION_MODEL` | `ORCA_PLANNER_VISION_MODEL` | `[vision] model` | `claude-sonnet-5-5` |
 | vision API key (`import`) | — | `ANTHROPIC_API_KEY` | `ANTHROPIC_API_KEY` | — (never in config) | — |
 
@@ -264,7 +265,7 @@ checkout, `orca-ide` on Linux, `orca` elsewhere. Create a Run first with
 
 | Command | Flags | What it does |
 | --- | --- | --- |
-| `import` | `--path IMAGE` or `--diagram FILE`, `--id ID`, `--name NAME`, `--dry-run`, `--yes` | Reads a PNG, JPEG, WEBP, GIF or SVG diagram (format from the content) and saves a draft workflow `ID@1` in the **user** store, with one placeholder step `ID-NODE@1` per node: empty prompt, no `done_when`. Rectangle → task, diamond → decision (branch labels kept), circle → approval; start/end ovals are dropped; other shapes become tasks with an `unknown_shape` warning. `--dry-run` prints the Mermaid, nodes, edges and warnings and saves nothing (no `--yes` needed). `--diagram` saves an edited dry-run Mermaid instead of an image. Id defaults to the file name slugged. |
+| `import` | `--path IMAGE` or `--diagram FILE`, `--id ID`, `--name NAME`, `--dry-run`, `--model`, `--placement`, `--timeout`, `--no-wait`, `--result HANDLE`, `--yes` | Reads a PNG, JPEG, WEBP, GIF or SVG diagram (format from the content) and saves a draft workflow `ID@1` in the **user** store, with one placeholder step `ID-NODE@1` per node: empty prompt, no `done_when`. Rectangle → task, diamond → decision (branch labels kept), circle → approval; start/end ovals are dropped; other shapes become tasks with an `unknown_shape` warning. `--dry-run` prints the Mermaid, nodes, edges and warnings and saves nothing (no `--yes` needed). `--diagram` saves an edited dry-run Mermaid instead of an image. Id defaults to the file name slugged. |
 
 ```sh
 orca-planner import --path tests/fixtures/images/linear.svg --dry-run
@@ -272,9 +273,13 @@ orca-planner import --path tests/fixtures/images/linear.svg --id linear --yes
 orca-planner step show linear-a --json        # "prompt": "", "gaps": ["prompt", "done_when"]
 ```
 
-A parseable SVG is read locally; any other image goes to the vision provider (settings above;
-`uv sync --locked --extra vision`, and `--extra svg-raster` for SVGs with no shapes). Image
-never leaves the machine except to the configured model provider. It is not stored.
+A parseable SVG is read locally. Any other image is read by the worker reader (default inside
+Orca: one Orca worker on your subscription, model `--model` / `[orca] model` / `claude-sonnet-5-5`,
+placement default `current`) or by the API reader (`[vision] reader = "api"` plus
+`ANTHROPIC_API_KEY`; `uv sync --locked --extra vision`, and `--extra svg-raster` for SVGs with
+no shapes). The image goes to the Orca worker's Claude session (subscription), not to the API,
+unless the API reader is configured. Neither stores it. Outside Orca with no API reader:
+`vision_unavailable`.
 `workflow show` and `workflow validate` warn "N step(s) have no prompt yet", and `plan create`
 refuses the workflow with `incomplete_step` until each step is filled (`step edit` writes
 `@2`; repin it with `workflow edit`). Details: [import-from-image.md](import-from-image.md).
@@ -509,7 +514,8 @@ recall = "noesis search --json {query}" # {query}, {limit}
 remember = "noesis remember --file {path}"
 
 [vision]                                # orca-planner import of a raster image
-provider = "anthropic"                  # unset: raster images fail with vision_unavailable
+reader = "worker"                       # worker (Orca, subscription) | api; unset: worker inside Orca
+provider = "anthropic"                  # API reader only
 model = "claude-sonnet-5-5"
 
 [orca]                                  # defaults for orca dispatch, instructions and orca start
