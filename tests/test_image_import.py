@@ -12,6 +12,7 @@ a clear reason instead of breaking collection.
 """
 
 import importlib
+import inspect
 import json
 import os
 import re
@@ -131,7 +132,29 @@ def stubs(monkeypatch: pytest.MonkeyPatch) -> Stubs:
     monkeypatch.setattr(
         bootstrap, "build_rasterizer", lambda *a, **k: installed.rasterizer, raising=False
     )
+    _inject_into_service(monkeypatch, installed)
     return installed
+
+
+def _inject_into_service(monkeypatch: pytest.MonkeyPatch, installed: Stubs) -> None:
+    """Swap the vision reader and rasteriser at the service seam (contract: `ImageImportService`
+    takes `vision_reader` and `rasterizer`), whichever way the composition root builds them."""
+    handlers = importlib.import_module(
+        "orca_planner.bounded_context.workflow.application.handlers.image_import_handlers"
+    )
+    original = handlers.ImageImportService.__init__
+
+    signature = inspect.signature(original)
+
+    def init(self: Any, *args: Any, **kwargs: Any) -> None:
+        bound = signature.bind(self, *args, **kwargs)
+        bound.arguments["vision_reader"] = installed.vision
+        bound.arguments["rasterizer"] = installed.rasterizer
+        if "reads" in signature.parameters:
+            bound.arguments["reads"] = None
+        original(*bound.args, **bound.kwargs)
+
+    monkeypatch.setattr(handlers.ImageImportService, "__init__", init)
 
 
 def configured(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -641,7 +664,7 @@ def test_import_png_without_a_provider_fails_with_vision_unavailable(
     error = fail(capsys, "import", "--path", "one-decision.png", "--yes")
 
     assert error["code"] == "vision_unavailable"
-    assert error["metadata"]["reason"] == "not_configured"
+    assert error["metadata"]["reason"] == "no_reader"  # image-import-worker contract 3
     assert error["next_steps"]
     assert listings(capsys) == before
 
@@ -649,14 +672,15 @@ def test_import_png_without_a_provider_fails_with_vision_unavailable(
 def test_import_png_with_a_provider_but_no_key_fails_without_network(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Kind: new. Contract 2.5: a missing key (or SDK) is vision_unavailable, never a request."""
+    """Kind: new. Contract 2.5 (reworded by image-import-worker): outside Orca and without
+    `[vision] reader = "api"`, a provider env alone is vision_unavailable (no_reader), never a request."""
     configured(monkeypatch)
     place("one-decision.png")
 
     error = fail(capsys, "import", "--path", "one-decision.png", "--yes")
 
     assert error["code"] == "vision_unavailable"
-    assert error["metadata"]["reason"] in {"missing_key", "missing_sdk"}
+    assert error["metadata"]["reason"] == "no_reader"  # a provider setting alone never selects the API reader
 
 
 def test_import_with_an_unknown_provider_is_an_invalid_setting(

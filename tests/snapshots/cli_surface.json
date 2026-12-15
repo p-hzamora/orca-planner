@@ -41,8 +41,13 @@
     "--dry-run",
     "--id",
     "--json",
+    "--model",
     "--name",
+    "--no-wait",
     "--path",
+    "--placement",
+    "--result",
+    "--timeout",
     "--yes",
     "-y"
   ],
