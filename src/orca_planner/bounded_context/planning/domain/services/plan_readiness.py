@@ -28,10 +28,10 @@ class StepRef:
 
     @classmethod
     def parse(cls, text: str) -> "StepRef":
-        task, _, step = text.partition(":")
-        if not task or not step:
+        parts = text.split(":")
+        if len(parts) != 2 or not all(part.strip() for part in parts):
             raise ValueError(f"A step reference looks like 'task:step', not {text!r}.")
-        return cls(task, step)
+        return cls(*parts)
 
 
 @dataclass(frozen=True, slots=True)

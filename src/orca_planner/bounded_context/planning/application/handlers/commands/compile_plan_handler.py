@@ -20,7 +20,7 @@ from orca_planner.bounded_context.planning.domain.services.plan_readiness import
     check_link_outputs,
 )
 from orca_planner.bounded_context.planning.domain.services.transitions import transitions
-from orca_planner.exceptions.planning_errors import InvalidPlan, PlanExists
+from orca_planner.exceptions.planning_errors import InvalidPlan, PlanExists, TaskExists
 
 
 @dataclass(frozen=True)
@@ -42,6 +42,7 @@ class CompilePlanHandler:
             InvalidPlanFile: If the file is malformed (raised by the parser).
             InvalidPlan: If the structure, a link output or a task is invalid.
             PlanExists: If the plan exists with other inputs.
+            TaskExists: If a task belongs to another plan or exists with other inputs.
         """
         spec = self.parser.parse(command.text, command.base)
         task_ids = [t.id for t in spec.tasks]
@@ -110,7 +111,7 @@ class CompilePlanHandler:
                 else:
                     current[tid] = found  # adopted: written by an earlier, interrupted compile
             if collisions:
-                raise self._invalid(spec, collisions)
+                raise self._exists(spec, collisions)
             for task in created:
                 assert task.workflow is not None
                 # Pin before saving: a stale pin only freezes a version, a missing one would
@@ -121,6 +122,14 @@ class CompilePlanHandler:
                 await repository.log(task.id, transitions(None, task))
             await repository.save_plan(plan)
             return PlanDto.from_plan(plan, current, "saved")
+
+    @classmethod
+    def _exists(cls, spec: PlanSpecDto, issues: list[PlanIssue]) -> TaskExists:
+        """A `task_exists` error that lists every clashing task, with its plan file line."""
+        invalid = cls._invalid(spec, issues)
+        return TaskExists(
+            str(invalid).replace("plan error(s)", "task error(s)"), dict(invalid.metadata)
+        )
 
     @staticmethod
     def _invalid(spec: PlanSpecDto, issues: list[PlanIssue]) -> InvalidPlan:

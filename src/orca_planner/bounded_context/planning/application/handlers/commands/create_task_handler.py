@@ -1,3 +1,4 @@
+import dataclasses
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
@@ -9,6 +10,9 @@ from orca_planner.bounded_context.planning.application.handlers.commands.member_
 from orca_planner.bounded_context.planning.application.ports.i_workflows import IWorkflowCatalog
 from orca_planner.bounded_context.planning.application.ports.transactions.i_planning_unit_of_work import (
     IPlanningUnitOfWork,
+)
+from orca_planner.bounded_context.planning.application.projections.plan_diagram import (
+    PlanDiagramGenerator,
 )
 from orca_planner.bounded_context.planning.domain.entities.link import Link
 from orca_planner.bounded_context.planning.domain.entities.plan import Plan, PlanIssue
@@ -44,6 +48,7 @@ def _invalid(issues: list[PlanIssue]) -> InvalidPlan:
 class CreateTaskHandler:
     uow: IPlanningUnitOfWork
     catalog: IWorkflowCatalog
+    diagram: PlanDiagramGenerator
 
     @staticmethod
     def _require_open(plan: Plan) -> None:
@@ -53,6 +58,11 @@ class CreateTaskHandler:
             )
 
     async def handle(self, command: CreateTask) -> PlanDto:
+        """Create the task (see `_create`) and draw the plan's links, as `plan show` does."""
+        dto = await self._create(command)
+        return dataclasses.replace(dto, mermaid=self.diagram.generate(dto).mermaid)
+
+    async def _create(self, command: CreateTask) -> PlanDto:
         """Create a task, add it to an open plan and record the links into it.
 
         The task copies `hitl` from the plan. The checks are `compile`'s: links name tasks of
