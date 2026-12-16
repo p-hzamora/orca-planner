@@ -4,7 +4,7 @@ import yaml
 from pydantic import ValidationError
 
 from orca_planner.bounded_context.planning.application.dtos.harness_dto import HarnessDto, NodeDto
-from orca_planner.bounded_context.planning.application.dtos.task_dto import DefinitionDto
+from orca_planner.bounded_context.planning.application.dtos.step_dto import StepSpecDto
 from orca_planner.exceptions.planning_errors import InvalidDiagram
 from orca_planner.shared.mermaid import (
     Graph,
@@ -18,11 +18,11 @@ from orca_planner.shared.mermaid import (
 
 def _definitions(
     graph: Graph, tasks: object, requires: dict[str, list[str]], report: Report
-) -> dict[str, DefinitionDto]:
+) -> dict[str, StepSpecDto]:
     if not isinstance(tasks, dict):
         report.add(None, "'tasks' must be a map of node id to task details")
         tasks = {}
-    definitions: dict[str, DefinitionDto] = {}
+    definitions: dict[str, StepSpecDto] = {}
     for key, kind in graph.kinds.items():
         if kind == "task" and key not in tasks:
             report.add(key, "task node has no entry in 'tasks'", graph.lines[key])
@@ -33,7 +33,7 @@ def _definitions(
             report.add(key, "details must be a map without 'id' or 'requires'", graph.lines[key])
         else:
             try:
-                definitions[key] = DefinitionDto(id=key, requires=tuple(requires[key]), **details)
+                definitions[key] = StepSpecDto(id=key, requires=tuple(requires[key]), **details)
             except ValidationError as error:
                 fields = sorted({str(e["loc"][0]) if e["loc"] else "?" for e in error.errors()})
                 report.add(key, f"invalid task details: {fields}", graph.lines[key])
@@ -74,5 +74,5 @@ class HarnessParser:
                 )
                 for key, kind in graph.kinds.items()
             },
-            tasks=definitions,
+            steps=definitions,
         )

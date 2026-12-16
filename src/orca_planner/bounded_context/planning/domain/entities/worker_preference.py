@@ -1,4 +1,4 @@
-"""Who a task would like to run it: a model id and an effort level. A suggestion only."""
+"""Who a step would like to run it: a model id and an effort level. A suggestion only."""
 
 from dataclasses import dataclass
 
@@ -7,7 +7,7 @@ from dataclasses import dataclass
 class WorkerPreference:
     """A declared worker suggestion.
 
-    `agent` is a read-only legacy field kept so plans stored before this change
+    `agent` is a read-only legacy field kept so tasks stored before this change
     load and save without loss (FR-13). It never selects a model; no new code sets it
     except the lossless input mapping (see D-N2).
     """

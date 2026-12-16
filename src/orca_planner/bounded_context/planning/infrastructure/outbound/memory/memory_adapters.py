@@ -36,7 +36,7 @@ class FileMemory:
             for line in self.index.read_text(encoding="utf-8").splitlines():
                 if line.strip():
                     entry = json.loads(line)
-                    entries[entry["plan"]] = entry  # the latest conclusion of a plan wins
+                    entries[entry["task_id"]] = entry  # the latest conclusion of a task wins
         except (OSError, ValueError, KeyError) as error:
             raise MemoryUnavailable(f"Cannot read {self.index}: {error}") from error
         return entries
@@ -51,12 +51,12 @@ class FileMemory:
         return [text for _, _, text in ranked[:limit]]
 
     def remember(self, conclusion: ConclusionDto) -> str:
-        previous = self._entries().get(conclusion.plan_id)
-        reference = str(self.root / f"{conclusion.plan_id}.md")
+        previous = self._entries().get(conclusion.task_id)
+        reference = str(self.root / f"{conclusion.task_id}.md")
         if previous and previous["text"] == conclusion.text:
             return reference
         entry = {
-            "plan": conclusion.plan_id,
+            "task_id": conclusion.task_id,
             "workflow": conclusion.workflow,
             "outcome": conclusion.outcome,
             "text": conclusion.text,
@@ -139,7 +139,7 @@ class CommandMemory:
     def remember(self, conclusion: ConclusionDto) -> str:
         if not self.remember_command:
             return ""
-        fd, path = tempfile.mkstemp(prefix=f"{conclusion.plan_id}-", suffix=".md")
+        fd, path = tempfile.mkstemp(prefix=f"{conclusion.task_id}-", suffix=".md")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as file:
                 file.write(conclusion.text)

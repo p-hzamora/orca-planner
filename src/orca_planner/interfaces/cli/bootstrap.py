@@ -13,23 +13,23 @@ from orca_planner.bounded_context.planning.application.dtos.orca_defaults_dto im
     OrcaDefaultsDto,
 )
 from orca_planner.bounded_context.planning.application.dtos.workspace_receipt_dto import Backend
-from orca_planner.bounded_context.planning.application.handlers.commands.add_program_plan_handler import (
-    AddProgramPlanHandler,
+from orca_planner.bounded_context.planning.application.handlers.commands.bind_plan_handler import (
+    BindPlanHandler,
 )
-from orca_planner.bounded_context.planning.application.handlers.commands.bind_program_handler import (
-    BindProgramHandler,
-)
-from orca_planner.bounded_context.planning.application.handlers.commands.compile_program_handler import (
-    CompileProgramHandler,
+from orca_planner.bounded_context.planning.application.handlers.commands.compile_plan_handler import (
+    CompilePlanHandler,
 )
 from orca_planner.bounded_context.planning.application.handlers.commands.create_plan_handler import (
     CreatePlanHandler,
 )
-from orca_planner.bounded_context.planning.application.handlers.commands.create_program_handler import (
-    CreateProgramHandler,
+from orca_planner.bounded_context.planning.application.handlers.commands.create_plan_with_task_handler import (
+    CreatePlanWithTaskHandler,
 )
-from orca_planner.bounded_context.planning.application.handlers.commands.delete_plan_handler import (
-    DeletePlanHandler,
+from orca_planner.bounded_context.planning.application.handlers.commands.create_task_handler import (
+    CreateTaskHandler,
+)
+from orca_planner.bounded_context.planning.application.handlers.commands.delete_task_handler import (
+    DeleteTaskHandler,
 )
 from orca_planner.bounded_context.planning.application.handlers.commands.keep_conclusion import (
     MemoryKeeper,
@@ -46,29 +46,29 @@ from orca_planner.bounded_context.planning.application.handlers.commands.workflo
 from orca_planner.bounded_context.planning.application.handlers.queries.decision_brief_handler import (
     DecisionBriefHandler,
 )
-from orca_planner.bounded_context.planning.application.handlers.queries.instructions_handler import (
-    PlanInstructionsHandler,
-)
-from orca_planner.bounded_context.planning.application.handlers.queries.list_plans_handler import (
-    ListPlansHandler,
+from orca_planner.bounded_context.planning.application.handlers.queries.list_tasks_handler import (
+    ListTasksHandler,
 )
 from orca_planner.bounded_context.planning.application.handlers.queries.parse_harness_handler import (
     ParseHarnessHandler,
 )
-from orca_planner.bounded_context.planning.application.handlers.queries.plan_events_handler import (
-    PlanEventsHandler,
-)
-from orca_planner.bounded_context.planning.application.handlers.queries.program_instructions_handler import (
-    ProgramInstructionsHandler,
+from orca_planner.bounded_context.planning.application.handlers.queries.plan_instructions_handler import (
+    PlanInstructionsHandler,
 )
 from orca_planner.bounded_context.planning.application.handlers.queries.show_plan_handler import (
     ShowPlanHandler,
 )
-from orca_planner.bounded_context.planning.application.handlers.queries.show_program_handler import (
-    ShowProgramHandler,
+from orca_planner.bounded_context.planning.application.handlers.queries.show_task_handler import (
+    ShowTaskHandler,
 )
-from orca_planner.bounded_context.planning.application.handlers.queries.task_brief_handler import (
-    TaskBriefHandler,
+from orca_planner.bounded_context.planning.application.handlers.queries.step_brief_handler import (
+    StepBriefHandler,
+)
+from orca_planner.bounded_context.planning.application.handlers.queries.task_events_handler import (
+    TaskEventsHandler,
+)
+from orca_planner.bounded_context.planning.application.projections.plan_diagram import (
+    PlanDiagramGenerator,
 )
 from orca_planner.bounded_context.planning.domain.entities.worker_model import WorkerModel
 from orca_planner.bounded_context.planning.domain.entities.worker_placement import (
@@ -77,8 +77,8 @@ from orca_planner.bounded_context.planning.domain.entities.worker_placement impo
 from orca_planner.bounded_context.planning.infrastructure.inbound.harness_parser import (
     HarnessParser,
 )
-from orca_planner.bounded_context.planning.infrastructure.inbound.program_parser import (
-    ProgramParser,
+from orca_planner.bounded_context.planning.infrastructure.inbound.plan_parser import (
+    PlanParserAdapter,
 )
 from orca_planner.bounded_context.planning.infrastructure.outbound.memory.memory_adapters import (
     CommandMemory,
@@ -179,24 +179,23 @@ from orca_planner.shared.orca.runner import executable
 
 @dataclass(frozen=True)
 class Handlers:
-    create: CreatePlanHandler
-    show: ShowPlanHandler
-    list_plans: ListPlansHandler
-    brief: TaskBriefHandler
+    create_plan_with_task: CreatePlanWithTaskHandler
+    show_task: ShowTaskHandler
+    list_tasks: ListTasksHandler
+    step_brief: StepBriefHandler
     decision_brief: DecisionBriefHandler
     workflow: WorkflowHandler
     dispatch: OrcaDispatchHandler
     harness: ParseHarnessHandler
-    instructions: PlanInstructionsHandler
-    events: PlanEventsHandler
-    compile_program: CompileProgramHandler
-    show_program: ShowProgramHandler
-    program_instructions: ProgramInstructionsHandler
-    delete_plan: DeletePlanHandler
+    task_events: TaskEventsHandler
+    compile_plan: CompilePlanHandler
+    show_plan: ShowPlanHandler
+    plan_instructions: PlanInstructionsHandler
+    delete_task: DeleteTaskHandler
     start: OrcaStartHandler
-    create_program: CreateProgramHandler
-    add_program_plan: AddProgramPlanHandler
-    bind_program: BindProgramHandler
+    create_plan: CreatePlanHandler
+    create_task: CreateTaskHandler
+    bind_plan: BindPlanHandler
 
 
 CONFIG = Path(".orca-planner/config.toml")
@@ -658,28 +657,26 @@ class CliState:
         root = path if backend == "file" else path.parent
         archive = EvidenceArchive(root)
         workflow = WorkflowHandler(adapter, catalog, memory, archive, installed=installed)
-        briefs = TaskBriefHandler(adapter, WorkflowBriefRenderer(), memory, programs=adapter)
+        briefs = StepBriefHandler(adapter, WorkflowBriefRenderer(), memory, plans=adapter)
         orca = build_orca_defaults(project=project)
         workers = OrcaWorkersAdapter()
+        receipts = WorkspaceReceiptsAdapter(root)
         return Handlers(
-            CreatePlanHandler(adapter, catalog),
-            ShowPlanHandler(adapter),
-            ListPlansHandler(adapter),
+            CreatePlanWithTaskHandler(adapter, catalog),
+            ShowTaskHandler(adapter),
+            ListTasksHandler(adapter),
             briefs,
             DecisionBriefHandler(adapter, WorkflowBriefRenderer()),
             workflow,
             OrcaDispatchHandler(workflow, adapter, workers, briefs, orca),
             ParseHarnessHandler(HarnessParser()),
+            TaskEventsHandler(adapter),
+            CompilePlanHandler(adapter, catalog, PlanParserAdapter()),
+            ShowPlanHandler(adapter, PlanDiagramGenerator()),
             PlanInstructionsHandler(adapter, installed, orca),
-            PlanEventsHandler(adapter),
-            CompileProgramHandler(adapter, catalog, ProgramParser()),
-            ShowProgramHandler(adapter),
-            ProgramInstructionsHandler(adapter, installed, orca),
-            DeletePlanHandler(adapter, catalog, archive),
-            OrcaStartHandler(
-                adapter, workers, WorkspaceReceiptsAdapter(root), lambda: datetime.now(UTC), orca
-            ),
-            CreateProgramHandler(adapter),
-            AddProgramPlanHandler(adapter, catalog),
-            BindProgramHandler(adapter, WorkspaceReceiptsAdapter(root), lambda: datetime.now(UTC)),
+            DeleteTaskHandler(adapter, catalog, archive),
+            OrcaStartHandler(adapter, workers, receipts, lambda: datetime.now(UTC), orca),
+            CreatePlanHandler(adapter),
+            CreateTaskHandler(adapter, catalog),
+            BindPlanHandler(adapter, receipts, lambda: datetime.now(UTC)),
         )

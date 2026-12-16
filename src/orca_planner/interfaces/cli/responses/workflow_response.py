@@ -1,7 +1,7 @@
 from typing import Literal
 
 from orca_planner.interfaces.cli.responses import Response
-from orca_planner.interfaces.cli.responses.step_response import WorkerResponse
+from orca_planner.interfaces.cli.responses.step_definition_response import WorkerResponse
 
 
 class WorkflowParamResponse(Response):

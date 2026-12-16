@@ -9,23 +9,25 @@ from orca_planner.exceptions.base import (
 
 class InvalidStep(DomainException):
     __error_code__ = "invalid_step"
-    next_steps = ("Fix the listed fields and run 'orca-planner step validate FILE'.",)
+    next_steps = ("Fix the listed fields and run 'orca-planner step-definition validate FILE'.",)
 
 
 class UnknownStep(ApplicationException):
     __error_code__ = "unknown_step"
     __http_error__ = 404
-    next_steps = ("Run 'orca-planner step list' to see the available steps.",)
+    next_steps = ("Run 'orca-planner step-definition list' to see the available step definitions.",)
 
 
 class StepExists(ApplicationException):
     __error_code__ = "step_exists"
-    next_steps: tuple[str, ...] = ("Change it with 'orca-planner step edit STEP_ID' instead.",)
+    next_steps: tuple[str, ...] = (
+        "Change it with 'orca-planner step-definition edit STEP_ID' instead.",
+    )
 
 
 class InvalidParameter(DomainException):
     __error_code__ = "invalid_parameter"
-    next_steps = ("Run 'orca-planner step show STEP_ID' to list its parameters.",)
+    next_steps = ("Run 'orca-planner step-definition show STEP_ID' to list its parameters.",)
 
 
 class InvalidWorkflow(DomainException):
@@ -42,7 +44,7 @@ class UnknownWorkflow(ApplicationException):
 class PromotionRefused(ApplicationException):
     __error_code__ = "promotion_refused"
     next_steps = (
-        "Finish a plan built from this version whose verify step passes, then promote it.",
+        "Finish a task built from this version whose verify step passes, then promote it.",
     )
 
 
@@ -69,7 +71,7 @@ class WorkflowExists(ApplicationException):
 class ItemInUse(ApplicationException):
     __error_code__ = "in_use"
     next_steps = (
-        "Run 'orca-planner workflow show' or 'step show' to see what uses it; "
+        "Run 'orca-planner workflow show' or 'step-definition show' to see what uses it; "
         "delete or edit that first.",
     )
 
@@ -205,7 +207,7 @@ class ImportWorkflowExists(WorkflowExists):
 class ImportStepExists(StepExists):
     next_steps = (
         "Choose another workflow id with --id ID so the placeholder step ids differ.",
-        "Or remove the unused step with 'orca-planner step delete STEP_ID'.",
+        "Or remove the unused step with 'orca-planner step-definition delete STEP_ID'.",
     )
 
     def __init__(self, step: str, layer: str) -> None:

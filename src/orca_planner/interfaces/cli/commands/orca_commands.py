@@ -3,9 +3,6 @@ from typing import Annotated, cast
 
 import typer
 
-from orca_planner.bounded_context.planning.application.dtos.workspace_receipt_dto import (
-    SubjectKind,
-)
 from orca_planner.bounded_context.planning.application.handlers.commands.orca_dispatch_handler import (
     Reconcile,
     StartDispatch,
@@ -21,11 +18,11 @@ from orca_planner.exceptions.planning_errors import (
     UnknownWorkerModel,
 )
 from orca_planner.interfaces.cli.bootstrap import CliState
-from orca_planner.interfaces.cli.commands.plan_commands import describe
+from orca_planner.interfaces.cli.commands.task_commands import describe
 from orca_planner.interfaces.cli.errors import InvalidOrcaSetting, InvalidUsage
 from orca_planner.interfaces.cli.options import AllowMissingOption, JsonOption, YesOption
 from orca_planner.interfaces.cli.output import emit
-from orca_planner.interfaces.cli.responses.plan_response import PlanResponse
+from orca_planner.interfaces.cli.responses.task_response import TaskResponse
 from orca_planner.interfaces.cli.responses.workspace_response import (
     WorkspaceReceiptResponse,
     workspace_text,
@@ -36,7 +33,7 @@ orca_app = typer.Typer(no_args_is_help=True)
 
 def execute(ctx: typer.Context, command: Reconcile) -> None:
     dto = asyncio.run(cast(CliState, ctx.obj).build().dispatch.handle(command))
-    emit(PlanResponse.model_validate(dto), describe)
+    emit(TaskResponse.model_validate(dto), describe)
 
 
 def _translated(error: PlannerError) -> PlannerError:
@@ -52,8 +49,8 @@ def _translated(error: PlannerError) -> PlannerError:
 @orca_app.command()
 def dispatch(
     ctx: typer.Context,
-    plan_id: str,
     task_id: str,
+    step_id: str,
     assignment: str,
     run: Annotated[str, typer.Option(help="Orca Run ID (orca orchestration run-create).")],
     repo: Annotated[
@@ -69,14 +66,14 @@ def dispatch(
         typer.Option(
             help="Model the worker runs on, such as claude-sonnet-5-5; orca-planner derives "
             "the Orca agent from it (claude-* -> claude, gpt-*/codex-* -> codex). Defaults to "
-            "the workflow node's worker model, then the step's, then model under the orca "
+            "the workflow node's worker model, then the step definition's, then model under the orca "
             "table in .orca-planner/config.toml."
         ),
     ] = None,
     effort: Annotated[
         str | None,
         typer.Option(
-            help="Effort level passed to the worker with its model. Defaults to the task's "
+            help="Effort level passed to the worker with its model. Defaults to the step's "
             "worker effort, then effort under the orca table."
         ),
     ] = None,
@@ -98,10 +95,10 @@ def dispatch(
     yes: YesOption = False,
     machine: JsonOption = False,
 ) -> None:
-    """Reserve a ready task and launch one worker in an Orca worktree."""
+    """Reserve a ready step and launch one worker in an Orca worktree."""
     command = StartDispatch(
-        plan_id=plan_id,
-        key=task_id,
+        task_id=task_id,
+        step_id=step_id,
         assignment=assignment,
         run=run,
         repo=repo,
@@ -120,29 +117,18 @@ def dispatch(
 @orca_app.command()
 def start(
     ctx: typer.Context,
-    plan_id: Annotated[str | None, typer.Argument(help="Plan ID. Give this or --program.")] = None,
-    program: Annotated[
-        str | None,
-        typer.Option(
-            "--program",
-            help="Program ID: one workspace named program-<id> drives every plan of the program.",
-        ),
-    ] = None,
+    plan_id: Annotated[str, typer.Argument(help="Plan ID: one workspace named plan-<id>.")],
     yes: YesOption = False,
     machine: JsonOption = False,
 ) -> None:
-    """Open one Orca workspace for a plan or program and launch its coordinator agent. Running
-    it again returns the same receipt and launches nothing."""
-    if (plan_id is None) == (program is None):
-        raise InvalidUsage("Give exactly one of PLAN_ID or --program PROGRAM_ID.")
-    kind: SubjectKind = "plan" if plan_id is not None else "program"
-    subject = plan_id if plan_id is not None else cast(str, program)
+    """Open one Orca workspace for a plan and launch its coordinator agent. The coordinator
+    drives every task of the plan. Running it again returns the same receipt and launches
+    nothing."""
     state = cast(CliState, ctx.obj)
     handlers = state.build()
     location = state.location()
     command = StartWorkspace(
-        kind=kind,
-        subject=subject,
+        plan_id=plan_id,
         store=str(location.store),
         project=str(location.project),
         backend=location.backend,
@@ -157,11 +143,11 @@ def start(
 @orca_app.command()
 def reconcile(
     ctx: typer.Context,
-    plan_id: str,
     task_id: str,
+    step_id: str,
     assignment: str,
     yes: YesOption = False,
     machine: JsonOption = False,
 ) -> None:
     """Recover a missing launch receipt without starting another worker."""
-    execute(ctx, Reconcile(plan_id=plan_id, key=task_id, assignment=assignment))
+    execute(ctx, Reconcile(task_id=task_id, step_id=step_id, assignment=assignment))

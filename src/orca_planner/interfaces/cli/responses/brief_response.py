@@ -1,6 +1,6 @@
 from orca_planner.interfaces.cli.responses import Response
-from orca_planner.interfaces.cli.responses.plan_response import (
-    DefinitionResponse,
+from orca_planner.interfaces.cli.responses.task_response import (
+    StepSpecResponse,
     WorkerPreferenceResponse,
 )
 
@@ -11,9 +11,9 @@ class CommitResponse(Response):
 
 
 class BriefResponse(Response):
-    plan_id: str
+    task_id: str
     request: str
-    task: DefinitionResponse
+    step: StepSpecResponse
     upstream_outputs: dict[str, dict[str, str]]
     upstream_commits: dict[str, dict[str, CommitResponse]] = {}
     inputs: dict[str, str]
@@ -25,11 +25,11 @@ class BriefResponse(Response):
 
 
 class DecisionBriefResponse(Response):
-    plan_id: str
+    task_id: str
     request: str
     node: str
     label: str
-    step: str | None
+    step_definition: str | None
     objective: str
     instructions: str
     decider: str

@@ -18,7 +18,7 @@ ROLE_PREFIX = "role:"
 
 @dataclass(frozen=True, slots=True)
 class Profile:
-    """A kind of task work: fixed text every brief of the step opens with, and its limits."""
+    """A kind of step work: fixed text every brief of the step opens with, and its limits."""
 
     role: str
     read_only: bool = False
@@ -47,7 +47,7 @@ PROFILES: dict[str, Profile] = {
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Worker:
-    """Who should run a task: a model id and an effort level. A suggestion only."""
+    """Who should run a step: a model id and an effort level. A suggestion only."""
 
     model: str | None = None
     effort: str | None = None
@@ -165,11 +165,11 @@ class Step:
     optional: tuple[OptionalTool, ...] = ()
     params: dict[str, Param] = field(default_factory=dict)
     done_when: tuple[str, ...] = ()
-    # The kind of work a task step does (review, research, verify); None for plain work.
+    # The kind of work a worker step does (review, research, verify); None for plain work.
     profile: str | None = None
-    # Who should run the task; a suggestion the plan carries, never enforced.
+    # Who should run the step; a suggestion the task carries, never enforced.
     worker: Worker | None = None
-    # The role this step implements and which variant of it: both or neither (task steps only).
+    # The role this step implements and which variant of it: both or neither (worker steps only).
     implements: str | None = None
     variant: str | None = None
 
@@ -178,7 +178,7 @@ class Step:
         return StepRef(self.id, self.version)
 
     def gaps(self) -> tuple[str, ...]:
-        """What an imported placeholder still lacks: the prompt, and for a task its done_when
+        """What an imported placeholder still lacks: the prompt, and for a worker step its done_when
         check. A step with gaps is valid but not ready to run."""
         found: list[str] = []
         if not self.prompt.strip():
@@ -204,7 +204,7 @@ class Step:
             found.append("description is required")
         if "{{" in self.prompt or "{%" in self.prompt:
             found.append(
-                "prompt must be fixed text: plan data is added by the brief, not by placeholders"
+                "prompt must be fixed text: task data is added by the brief, not by placeholders"
             )
         if self.profile is not None:
             if self.profile not in PROFILES:

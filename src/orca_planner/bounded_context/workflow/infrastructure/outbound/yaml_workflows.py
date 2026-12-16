@@ -300,7 +300,7 @@ class _LayeredRecords:
     They go to the root of the writable layer that holds the version, so a workflow in the
     user workflow store (`~/.orca-planner`) keeps one record set that every project sees. Anything
     else is recorded in the project. Reads merge every writable
-    root. A record in a shared root is tagged with the project that wrote it, so plans with
+    root. A record in a shared root is tagged with the project that wrote it, so tasks with
     the same ID in different projects do not collide.
     """
 
@@ -318,8 +318,8 @@ class _LayeredRecords:
                 return layer.root
         return self.project
 
-    def name(self, root: Path, plan_id: str) -> str:
-        return plan_id if root == self.project else f"{plan_id}~{self.tag}"
+    def name(self, root: Path, task_id: str) -> str:
+        return task_id if root == self.project else f"{task_id}~{self.tag}"
 
     def folders(self, workflow_id: str, version: int) -> list[tuple[Path, Path]]:
         roots = list(dict.fromkeys(layer.root for layer in self.layers))
@@ -330,24 +330,24 @@ class _LayeredRecords:
         for _, folder in self.folders(workflow_id, version):
             shutil.rmtree(folder, ignore_errors=True)
 
-    def record_files(self, workflow_id: str, version: int, plan_id: str) -> list[Path]:
-        """This plan's record in each root: the exact name, never a glob or a prefix scan."""
+    def record_files(self, workflow_id: str, version: int, task_id: str) -> list[Path]:
+        """This task's record in each root: the exact name, never a glob or a prefix scan."""
         files = (
-            folder / (self.name(root, plan_id) + self.suffix)
+            folder / (self.name(root, task_id) + self.suffix)
             for root, folder in self.folders(workflow_id, version)
         )
         return [path for path in files if path.is_file()]
 
-    def holds(self, workflow_id: str, version: int, plan_id: str) -> int:
-        return len(self.record_files(workflow_id, version, plan_id))
+    def holds(self, workflow_id: str, version: int, task_id: str) -> int:
+        return len(self.record_files(workflow_id, version, task_id))
 
-    def release(self, workflow_id: str, version: int, plan_id: str) -> int:
-        """Remove this plan's records; returns the ones that existed.
+    def release(self, workflow_id: str, version: int, task_id: str) -> int:
+        """Remove this task's records; returns the ones that existed.
 
         Empty folders stay: `pin` recreates them, and removing one could race a pin.
         """
         removed = 0
-        for path in self.record_files(workflow_id, version, plan_id):
+        for path in self.record_files(workflow_id, version, task_id):
             try:
                 path.unlink()
             except FileNotFoundError:
@@ -357,7 +357,7 @@ class _LayeredRecords:
 
 
 class PinRegistry(_LayeredRecords):
-    """One file per pin: `<root>/pins/<workflow>@<version>/<plan-id>`, holding the project path.
+    """One file per pin: `<root>/pins/<workflow>@<version>/<task-id>`, holding the project path.
 
     Creating a file is atomic and needs no lock, and pins are only ever added.
     """
@@ -370,25 +370,25 @@ class PinRegistry(_LayeredRecords):
         for root, folder in self.folders(workflow_id, version):
             for path in sorted(p for p in folder.iterdir() if p.is_file()):
                 if root == self.project:
-                    found[f"plan:{path.name}"] = None
+                    found[f"task:{path.name}"] = None
                     continue
-                plan_id = path.name.split("~")[0]
+                task_id = path.name.split("~")[0]
                 origin = path.read_text(encoding="utf-8").strip()
                 local = origin in ("", self.origin)
-                found[f"plan:{plan_id}" if local else f"plan:{plan_id} ({origin})"] = None
+                found[f"task:{task_id}" if local else f"task:{task_id} ({origin})"] = None
         return tuple(found)
 
-    def pin(self, workflow_id: str, version: int, plan_id: str) -> None:
+    def pin(self, workflow_id: str, version: int, task_id: str) -> None:
         root = self.owner(workflow_id, version)
         folder = root / self.folder / f"{workflow_id}@{version}"
         folder.mkdir(parents=True, exist_ok=True)
-        path = folder / self.name(root, plan_id)
+        path = folder / self.name(root, task_id)
         if not path.exists():
             path.write_text(self.origin + "\n", encoding="utf-8")
 
 
 class RunRegistry(_LayeredRecords):
-    """One JSON file per finished plan: `<root>/runs/<workflow>@<version>/<plan-id>.json`."""
+    """One JSON file per finished task: `<root>/runs/<workflow>@<version>/<task-id>.json`."""
 
     def __init__(self, layers: list[Layer]) -> None:
         super().__init__(layers, "runs", ".json")
@@ -402,7 +402,7 @@ class RunRegistry(_LayeredRecords):
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as file:
                 file.write(body)
-            os.replace(temp, folder / f"{self.name(root, run.plan_id)}.json")
+            os.replace(temp, folder / f"{self.name(root, run.task_id)}.json")
         finally:
             Path(temp).unlink(missing_ok=True)
 

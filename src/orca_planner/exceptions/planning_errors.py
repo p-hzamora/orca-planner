@@ -25,18 +25,18 @@ class InvalidIdentifier(DomainException):
         super().__init__(f"{label} {value!r} is not a valid identifier.")
 
 
-class PlanExists(ApplicationException):
-    __error_code__ = "plan_exists"
+class TaskExists(ApplicationException):
+    __error_code__ = "task_exists"
     next_steps = (
-        "Inspect the existing plan with 'orca-planner plan show PLAN_ID' or choose a new ID.",
+        "Inspect the existing task with 'orca-planner task show TASK_ID' or choose a new ID.",
     )
 
 
-class UnknownPlan(ApplicationException):
-    __error_code__ = "unknown_plan"
+class UnknownTask(ApplicationException):
+    __error_code__ = "unknown_task"
     __http_error__ = 404
     next_steps = (
-        "Check the plan ID and --store path, or create a plan with 'orca-planner plan create'.",
+        "Check the task ID and --store path, or create a task with 'orca-planner task create'.",
     )
 
 
@@ -47,19 +47,19 @@ class StoreError(InfrastructureException):
 
 class OutputInPlanStore(InfrastructureException):
     __error_code__ = "output_in_plan_store"
-    next_steps = ("Move the output outside the plan store, then run task complete again.",)
+    next_steps = ("Move the output outside the plan store, then run step complete again.",)
 
     def __init__(self, output: str, path: str, store: str) -> None:
         super().__init__(
             f"Output {output!r} is {path}, inside the plan store {store}. Move it out of the "
-            "plan store (into your worktree or a temporary folder) and run task complete again.",
+            "plan store (into your worktree or a temporary folder) and run step complete again.",
             {"output": output, "path": path, "store": store},
         )
 
 
-class InvalidPlan(InfrastructureException):
-    __error_code__ = "invalid_plan"
-    next_steps = ("Recover the plan database from a known good backup.",)
+class InvalidRecord(InfrastructureException):
+    __error_code__ = "invalid_record"
+    next_steps = ("Recover the store from a known good backup.",)
 
 
 class WorkflowGate(DomainException):
@@ -89,84 +89,100 @@ class MemoryUnavailable(InfrastructureException):
     next_steps = ("Check the [memory] settings in .orca-planner/config.toml.",)
 
 
-class InvalidProgram(DomainException):
-    __error_code__ = "invalid_program"
-    next_steps = ("Fix the listed plans and outputs and run the command again; nothing changed.",)
+def _describe(errors: Sequence[Mapping[str, object]], noun: str) -> tuple[str, dict[str, object]]:
+    """Join error items (task, node, output, line, message) into one message and metadata."""
+    parts: list[str] = []
+    for error in errors:
+        task, node, line = error.get("task"), error.get("node"), error.get("line")
+        prefix = "" if task is None else f"{task}: " if node is None else f"{task}:{node}: "
+        suffix = f" (line {line})" if line else ""
+        parts.append(f"{prefix}{error['message']}{suffix}")
+    message = f"{len(parts)} {noun} error(s): " + "; ".join(parts)
+    return message, {"errors": [dict(error) for error in errors]}
+
+
+class InvalidPlan(DomainException):
+    __error_code__ = "invalid_plan"
+    next_steps = ("Fix the listed tasks and links and run the command again; nothing changed.",)
 
     @classmethod
-    def of(cls, errors: Sequence[Mapping[str, object]]) -> "InvalidProgram":
-        """One error carrying every problem; each has plan, node, output, line and message."""
-        parts: list[str] = []
-        for error in errors:
-            plan, node, line = error.get("plan"), error.get("node"), error.get("line")
-            prefix = "" if plan is None else f"{plan}: " if node is None else f"{plan}:{node}: "
-            suffix = f" (line {line})" if line else ""
-            parts.append(f"{prefix}{error['message']}{suffix}")
-        return cls(
-            f"{len(parts)} program error(s): " + "; ".join(parts),
-            {"errors": [dict(error) for error in errors]},
-        )
+    def of(cls, errors: Sequence[Mapping[str, object]]) -> "InvalidPlan":
+        """One error carrying every problem; each has task, node, output, line and message."""
+        message, metadata = _describe(errors, "plan")
+        return cls(message, metadata)
 
 
-class ProgramExists(ApplicationException):
-    __error_code__ = "program_exists"
-    next_steps = ("Inspect it with 'orca-planner program show PROGRAM_ID' or choose a new ID.",)
-
-
-class ProgramSealed(ApplicationException):
-    __error_code__ = "program_sealed"
+class InvalidPlanFile(ApplicationException):
+    __error_code__ = "invalid_plan_file"
     next_steps = (
-        "Plans can only be added to a program made with 'program create'. Edit the program "
-        "file and compile a new program, or create an open one.",
+        "Fix the listed tasks and links in the plan file and run the command again; nothing changed.",
+    )
+
+    @classmethod
+    def of(cls, errors: Sequence[Mapping[str, object]]) -> "InvalidPlanFile":
+        """One error carrying every problem; each has task, node, output, line and message."""
+        message, metadata = _describe(errors, "plan file")
+        return cls(message, metadata)
+
+
+class PlanExists(ApplicationException):
+    __error_code__ = "plan_exists"
+    next_steps = ("Inspect it with 'orca-planner plan show PLAN_ID' or choose a new ID.",)
+
+
+class PlanSealed(ApplicationException):
+    __error_code__ = "plan_sealed"
+    next_steps = (
+        "Tasks can only be added to a plan made with 'plan create'. Edit the plan "
+        "file and compile a new plan, or create an open one.",
     )
 
 
-class ProgramBound(ApplicationException):
-    __error_code__ = "program_bound"
+class PlanBound(ApplicationException):
+    __error_code__ = "plan_bound"
     next_steps = (
-        "The program already has a coordinator workspace; read it with "
-        "'orca-planner orca start --program PROGRAM_ID --yes'.",
+        "The plan already has a coordinator workspace; read it with "
+        "'orca-planner orca start PLAN_ID --yes'.",
     )
 
 
 class WorkspaceBound(ApplicationException):
     __error_code__ = "workspace_bound"
     next_steps = (
-        "A workspace coordinates one program. Bind this program to another workspace, or "
-        "read the program that holds this one with 'orca-planner program show PROGRAM_ID'.",
+        "A workspace coordinates one plan. Bind this plan to another workspace, or "
+        "read the plan that holds this one with 'orca-planner plan show PLAN_ID'.",
     )
 
 
-class UnknownProgram(ApplicationException):
-    __error_code__ = "unknown_program"
+class UnknownPlan(ApplicationException):
+    __error_code__ = "unknown_plan"
     __http_error__ = 404
     next_steps = (
-        "Check the program ID and --store path, or run 'orca-planner program create PROGRAM_ID "
-        "--hitl|--no-hitl --yes' or 'orca-planner program compile FILE --yes'.",
+        "Check the plan ID and --store path, or run 'orca-planner plan create PLAN_ID "
+        "--hitl|--no-hitl --yes' or 'orca-planner plan compile FILE --yes'.",
     )
 
 
-class PlanUnfinished(DomainException):
-    __error_code__ = "plan_unfinished"
-    next_steps = ("Finish and review the plan, or repeat with --force to delete it anyway.",)
+class TaskUnfinished(DomainException):
+    __error_code__ = "task_unfinished"
+    next_steps = ("Finish and review the task, or repeat with --force to delete it anyway.",)
 
-    def __init__(self, plan_id: str, next_step: str) -> None:
+    def __init__(self, task_id: str, next_step: str) -> None:
         super().__init__(
-            f"Plan {plan_id!r} is not finished (next step: {next_step}); "
+            f"Task {task_id!r} is not finished (next step: {next_step}); "
             "deleting it would drop work in progress.",
-            {"plan_id": plan_id, "next_step": next_step},
+            {"task_id": task_id, "next_step": next_step},
         )
 
 
-class PlanInProgram(ApplicationException):
-    __error_code__ = "plan_in_program"
-    next_steps = ("No command removes a plan from a program yet, and --force does not apply.",)
+class TaskInPlan(ApplicationException):
+    __error_code__ = "task_in_plan"
+    next_steps = ("No command removes a task from a plan yet, and --force does not apply.",)
 
-    def __init__(self, plan_id: str, program_id: str) -> None:
+    def __init__(self, task_id: str, plan_id: str) -> None:
         super().__init__(
-            f"Plan {plan_id!r} belongs to program {program_id!r}; "
-            "a plan in a program cannot be deleted.",
-            {"plan_id": plan_id, "program_id": program_id},
+            f"Task {task_id!r} belongs to plan {plan_id!r}; a task in a plan cannot be deleted.",
+            {"task_id": task_id, "plan_id": plan_id},
         )
 
 
@@ -174,11 +190,11 @@ class MissingOrcaRepo(DomainException):
     __error_code__ = "missing_orca_repo"
     next_steps = ("Pass --repo id:REPO_ID, or set repo under [orca] in .orca-planner/config.toml.",)
 
-    def __init__(self, task_id: str) -> None:
+    def __init__(self, step_id: str) -> None:
         super().__init__(
-            f"No Orca repo for task {task_id!r}: pass --repo, or set repo under [orca] in "
+            f"No Orca repo for step {step_id!r}: pass --repo, or set repo under [orca] in "
             ".orca-planner/config.toml.",
-            {"task_id": task_id},
+            {"step_id": step_id},
         )
 
 
@@ -204,8 +220,8 @@ class MissingWorkerModel(DomainException):
         "the workflow node, or set model under [orca] in .orca-planner/config.toml.",
     )
 
-    def __init__(self, task_id: str, legacy_agent: str | None = None) -> None:
-        metadata: dict[str, str] = {"task_id": task_id}
+    def __init__(self, step_id: str, legacy_agent: str | None = None) -> None:
+        metadata: dict[str, str] = {"step_id": step_id}
         hint = "."
         if legacy_agent is not None:
             metadata["legacy_agent"] = legacy_agent
@@ -214,8 +230,8 @@ class MissingWorkerModel(DomainException):
                 "selects a model)."
             )
         super().__init__(
-            f"Task {task_id!r} has no model: pass --model, or declare worker.model on its "
-            f"step or workflow node{hint}",
+            f"Step {step_id!r} has no model: pass --model, or declare worker.model on its "
+            f"step definition or workflow node{hint}",
             metadata,
         )
 
@@ -227,21 +243,21 @@ class MissingRequirements(DomainException):
         "Or pass --allow-missing to go ahead anyway.",
     )
 
-    def __init__(self, task_id: str, skills: Sequence[str], agents: Sequence[str]) -> None:
+    def __init__(self, step_id: str, skills: Sequence[str], agents: Sequence[str]) -> None:
         names = [f"skill {s}" for s in skills] + [f"agent {a}" for a in agents]
         super().__init__(
-            f"Task {task_id!r} requires what is not installed: {', '.join(names)}.",
-            {"task_id": task_id, "missing_skills": list(skills), "missing_agents": list(agents)},
+            f"Step {step_id!r} requires what is not installed: {', '.join(names)}.",
+            {"step_id": step_id, "missing_skills": list(skills), "missing_agents": list(agents)},
         )
 
 
-class IncompleteStep(ApplicationException):
-    __error_code__ = "incomplete_step"
+class IncompleteStepDefinition(ApplicationException):
+    __error_code__ = "incomplete_step_definition"
     next_steps = (
-        "Fill the prompt with 'orca-planner step edit STEP_ID' (task steps also need a "
-        "done_when check).",
+        "Fill the prompt with 'orca-planner step-definition edit STEP_ID' (worker steps also "
+        "need a done_when check).",
         "Then pin the new step version in the workflow with 'orca-planner workflow edit "
-        "WORKFLOW_ID' and create the plan again.",
+        "WORKFLOW_ID' and run 'orca-planner task create' again.",
     )
 
     def __init__(self, workflow: str, incomplete: Sequence[tuple[str, str]]) -> None:
@@ -249,7 +265,8 @@ class IncompleteStep(ApplicationException):
         nodes = [node for node, _ in incomplete]
         steps = [step for _, step in incomplete]
         super().__init__(
-            f"Workflow {workflow!r} has steps that are not filled in yet: {', '.join(steps)}.",
+            f"Workflow {workflow!r} has step definitions that are not filled in yet: "
+            f"{', '.join(steps)}.",
             {"workflow": workflow, "nodes": nodes, "steps": steps},
         )
 
@@ -271,19 +288,19 @@ class InvalidPlacement(DomainException):
 class DispatchConflict(WorkflowGate):
     next_steps = (
         "Pass --placement top-level to retry a dispatch reserved before placement existed, "
-        "or inspect the assignment with 'orca-planner plan show PLAN_ID --json'.",
+        "or inspect the assignment with 'orca-planner task show TASK_ID --json'.",
     )
 
 
 class MissingCoordinatorModel(MissingWorkerModel):
     next_steps = ("Set coordinator_model or model under [orca] in .orca-planner/config.toml.",)
 
-    def __init__(self, subject: str, kind: str) -> None:
+    def __init__(self, plan_id: str) -> None:
         DomainException.__init__(
             self,
-            f"No coordinator model for {kind} {subject!r}: set coordinator_model or model "
+            f"No coordinator model for plan {plan_id!r}: set coordinator_model or model "
             "under [orca] in .orca-planner/config.toml.",
-            {"subject": subject, "kind": kind},
+            {"plan_id": plan_id},
         )
 
 
@@ -293,10 +310,10 @@ class MissingCoordinatorRepo(MissingOrcaRepo):
         "always top-level.",
     )
 
-    def __init__(self, subject: str, kind: str) -> None:
+    def __init__(self, plan_id: str) -> None:
         DomainException.__init__(
             self,
-            f"No Orca repo for the {kind} {subject!r} workspace: set repo under [orca] in "
+            f"No Orca repo for the plan {plan_id!r} workspace: set repo under [orca] in "
             ".orca-planner/config.toml.",
-            {"subject": subject, "kind": kind},
+            {"plan_id": plan_id},
         )

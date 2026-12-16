@@ -8,8 +8,7 @@ from orca_planner.interfaces.cli.responses import Response
 class WorkspaceReceiptResponse(Response):
     """Same fields and order as the stored receipt."""
 
-    kind: Literal["plan", "program"]
-    subject: str
+    plan_id: str
     name: str
     worktree: str
     terminal: str | None = None
@@ -33,7 +32,7 @@ def workspace_text(receipt: WorkspaceReceiptResponse) -> str:
     if receipt.model:
         agent += f" model {receipt.model}"
     lines = [
-        f"Coordinator workspace {receipt.name} ({receipt.kind} {receipt.subject})",
+        f"Coordinator workspace {receipt.name} (plan {receipt.plan_id})",
         f"  worktree: {receipt.worktree}",
         f"  terminal: {receipt.terminal or '-'}",
         f"  agent: {agent}",

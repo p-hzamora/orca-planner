@@ -1,2 +1,2 @@
 from .i_plan_read_repository import IPlanReadRepository as IPlanReadRepository
-from .i_program_read_repository import IProgramReadRepository as IProgramReadRepository
+from .i_task_read_repository import ITaskReadRepository as ITaskReadRepository

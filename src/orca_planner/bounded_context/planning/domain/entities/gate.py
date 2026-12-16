@@ -15,12 +15,12 @@ class Gate:
     requires: tuple[str, ...] = ()
     branches: dict[str, tuple[str, ...]] = field(default_factory=dict)
     resolution: str | None = None
-    # Cosmetic Mermaid node label; empty for plans saved before labels existed.
+    # Cosmetic Mermaid node label; empty for tasks saved before labels existed.
     label: str = ""
-    # Who settles it (rule, person, agent), the step it runs and that step's text, for the
-    # decision brief; plans saved before these existed read as a person's gate.
+    # Who settles it (rule, person, agent), the step definition it runs and that definition's
+    # text, for the decision brief; tasks saved before these existed read as a person's gate.
     decider: Literal["rule", "person", "agent"] = "person"
-    step: str | None = None
+    step_definition: str | None = None
     objective: str = ""
     instructions: str = ""
     # Why the gate was settled as it was; required when an agent decides.

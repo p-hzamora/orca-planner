@@ -1,145 +1,140 @@
-from collections import Counter
-from dataclasses import dataclass, field
-from typing import Literal, Self
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
+from typing import Any, Literal, Self
 
-from orca_planner.bounded_context.planning.application.dtos.task_dto import (
-    AttemptDto,
-    DefinitionDto,
-    TaskDto,
-    WorkerPreferenceDto,
-)
+from orca_planner.bounded_context.planning.application.dtos.task_dto import TaskDto
+from orca_planner.bounded_context.planning.domain.entities.link import Link, LinkMode
 from orca_planner.bounded_context.planning.domain.entities.plan import Plan
+from orca_planner.bounded_context.planning.domain.entities.task import Task
+from orca_planner.bounded_context.planning.domain.services.plan_readiness import (
+    ImportedInput,
+    cross_blockers,
+    plan_ready,
+)
+from orca_planner.utils import FrozenObject
 
 
 @dataclass(frozen=True)
-class GateDto:
-    kind: str
-    requires: tuple[str, ...]
-    branches: dict[str, tuple[str, ...]]
-    resolution: str | None
-    skipped: bool
-    label: str = ""
-    decider: str = "person"
-    step: str | None = None
-    reason: str | None = None
-    loops: dict[str, tuple[str, ...]] = field(default_factory=dict)
-    when: dict[str, str] = field(default_factory=dict)
-    max_loops: int = 3
-    rounds: int = 0
-    worker: WorkerPreferenceDto | None = None
+class LinkDto:
+    from_task: str
+    to_task: str
+    outputs: tuple[str, ...] = ()
+    mode: str = "after-output"
+    metadata: dict[str, Any] = field(default_factory=dict)
+    line: int | None = None  # set by the parser only; None in stored views
 
-    @property
-    def options(self) -> tuple[str, ...]:
-        if self.kind == "approval":
-            return ("approved", "rejected") if "rejected" in self.branches else ("approved",)
-        return tuple(self.branches)
+    def to_link(self) -> Link:
+        """The domain link; `line` is parse-time context and is dropped."""
+        return Link(
+            from_task=self.from_task,
+            to_task=self.to_task,
+            outputs=self.outputs,
+            mode=LinkMode(self.mode),
+            metadata=dict(self.metadata),
+        )
+
+
+def to_link_dto(link: Link) -> LinkDto:
+    return LinkDto(
+        from_task=link.from_task,
+        to_task=link.to_task,
+        outputs=link.outputs,
+        mode=link.mode.value,
+        metadata=dict(link.metadata),
+    )
+
+
+class TaskSpecDto(FrozenObject):
+    id: str
+    request: str  # the request text, already read from its file
+    workflow: str  # NAME or NAME@VERSION
+    params: dict[str, str] = {}
+    line: int | None = None
+
+
+class PlanSpecDto(FrozenObject):
+    id: str
+    hitl: bool
+    tasks: tuple[TaskSpecDto, ...]  # file order
+    links: tuple[LinkDto, ...]
+
+
+class PlanDiagramDto(FrozenObject):
+    """The generated link diagram of a plan; empty when the plan has no tasks."""
+
+    mermaid: str
+
+
+class ImportedInputsDto(FrozenObject):
+    inputs: dict[str, str]  # input name -> archived output reference
+    sources: dict[str, str]  # input name -> "TASK:STEP"
+
+    @classmethod
+    def of(cls, found: Mapping[str, ImportedInput]) -> Self:
+        return cls(
+            inputs={name: item.reference for name, item in found.items()},
+            sources={name: str(item.source) for name, item in found.items()},
+        )
 
 
 @dataclass(frozen=True)
 class PlanDto:
     id: str
-    request: str
     hitl: bool
-    workflow: str | None
-    params: dict[str, str]
-    next_step: str
-    outcome: Literal["saved", "unchanged", "current"]
-
+    order: tuple[str, ...]  # plan order
+    links: tuple[LinkDto, ...]
+    # Keyed in plan order. Step blockers are qualified `TASK:NODE`, in-task ones first, and
+    # `ready` of each task holds the plan-ready bare step IDs.
     tasks: dict[str, TaskDto]
-    sealed: bool
-    ready: tuple[str, ...]
-    gates: dict[str, GateDto]
-    # Problems that did not stop the command, such as an unreachable memory store.
-    warnings: tuple[str, ...] = ()
-    # Composed plans only: every workflow version, the instance paths and their drawing.
-    pins: tuple[str, ...] = ()
-    instances: dict[str, str] = field(default_factory=dict)
-    mermaid: str = ""
-    paths: tuple[str, ...] = ()
+    ready: tuple[str, ...]  # "TASK:STEP", plan order
+    blocked: dict[str, tuple[str, ...]]  # "TASK:STEP" -> every blocker, qualified
+    done: bool  # at least one task, and every task finished
+    open: bool  # tasks may still be added (`plan create`); False for a compiled plan
+    outcome: Literal["saved", "unchanged", "current"]
+    mermaid: str = ""  # the generated link diagram; filled by `ShowPlanHandler`
 
     @classmethod
     def from_plan(
         cls,
         plan: Plan,
+        tasks: Mapping[str, Task],
         outcome: Literal["saved", "unchanged", "current"],
-        warnings: tuple[str, ...] = (),
     ) -> Self:
-        instances = dict(plan.workflow.instances) if plan.workflow else {}
-        return cls(
-            plan.id,
-            plan.request,
-            plan.hitl,
-            plan.workflow.ref if plan.workflow else None,
-            dict(plan.workflow.params) if plan.workflow else {},
-            plan.next_step,
-            outcome,
-            {
-                k: TaskDto(
-                    definition=DefinitionDto.model_validate(t.definition),
-                    blockers=plan.blockers(k),
-                    status=plan.status(k),
-                    attempts=tuple(AttemptDto.model_validate(a) for a in t.attempts),
-                    children=t.children,
-                    split_reason=t.split_reason,
+        across = cross_blockers(plan, tasks)
+        ready = plan_ready(plan, tasks)
+        ready_ids = set(ready)
+        views: dict[str, TaskDto] = {}
+        blocked: dict[str, tuple[str, ...]] = {}
+        for task_id in plan.order():
+            view = TaskDto.from_task(tasks[task_id], "current")
+            steps = {}
+            for key, step in view.steps.items():
+                ref = f"{task_id}:{key}"
+                # In-task blockers first, then the cross-task ones. `across` holds only
+                # cross-task blockers and may map a step to an empty tuple (held by an
+                # unsealed producer), so membership, not truthiness, says it is held.
+                total = tuple(
+                    dict.fromkeys(
+                        (*(f"{task_id}:{b}" for b in step.blockers), *across.get(ref, ()))
+                    )
                 )
-                for k, t in plan.tasks.items()
-            },
-            plan.sealed,
-            plan.ready,
-            {
-                k: GateDto(
-                    g.kind,
-                    g.requires,
-                    g.branches,
-                    g.resolution,
-                    k in plan.skipped,
-                    g.label,
-                    g.decider,
-                    g.step,
-                    g.reason,
-                    dict(g.loops),
-                    dict(g.when),
-                    g.max_loops,
-                    g.rounds,
-                    None if g.worker is None else WorkerPreferenceDto.model_validate(g.worker),
-                )
-                for k, g in plan.gates.items()
-            },
-            warnings,
-            plan.workflow.refs() if plan.workflow and instances else (),
-            instances,
-        )
-
-
-@dataclass(frozen=True)
-class PlanSummaryDto:
-    """One line of the plan list: enough to pick a plan and see what it waits for."""
-
-    id: str
-    request: str
-    hitl: bool
-    workflow: str | None
-    next_step: str
-    sealed: bool
-    statuses: dict[str, int]
-    ready: tuple[str, ...]
-    waiting: tuple[str, ...]
-
-    @classmethod
-    def from_plan(cls, plan: Plan) -> Self:
+                steps[key] = step.model_copy(update={"blockers": total})
+                if (total or ref in across) and step.status == "pending" and not step.children:
+                    blocked[ref] = total
+            views[task_id] = replace(
+                view,
+                steps=steps,
+                ready=tuple(k for k in view.ready if f"{task_id}:{k}" in ready_ids),
+            )
         return cls(
-            plan.id,
-            plan.request,
-            plan.hitl,
-            plan.workflow.ref if plan.workflow else None,
-            plan.next_step,
-            plan.sealed,
-            dict(sorted(Counter(plan.status(k) for k in plan.tasks).items())),
-            plan.ready,
-            plan.waiting,
+            id=plan.id,
+            hitl=plan.hitl,
+            order=plan.order(),
+            links=tuple(to_link_dto(link) for link in plan.links),
+            tasks=views,
+            ready=ready,
+            blocked=blocked,
+            done=bool(plan.tasks) and all(tasks[t].finished for t in plan.tasks),
+            open=plan.open,
+            outcome=outcome,
         )
-
-
-@dataclass(frozen=True)
-class PlanListDto:
-    plans: tuple[PlanSummaryDto, ...]

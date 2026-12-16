@@ -4,10 +4,10 @@ from orca_planner.bounded_context.planning.application.dtos.brief_dto import (
     BriefDto,
     DecisionBriefDto,
 )
-from orca_planner.bounded_context.planning.application.dtos.task_dto import (
+from orca_planner.bounded_context.planning.application.dtos.step_dto import (
     BindingDto,
-    DefinitionDto,
     OptionalToolDto,
+    StepSpecDto,
     WorkerPreferenceDto,
 )
 from orca_planner.bounded_context.planning.application.ports.i_installed_capabilities import (
@@ -16,7 +16,7 @@ from orca_planner.bounded_context.planning.application.ports.i_installed_capabil
 from orca_planner.bounded_context.planning.application.ports.i_workflows import (
     CompiledWorkflowDto,
     GateSpecDto,
-    IncompleteStepDto,
+    IncompleteStepDefinitionDto,
     ReleasedDto,
     RunDto,
 )
@@ -72,7 +72,7 @@ def _annotated(value: str) -> str:
 
 
 def to_binding_dto(binding: Binding) -> BindingDto:
-    return BindingDto(task=binding.task, output=binding.output)
+    return BindingDto(step=binding.task, output=binding.output)
 
 
 def to_worker_preference_dto(worker: Worker | None) -> WorkerPreferenceDto | None:
@@ -99,8 +99,8 @@ class WorkflowCatalog:
                 [*workflow.problems(self._steps, self._flows, roles=roles), *composed.problems]
             )
         )
-        # An input no earlier node produces may come from another plan of a program. The
-        # plan refuses it at seal time when nothing supplies it.
+        # An input no earlier node produces may come from another task of the plan. The
+        # task refuses it at seal time when nothing supplies it.
         if problems and any(_OPEN_INPUT not in message for _, message in problems):
             errors = [{"node": node, "line": None, "message": m} for node, m in problems]
             text = "; ".join(f"{node + ': ' if node else ''}{m}" for node, m in problems)
@@ -125,7 +125,7 @@ class WorkflowCatalog:
                     {"allowed": list(allowed)},
                 )
         expansion = composition.expand(composed.tree, resolved, roles=roles)
-        tasks: list[DefinitionDto] = []
+        steps: list[StepSpecDto] = []
         gates: dict[str, GateSpecDto] = {}
         for flat in expansion.nodes:
             node = flat.node
@@ -134,8 +134,8 @@ class WorkflowCatalog:
                 assert isinstance(node.uses, StepRef)
                 step, _ = self.workflows.steps.resolve(node.uses)
             if node.kind == "task":
-                tasks.append(
-                    DefinitionDto(
+                steps.append(
+                    StepSpecDto(
                         id=flat.id,
                         objective=step.description,
                         instructions=step.prompt,
@@ -144,7 +144,7 @@ class WorkflowCatalog:
                         outputs=step.outputs,
                         criteria=step.done_when,
                         requires=flat.requires,
-                        step=str(step.ref),
+                        step_definition=str(step.ref),
                         params=resolve_params(step, node.with_),
                         writes=step.writes,
                         reads_forbidden=step.reads_forbidden,
@@ -179,7 +179,7 @@ class WorkflowCatalog:
                     label=node.label,
                     resolution=node.resolve.choose(flat.params) if node.resolve else None,
                     decider="rule" if node.resolve else node.decider or "person",
-                    step=str(step.ref),
+                    step_definition=str(step.ref),
                     objective=step.description,
                     instructions=step.prompt,
                     worker=(
@@ -189,14 +189,16 @@ class WorkflowCatalog:
                     ),
                 )
         incomplete = tuple(
-            IncompleteStepDto(node=flat.id, step=str(flat.step.ref), missing=flat.step.gaps())
+            IncompleteStepDefinitionDto(
+                node=flat.id, step_definition=str(flat.step.ref), missing=flat.step.gaps()
+            )
             for flat in expansion.nodes
             if flat.step is not None and flat.step.incomplete
         )
         return CompiledWorkflowDto(
             ref=f"{workflow.id}@{workflow.version}",
             params=resolved,
-            tasks=tuple(tasks),
+            steps=tuple(steps),
             gates=gates,
             instances=dict(expansion.instances),
             incomplete_steps=incomplete,
@@ -222,26 +224,26 @@ class WorkflowCatalog:
         except UnknownWorkflow:
             return None
 
-    def pin(self, ref: str, plan_id: str) -> None:
-        self.workflows.pin(ref, plan_id)
+    def pin(self, ref: str, task_id: str) -> None:
+        self.workflows.pin(ref, task_id)
 
     def record_run(self, ref: str, run: RunDto) -> None:
         self.workflows.record_run(ref, RunRecord(**run.model_dump()))
 
-    def holds(self, ref: str, plan_id: str) -> ReleasedDto:
+    def holds(self, ref: str, task_id: str) -> ReleasedDto:
         try:
-            return to_released_dto(self.workflows.holds(ref, plan_id))
+            return to_released_dto(self.workflows.holds(ref, task_id))
         except OSError as error:
             raise StoreError(
-                f"Cannot read the records of plan {plan_id!r} for workflow {ref!r}: {error}"
+                f"Cannot read the records of task {task_id!r} for workflow {ref!r}: {error}"
             ) from error
 
-    def release(self, ref: str, plan_id: str) -> ReleasedDto:
+    def release(self, ref: str, task_id: str) -> ReleasedDto:
         try:
-            return to_released_dto(self.workflows.release(ref, plan_id))
+            return to_released_dto(self.workflows.release(ref, task_id))
         except OSError as error:
             raise StoreError(
-                f"Cannot release the records of plan {plan_id!r} for workflow {ref!r}: {error}"
+                f"Cannot release the records of task {task_id!r} for workflow {ref!r}: {error}"
             ) from error
 
 
@@ -257,34 +259,34 @@ class InstalledCapabilitiesAdapter:
 
 
 class WorkflowBriefRenderer:
-    """Every brief uses the workflow context's fixed layout; harness tasks get it too."""
+    """Every brief uses the workflow context's fixed layout; harness steps get it too."""
 
     def render(self, brief: BriefDto) -> str:
-        task = brief.task
-        step_id, _, version = (task.step or f"{task.id}@1").partition("@")
+        spec = brief.step
+        step_id, _, version = (spec.step_definition or f"{spec.id}@1").partition("@")
         step = Step(
             id=step_id,
             version=int(version or 1),
             kind="task",
-            description=task.objective,
-            prompt=task.instructions,
+            description=spec.objective,
+            prompt=spec.instructions,
             # Harness inputs are prose; only step inputs name artifacts to look up.
-            inputs=task.inputs if task.step else (),
-            outputs=task.outputs,
-            writes=task.writes,
-            reads_forbidden=task.reads_forbidden,
-            requires=Requirements(skills=task.skills, agents=task.agents, tools=task.tools),
+            inputs=spec.inputs if spec.step_definition else (),
+            outputs=spec.outputs,
+            writes=spec.writes,
+            reads_forbidden=spec.reads_forbidden,
+            requires=Requirements(skills=spec.skills, agents=spec.agents, tools=spec.tools),
             optional=tuple(
                 OptionalTool(kind=t.kind, name=t.name, use=t.use, otherwise=t.otherwise)
-                for t in task.optional
+                for t in spec.optional
             ),
-            done_when=task.criteria,
-            profile=task.profile,
+            done_when=spec.criteria,
+            profile=spec.profile,
         )
-        constraints = list(task.constraints)
-        if not task.step:
-            constraints += [f"Input: {item}" for item in task.inputs]
-        constraints += [f"GUI check: {check}" for check in task.gui_checks]
+        constraints = list(spec.constraints)
+        if not spec.step_definition:
+            constraints += [f"Input: {item}" for item in spec.inputs]
+        constraints += [f"GUI check: {check}" for check in spec.gui_checks]
         for dep, outputs in brief.upstream_outputs.items():
             commits = brief.upstream_commits.get(dep, {})
             for name, v in outputs.items():
@@ -297,30 +299,30 @@ class WorkflowBriefRenderer:
                 )
         context = BriefContext(
             title=(
-                f"{task.id} ({task.step}, in {brief.instance})"
-                if task.step and brief.instance
-                else f"{task.id} ({task.step})"
-                if task.step
-                else task.id
+                f"{spec.id} ({spec.step_definition}, in {brief.instance})"
+                if spec.step_definition and brief.instance
+                else f"{spec.id} ({spec.step_definition})"
+                if spec.step_definition
+                else spec.id
             ),
             request=brief.request,
             inputs={k: _annotated(v) for k, v in brief.inputs.items()},
-            params=task.params,
+            params=spec.params,
             constraints=tuple(constraints),
             prior_conclusions="\n\n---\n\n".join(n.strip() for n in brief.prior_conclusions),
         )
         return render_brief(step, context, check_params=False)
 
     def render_decision(self, brief: DecisionBriefDto) -> str:
-        pid, node = brief.plan_id, brief.node
+        pid, node = brief.task_id, brief.node
         reason = ' --reason "<why, citing the evidence>"'
         return render_decision_brief(
             DecisionContext(
                 title=(
-                    f"{node} ({brief.step}, in {brief.instance})"
-                    if brief.step and brief.instance
-                    else f"{node} ({brief.step})"
-                    if brief.step
+                    f"{node} ({brief.step_definition}, in {brief.instance})"
+                    if brief.step_definition and brief.instance
+                    else f"{node} ({brief.step_definition})"
+                    if brief.step_definition
                     else node
                 ),
                 description=brief.objective or brief.label,

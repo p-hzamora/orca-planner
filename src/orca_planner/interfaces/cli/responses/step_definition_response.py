@@ -26,7 +26,7 @@ class WorkerResponse(Response):
     effort: str | None = None
 
 
-class StepResponse(Response):
+class StepDefinitionResponse(Response):
     id: str
     version: int
     kind: Literal["task", "decision", "approval"]
@@ -53,8 +53,8 @@ class CapabilityReportResponse(Response):
     note: str
 
 
-class StepEntryResponse(Response):
-    step: StepResponse
+class StepDefinitionEntryResponse(Response):
+    step: StepDefinitionResponse
     layer: str
     versions: tuple[int, ...]
     pinned_by: tuple[str, ...]
@@ -63,8 +63,8 @@ class StepEntryResponse(Response):
     gaps: tuple[str, ...] = ()
 
 
-class StepListResponse(Response):
-    steps: tuple[StepEntryResponse, ...]
+class StepDefinitionListResponse(Response):
+    steps: tuple[StepDefinitionEntryResponse, ...]
 
 
 class BriefTextResponse(Response):
@@ -83,7 +83,7 @@ def describe_deleted(response: DeletedResponse) -> str:
     versions = ", ".join(f"{response.id}@{v}" for v in response.versions)
     text = f"Deleted {versions} from the {response.layer} workflow store."
     if response.forgotten_pins:
-        text += f" Plans that pinned it keep their tasks: {', '.join(response.forgotten_pins)}."
+        text += f" Tasks that pinned it keep their steps: {', '.join(response.forgotten_pins)}."
     return text
 
 

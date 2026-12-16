@@ -263,7 +263,7 @@ class Workflow:
     def missing_inputs(
         self, lookup: Callable[[StepRef], Step | None], *, roles: RoleLookup | None = None
     ) -> dict[str, list[str]]:
-        """Step inputs that no earlier node produces; `request` always comes from the plan."""
+        """Step inputs that no earlier node produces; `request` always comes from the task."""
         steps = self._steps(lookup, roles)
         missing: dict[str, list[str]] = {}
         for key, step in steps.items():
@@ -277,9 +277,9 @@ class Workflow:
     def unnecessary_edges(
         self, lookup: Callable[[StepRef], Step | None], *, roles: RoleLookup | None = None
     ) -> list[str]:
-        """Edges between two tasks that share no data and no write paths.
+        """Edges between two steps that share no data and no write paths.
 
-        Such tasks could run in parallel; an edge is only needed for an ordering their inputs,
+        Such steps could run in parallel; an edge is only needed for an ordering their inputs,
         outputs and writes cannot express.
         """
         steps = self._steps(lookup, roles)
@@ -291,7 +291,7 @@ class Workflow:
             if set(source.outputs) & set(target.inputs) or conflicts(source.writes, target.writes):
                 continue
             found.append(
-                f"{edge.source} --> {edge.target} serializes two tasks that share no data and "
+                f"{edge.source} --> {edge.target} serializes two steps that share no data and "
                 "no write paths; drop the edge to run them in parallel"
             )
         return found

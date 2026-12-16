@@ -42,7 +42,7 @@ def describe_image_import(response: ImageImportResponse) -> str:
     outcome = (
         "dry run: nothing was saved"
         if response.dry_run
-        else f"saved as draft@1 in the user store with {len(response.steps)} placeholder steps"
+        else f"saved as draft@1 in the user store with {len(response.steps)} placeholder step definitions"
     )
     lines = [f"{response.workflow}  [{outcome}]", response.mermaid, "Nodes:"]
     lines += [f"  {n.key} ({n.kind}): {n.label}" for n in response.nodes]
@@ -57,7 +57,9 @@ def describe_image_import(response: ImageImportResponse) -> str:
             for w in response.warnings
         ]
     if not response.dry_run:
-        lines.append("Next: fill each step's prompt with 'orca-planner step edit STEP_ID'.")
+        lines.append(
+            "Next: fill each step definition's prompt with 'orca-planner step-definition edit STEP_ID'."
+        )
     return "\n".join(lines)
 
 

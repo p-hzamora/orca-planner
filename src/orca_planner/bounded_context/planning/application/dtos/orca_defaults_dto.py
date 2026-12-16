@@ -1,6 +1,6 @@
 """Project defaults for Orca dispatch, read from `[orca]` in `.orca-planner/config.toml`."""
 
-from orca_planner.bounded_context.planning.application.dtos.task_dto import (
+from orca_planner.bounded_context.planning.application.dtos.step_dto import (
     WorkerPreferenceDto,
 )
 from orca_planner.bounded_context.planning.domain.entities.worker_model import WorkerModel
@@ -11,7 +11,7 @@ from orca_planner.utils import FrozenObject
 
 
 class CoordinatorDto(FrozenObject):
-    """The model, derived agent and effort that run a plan or program coordinator."""
+    """The model, derived agent and effort that run a plan coordinator."""
 
     model: str | None
     agent: str | None
