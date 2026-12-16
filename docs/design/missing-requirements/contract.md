@@ -4,12 +4,12 @@
 - workflow application: `StepService.missing(skills, agents) -> CapabilityReportDto`; `capabilities` delegates.
 - workflow infrastructure: `CommandCapabilityProbe.installed()` caches its result.
 - planning application: port `IInstalledCapabilities.missing(skills, agents) -> MissingDto`; `allow_missing` on
-  `ClaimTask`, `ReserveDispatch`, `StartDispatch`; `StepDto.missing_skills/agents`; `annotate()` in the
+  `ClaimStep`, `ReserveDispatch`, `StartDispatch`; `StepDto.missing_skills/agents`; `annotate()` in the
   instructions queries, `build()` stays pure.
 - planning infrastructure: `InstalledCapabilitiesAdapter(StepService)`.
 - interface: `--allow-missing`, response fields, text line, wiring in bootstrap.
-- error: `MissingRequirements(task_id, skills, agents)`, code `missing_requirements`.
-- probe runs before the write lock (pre-read of the task's requirements); refusal raises before save.
+- error: `MissingRequirements(step_id, skills, agents)`, code `missing_requirements`.
+- probe runs before the write lock (pre-read of the step's requirements); refusal raises before save.
 
 ## Review findings
 High: probe inside the write transaction -> resolved by the pre-read. Medium: optional port -> made required.

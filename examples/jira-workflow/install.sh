@@ -12,6 +12,6 @@ cli=${ORCA_PLANNER:-orca-planner}
 scope=--user
 [ "${1:-}" = "--project" ] && scope=
 for file in "$here"/steps/*.yaml; do
-  $cli step create "$(basename "$file" .yaml)" --from "$file" $scope --yes
+  $cli step-definition create "$(basename "$file" .yaml)" --from "$file" $scope --yes
 done
 $cli workflow create jira-workflow --from "$here/jira-workflow.yaml" $scope --yes

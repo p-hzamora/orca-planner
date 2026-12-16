@@ -2,7 +2,7 @@
 
 This document amends `docs/design/sub-workflows/contract.md`. The two together are the contract. Precedence: `settlements.md` > this file > `contract.md` > `test-designs.md` > `spec.md` > `decomposition.md`. Paths are relative to `src/orca_planner/` unless they start with `docs/`, `tests/` or `pyproject.toml`. "§" means a `contract.md` section.
 
-I read `contract.md`, `settlements.md`, `impl/spec.md`, `impl/test-designs.md`, `impl/decomposition.md`, and the real code. The code covered `workflow.py`, `step.py`, `plan.py`, `task.py`, `transitions.py`, `plan_dto.py`, `brief_dto.py`, `workflow_adapter.py`, `workflow_handlers.py`, the CLI responses and the import-linter block of `pyproject.toml`. Nothing is implemented here.
+I read `contract.md`, `settlements.md`, `impl/spec.md`, `impl/test-designs.md`, `impl/decomposition.md`, and the real code. The code covered `workflow.py`, `step definition.py`, `task.py`, `step.py`, `transitions.py`, `task_dto.py`, `brief_dto.py`, `workflow_adapter.py`, `workflow_handlers.py`, the CLI responses and the import-linter block of `pyproject.toml`. Nothing is implemented here.
 
 ## 0. Final write sets
 
@@ -10,13 +10,13 @@ I read `contract.md`, `settlements.md`, `impl/spec.md`, `impl/test-designs.md`, 
 | --- | --- | --- |
 | s1 | `shared/mermaid.py`; new `shared/mermaid_draw.py` | none |
 | s2 | `bounded_context/workflow/domain/entities/workflow.py`; `.../entities/step.py` (`WORKFLOW_PREFIX`, `parse_uses` only); new `.../domain/services/composition.py` | none |
-| s5 | `bounded_context/planning/domain/entities/task.py`; `.../entities/plan.py`; `.../application/dtos/task_dto.py`; `.../application/dtos/brief_dto.py`; `.../application/handlers/commands/workflow_handler.py` | none |
+| s5 | `bounded_context/planning/domain/entities/step.py`; `.../entities/task.py`; `.../application/dtos/step_dto.py`; `.../application/dtos/brief_dto.py`; `.../application/handlers/commands/workflow_handler.py` | none |
 | s3 | `bounded_context/workflow/infrastructure/outbound/yaml_workflows.py` | s1, s2 |
-| s4 | `bounded_context/planning/infrastructure/outbound/workflow/workflow_adapter.py`; `.../application/ports/i_workflows.py`; `.../application/handlers/commands/create_plan_handler.py` | s2, s5 |
-| s7 | new `bounded_context/workflow/domain/services/drawing.py`; new package `bounded_context/planning/application/projections/` (`__init__.py` and `plan_drawing.py`, replacing §7.2's `handlers/queries/plan_drawing_handler.py`, A-17); `.../application/handlers/queries/show_plan_handler.py`; `.../application/dtos/plan_dto.py` | s1, s2, s5 |
+| s4 | `bounded_context/planning/infrastructure/outbound/workflow/workflow_adapter.py`; `.../application/ports/i_workflows.py`; `.../application/handlers/commands/create_task_handler.py` | s2, s5 |
+| s7 | new `bounded_context/workflow/domain/services/drawing.py`; new package `bounded_context/planning/application/projections/` (`__init__.py` and `task_drawing.py`, replacing §7.2's `handlers/queries/task_drawing_handler.py`, A-17); `.../application/handlers/queries/show_task_handler.py`; `.../application/dtos/task_dto.py` | s1, s2, s5 |
 | s6 | `bounded_context/workflow/application/handlers/workflow_handlers.py`; `.../application/dtos/workflow_dto.py`; `bounded_context/workflow/infrastructure/outbound/yaml_steps.py` (new usage classes only) | s1, s2, s7 |
-| s8 | `bounded_context/planning/application/handlers/commands/compile_program_handler.py`; `bounded_context/planning/domain/services/program_readiness.py` (one line) | s4, s5 |
-| s9 | `interfaces/cli/commands/workflow_commands.py`; `.../commands/plan_commands.py`; `.../responses/workflow_response.py`; `.../responses/plan_response.py`; `.../responses/brief_response.py` (P5); `interfaces/cli/bootstrap.py` | s1 to s8 |
+| s8 | `bounded_context/planning/application/handlers/commands/compile_plan_handler.py`; `bounded_context/planning/domain/services/plan_readiness.py` (one line) | s4, s5 |
+| s9 | `interfaces/cli/commands/workflow_commands.py`; `.../commands/task_commands.py`; `.../responses/workflow_response.py`; `.../responses/task_response.py`; `.../responses/brief_response.py` (P5); `interfaces/cli/bootstrap.py` | s1 to s8 |
 | integrate | `pyproject.toml` (the §13 import-linter contract plus the two contracts in P1) | all |
 
 - **P1.** `pyproject.toml` is written only by `integrate`. s1 proves the §13 contract with a scratch TOML outside the repo (`[tool.importlinter]` with `root_package = "orca_planner"` and `include_external_packages = true`, plus only the §13 contract), run as `uv run lint-imports <scratch>.toml`. `integrate` appends the §13 contract and the two contracts below (R-5). After the merge, `uv run lint-imports` must keep **10 contracts** (7 existing, the §13 drawing contract, and these two).
@@ -47,11 +47,11 @@ ignore_imports = [
 - **P2.** s6 and s7 require s1, because `render_mermaid` and `drawing.py` import `shared.mermaid_draw`.
 - **P3.** Both soft edges become hard:
   - s6 requires s7, because `render_mermaid` imports `drawing.draw_workflow`.
-  - s7 requires s5, because `PlanDto.from_plan` calls `WorkflowPin.refs()` and reads `.instances`.
+  - s7 requires s5, because `TaskDto.from_task` calls `WorkflowPin.refs()` and reads `.instances`.
   - Each child can then pass its own mypy done-when.
   - Neither edge is on the critical path, which stays s2 or s5, then s4, then s8, then s9.
-- **s4 does not require s6.** A-16 makes the adapter build its lookups from the existing public `WorkflowService.resolve` and `steps.resolve`, and call `composition.compose` (s2) directly. `WorkflowService` exposes no lookup or tree to the ACL (A-14), so s4 waits on nothing in s6, and the chain s5, s7, s6, s4, s8, s9 is avoided.
-- **Write-set disjointness.** Only `handlers/queries/plan_drawing_handler.py` became `projections/plan_drawing.py`. No path is in two children. `persistence/*`, `brief.py` and `pyproject.toml` are written by no child.
+- **s4 does not require s6.** A-16 makes the adapter build its lookups from the existing public `WorkflowService.resolve` and `step definitions.resolve`, and call `composition.compose` (s2) directly. `WorkflowService` exposes no lookup or tree to the ACL (A-14), so s4 waits on nothing in s6, and the chain s5, s7, s6, s4, s8, s9 is avoided.
+- **Write-set disjointness.** Only `handlers/queries/task_drawing_handler.py` became `projections/task_drawing.py`. No path is in two children. `persistence/*`, `brief.py` and `pyproject.toml` are written by no child.
 - **Waves.**
   - Wave 1: s1, s2, s5.
   - Wave 2: s3, s4 and s7.
@@ -62,9 +62,9 @@ ignore_imports = [
 
 Each amendment gives: section, old, new (exact), layer, bounded context (BC), reason.
 
-### A-1. §2.4 resolution algorithm: Q-A pass-through (replaces §2.4 step 3 and D-007)
+### A-1. §2.4 resolution algorithm: Q-A pass-through (replaces §2.4 step definition 3 and D-007)
 
-- **Section / old:** §2.4. `resolve_input(instance, key, name)` took no tree, and step 3 allowed a hop only when the name was declared at each level.
+- **Section / old:** §2.4. `resolve_input(instance, key, name)` took no tree, and step definition 3 allowed a hop only when the name was declared at each level.
 - **BC / layer:** `workflow`, domain service `composition.py`.
 - **New, exact signature and algorithm:**
 
@@ -74,48 +74,50 @@ class Unbound(StrEnum):
     OPEN = "open"
     MISSING = "missing"
 
+
 type Resolution = Binding | Unbound
 
+
 def resolve_input(tree: Instance, path: str, key: str, name: str) -> Resolution:
-    """`path` is the instance that owns step node `key`. `tree` is the root."""
+    """`path` is the instance that owns step definition node `key`. `tree` is the root."""
     start = tree.at(path)
-    declared = name in start.workflow.inputs      # only the instance owning the step decides
+    declared = name in start.workflow.inputs  # only the instance owning the step definition decides
     here, origin = start, key
     while True:
-        hit = _nearest_producer(here, origin, name)                    # step 1
+        hit = _nearest_producer(here, origin, name)  # step definition 1
         if hit is not None:
             return hit
-        if name == "request":                                          # step 2
+        if name == "request":  # step definition 2
             return Unbound.REQUEST
-        if here.parent is None:                                        # step 4 (top only)
+        if here.parent is None:  # step definition 4 (top only)
             return Unbound.OPEN if name in here.workflow.inputs else Unbound.MISSING
-        if not declared:                                               # step 3 gate
+        if not declared:  # step definition 3 gate
             return Unbound.MISSING
         assert here.using is not None
-        origin, here = here.using.key, tree.at(here.parent)            # hop outward, from the using node
+        origin, here = here.using.key, tree.at(here.parent)  # hop outward, from the using node
 ```
 
 - Callers match the result with `match` (`case Binding():`, `case Unbound.MISSING:`, ...), never by comparing text (R-8).
-- **Step 1, `_nearest_producer(instance, key, name) -> Binding | None`:**
-  - Breadth-first over `instance.workflow.predecessors`, nearest first, never the node itself. This is the same order as today's `Plan.artifacts`.
+- **Step definition 1, `_nearest_producer(instance, key, name) -> Binding | None`:**
+  - Breadth-first over `instance.workflow.predecessors`, nearest first, never the node itself. This is the same order as today's `Task.artifacts`.
   - Within a level the order is the `predecessors` order, and the first hit wins.
-  - A step node in `instance.steps` whose `step.outputs` contain `name` gives `Binding(flat_id(instance.path, node_key), name)`.
+  - A step definition node in `instance.step definitions` whose `step definition.outputs` contain `name` gives `Binding(flat_id(instance.path, node_key), name)`.
   - A workflow node with a resolved child gives `published(child, n)` for the child's declared output `n` whose outer name `using.outputs.get(n, n)` equals `name`.
-  - `published(child, n)` is the first producer of `n` in the child's whole context, in node order: a step node's outputs, or a grandchild's `published`. It is recursive.
-- **Reading of Q-A:** "declared in the instance or any nested instance resolving it" reduces to "the instance that owns the step declares the name". To reach any outer level, the starting instance must have reached it, so the clause is always true after the first hop. The hop is then unconditional through every enclosing level.
+  - `published(child, n)` is the first producer of `n` in the child's whole context, in node order: a step definition node's outputs, or a grandchild's `published`. It is recursive.
+- **Reading of Q-A:** "declared in the instance or any nested instance resolving it" reduces to "the instance that owns the step definition declares the name". To reach any outer level, the starting instance must have reached it, so the clause is always true after the first hop. The hop is then unconditional through every enclosing level.
   - Intermediate workflows need no declaration.
   - A name the starting instance does not declare stays `Unbound.MISSING` (spec behaviour 2).
-  - A top-level step (`path == ""`) keeps today's rule: `Unbound.OPEN` only if the name is in the top `inputs`.
-- **Step 2:** `request` returns `Unbound.REQUEST` right after the first failed step 1, with no outward search, as in §2.4. A plan-level `request` is never rebound to an outer producer.
+  - A top-level step definition (`path == ""`) keeps today's rule: `Unbound.OPEN` only if the name is in the top `inputs`.
+- **Step definition 2:** `request` returns `Unbound.REQUEST` right after the first failed step definition 1, with no outward search, as in §2.4. A plan-level `request` is never rebound to an outer producer.
 - **Reason:** the §2.4 text could not be implemented. The old signature gave no way to reach `instance.parent`, which was only a path string.
 
 ### A-2. §2.3 rule 4 and the pass-through validation rule (Q-A)
 
 - **Section / old:** §2.3 rule 4. Unresolved inputs gave two messages by instance, and intermediate workflows were not covered.
 - **BC / layer:** `workflow`, domain service `composition.py`.
-- **New rule 4.** For each step node of each instance in `tree.walk()`, with `path = instance.path`, run `resolve_input(tree, path, key, name)` for every input of its step. Collect all `Unbound.MISSING` names per node, in the step's input order.
+- **New rule 4.** For each step definition node of each instance in `tree.walk()`, with `path = instance.path`, run `resolve_input(tree, path, key, name)` for every input of its step definition. Collect all `Unbound.MISSING` names per node, in the step definition's input order.
   - Node = flat ID: `key` at the top, otherwise `path.key`.
-  - If `path == ""`, the message is `needs inputs ['x'] that no earlier node produces` (existing wording, tolerated by compile for program imports).
+  - If `path == ""`, the message is `needs inputs ['x'] that no earlier node produces` (existing wording, tolerated by compile for plan imports).
   - Otherwise the message is `needs inputs ['ticket'] that no enclosing context provides`. This holds even when the failure surfaced at the top after passing through intermediates.
   - `Unbound.OPEN` and `Unbound.REQUEST` give no error.
 - **Pass-through validation.** There is no separate rule for intermediate workflows. A name passes outward from the declaring instance through every level automatically (A-1). Validating `deep@1` therefore validates the intermediate `mid@1` with no `inputs:` on `mid`.
@@ -124,7 +126,7 @@ def resolve_input(tree: Instance, path: str, key: str, name: str) -> Resolution:
   - `check_tree` also runs `instance.workflow.problems(lookup, flows)` for every nested instance and re-reports each problem.
   - The `missing_inputs` check is skipped for these, because composition owns it.
   - The node becomes `child_path(node_key)`. A workflow-level problem (node `None`) gets the instance path as its node.
-  - Without this, a nested workflow with an unknown step would crash `expand`.
+  - Without this, a nested workflow with an unknown step definition would crash `expand`.
 - **Single composition entry (R-6).** Rules 0 to 5 run inside one pure function in `composition.py`, used by both `WorkflowService.check` (A-14) and `WorkflowCatalog.compile` (A-16):
 
 ```python
@@ -136,7 +138,7 @@ class Composition:
 def compose(
     workflow: Workflow,
     flows: Callable[[StepRef], Workflow | None],
-    steps: Callable[[StepRef], Step | None],
+    step definitions: Callable[[StepRef], Step definition | None],
 ) -> Composition:
     """build_tree, then check_tree: the one way to compose and validate a workflow."""
 ```
@@ -159,7 +161,7 @@ def compose(
 
 ### A-4. §2.1 and §3: message ownership (entity, not codec)
 
-- **Old:** §3 said the codec refuses `resolve`, `by`, `when` and `max_loops` on a workflow node, and `outputs` on a step node. §2.1 said the entity does.
+- **Old:** §3 said the codec refuses `resolve`, `by`, `when` and `max_loops` on a workflow node, and `outputs` on a step definition node. §2.1 said the entity does.
 - **New:**
   - The codec decodes every field in `NODE_FIELDS` for every node. `outputs` must be a map of text to text, else `outputs must be a map of names`.
   - The entity owns these rules.
@@ -180,7 +182,7 @@ def compose(
 | rename of a name not published | `renames output 'nope' that ID@V does not publish` |
 | rename value not matching `ARTIFACT` | `output name 'Q' must match [a-z][a-z0-9_]*` |
 | two keys renamed to one value | `renames two outputs to 'q'` |
-| step node with `outputs` | `outputs is only for workflow nodes` |
+| step definition node with `outputs` | `outputs is only for workflow nodes` |
 
 - **Unpinned node.** `parse_uses("workflow:inner")` returns a `StepRef` with `version=None`. The unpinned node reports only the "pin" message. `build_tree` skips unpinned and unknown nodes, so no further error cascades.
 - **Cycle reporting (T3a).**
@@ -198,12 +200,12 @@ def compose(
 - **BC / layer:** `workflow`, domain.
 - **Reason:** the flat drawing of a workflow with decisions must keep its labels. T9 and AC13 cover flat drawings.
 
-### A-6. §2.5 `FlatNode.step` is optional in structure mode
+### A-6. §2.5 `FlatNode.step definition` is optional in structure mode
 
-- **New:** `FlatNode.step: Step | None`.
-- **Rule:** `expand(tree, None)` (drawing) leaves `step=None` for a node whose step does not resolve. It never raises.
-  - `expand(tree, values)` with `values` not `None` is called only after `check` passed, and every `step` is set.
-  - `WorkflowCatalog.compile` asserts `node.step is not None`.
+- **New:** `FlatNode.step definition: Step definition | None`.
+- **Rule:** `expand(tree, None)` (drawing) leaves `step definition=None` for a node whose step definition does not resolve. It never raises.
+  - `expand(tree, values)` with `values` not `None` is called only after `check` passed, and every `step definition` is set.
+  - `WorkflowCatalog.compile` asserts `node.step definition is not None`.
 - **Instances order.** `Expansion.instances` is built in tree pre-order: `""`, then each child path in node order. `WorkflowPin.instances` keeps that dict order through JSON, and `refs()` depends on it.
 - **BC / layer:** `workflow`, domain.
 - **Reason:** `workflow show` of a stored but invalid workflow must still draw, as `render_mermaid(workflow)` does today.
@@ -217,7 +219,7 @@ def compose(
 ### A-8. §4.5 and Q-002: `verified` and `verified_in` exact
 
 - **Section / old:** §4.5. The name `verified_in` is kept. Q-002 is made exact.
-- **BC / layer:** `planning`, domain, `Plan`.
+- **BC / layer:** `planning`, domain, `Task`.
 - **New:**
 
 ```python
@@ -225,102 +227,114 @@ def compose(
 def composed(self) -> bool:
     return bool(self.workflow and self.workflow.instances)
 
+
 def _is_verify(self, key: str) -> bool:
-    d = self.tasks[key].definition
+    d = self.steps[key].definition
     return d.step_id == "verify" or (self.composed and d.profile == "verify")
+
 
 def verified_in(self, path: str) -> bool:
     return any(self.status(k) == "completed" and self._is_verify(k) for k in self.scope(path))
+
 
 @property
 def verified(self) -> bool:
     return self.verified_in("")
 ```
 
-- For a flat plan (`composed` false), `_is_verify` is exactly today's rule, so `verified` is unchanged. T10b stays a guard.
-- For a composed plan, `check` (profile `verify`, step id `check`) counts, as T10a needs.
+- For a flat task (`composed` false), `_is_verify` is exactly today's rule, so `verified` is unchanged. T10b stays a guard.
+- For a composed task, `check` (profile `verify`, step definition id `check`) counts, as T10a needs.
 - **Reason:** makes Q-002 exact and keeps AC13.
 
 ### A-9. §4.2 scope, instance and run helpers: exact definitions
 
-- **BC / layer:** `planning`, domain, `Plan` and `WorkflowPin`.
+- **BC / layer:** `planning`, domain, `Task` and `WorkflowPin`.
 - **New:**
 
 ```python
 class WorkflowPin:
     def refs(self) -> tuple[str, ...]:
-        return tuple(dict.fromkeys([self.ref, *self.instances.values()]))   # flat plan: (ref,)
+        return tuple(dict.fromkeys([self.ref, *self.instances.values()]))  # flat task: (ref,)
+
 
 def _origin(self, key: str) -> str:
-    while (t := self.tasks.get(key)) is not None and t.definition.split_from:
+    while (t := self.steps.get(key)) is not None and t.definition.split_from:
         key = t.definition.split_from
     return key
 
-def instance_path(self, key: str) -> str:            # '' for a top-level node
+
+def instance_path(self, key: str) -> str:  # '' for a top-level node
     return self._origin(key).rpartition(".")[0]
+
 
 def instance_of(self, key: str) -> str | None:
     path = self.instance_path(key)
     return self.workflow.instances.get(path) if self.workflow and path else None
 
-def scope(self, path: str) -> tuple[str, ...]:       # task IDs only; '' = all tasks
-    return tuple(k for k in self.tasks
-                 if path == "" or (p := self.instance_path(k)) == path or p.startswith(path + "."))
+
+def scope(self, path: str) -> tuple[str, ...]:  # step IDs only; '' = all steps
+    return tuple(
+        k
+        for k in self.steps
+        if path == "" or (p := self.instance_path(k)) == path or p.startswith(path + ".")
+    )
+
 
 def finished_in(self, path: str) -> bool:
     return all(self.status(k) in {"completed", "skipped"} for k in self.scope(path))
 
+
 def failed_attempts_in(self, path: str) -> int:
-    return sum(a.failure is not None for k in self.scope(path) for a in self.tasks[k].attempts)
+    return sum(a.failure is not None for k in self.scope(path) for a in self.steps[k].attempts)
 ```
 
-- `instance_of` returns `None` for a flat plan, since `instances` is empty.
-- A split child counts under the instance of its origin task.
+- `instance_of` returns `None` for a flat task, since `instances` is empty.
+- A split child counts under the instance of its origin step.
 - **Reason:** §4.2 gave only docstrings for these methods.
 
 ### A-10. §4.2 `seal` invariant: exact exception
 
-- **Old:** "raised as `WorkflowGate({"bad_bindings": ...})`". The real signature is `WorkflowGate(message, metadata)` (`plan.py`).
-- **New:** in `Plan.seal`, after the cycle check and before `_missing_inputs`:
+- **Old:** "raised as `WorkflowGate({"bad_bindings": ...})`". The real signature is `WorkflowGate(message, metadata)` (`task.py`).
+- **New:** in `Task.seal`, after the cycle check and before `_missing_inputs`:
 
 ```python
 raise WorkflowGate(
-    "Some bindings name a task that is not an upstream producer: ...",
-    {"bad_bindings": {"<task>": ["<input>", ...]}, "bad_exports": ["<name>", ...]},
+    "Some bindings name a step that is not an upstream producer: ...",
+    {"bad_bindings": {"<step>": ["<input>", ...]}, "bad_exports": ["<name>", ...]},
 )
 ```
 
-- A binding of task `key` for input `name` is valid only if all of these hold:
+- A binding of step `key` for input `name` is valid only if all of these hold:
   - `name in definition.inputs`;
-  - `b.task in self.tasks`;
-  - `b.task in self.ancestors(key)`;
-  - `b.output in self.tasks[b.task].definition.outputs`.
-- An export `(name, (b, ...))` is valid when each `b.task` exists and declares `b.output`. Ancestry is not required for exports.
+  - `b.step in self.steps`;
+  - `b.step in self.ancestors(key)`;
+  - `b.output in self.steps[b.step].definition.outputs`.
+- An export `(name, (b, ...))` is valid when each `b.step` exists and declares `b.output`. Ancestry is not required for exports.
 - Empty keys are omitted from the metadata.
 - **BC / layer:** `planning`, domain.
 
-### A-11. §7.2 `PlanDto.from_plan`: reading `WorkflowPin.instances`
+### A-11. §7.2 `TaskDto.from_task`: reading `WorkflowPin.instances`
 
 - **BC / layer:** `planning`, application DTO (s7).
-- **New:** after `warnings`, add the fields with defaults `pins: tuple[str, ...] = ()`, `instances: dict[str, str] = field(default_factory=dict)`, `mermaid: str = ""`, `paths: tuple[str, ...] = ()`. In `from_plan`:
+- **New:** after `warnings`, add the fields with defaults `pins: tuple[str, ...] = ()`, `instances: dict[str, str] = field(default_factory=dict)`, `mermaid: str = ""`, `paths: tuple[str, ...] = ()`. In `from_task`:
 
 ```python
-instances = dict(plan.workflow.instances) if plan.workflow else {}
-# pins=plan.workflow.refs() if instances else (), instances=instances; mermaid and paths stay defaults
+instances = dict(task.workflow.instances) if task.workflow else {}
+# pins=task.workflow.refs() if instances else (), instances=instances; mermaid and paths stay defaults
 ```
 
-- A flat plan keeps `pins=()` and `instances={}` (Q-004). `ShowPlanHandler` fills `mermaid` and `paths` only when `instances` is non-empty.
-- **Reason:** `from_plan` appends positionally, so new fields must come last and default.
+- A flat task keeps `pins=()` and `instances={}` (Q-004). `ShowTaskHandler` fills `mermaid` and `paths` only when `instances` is non-empty.
+- **Reason:** `from_task` appends positionally, so new fields must come last and default.
 
 ### A-12. §4.3 and §9.2: `instance` on briefs, and P5 `BriefResponse`
 
 - **BC / layer:** `planning` application DTOs (s5) and `interfaces` responses (s9).
 - **New:**
-  - `BriefDto.from_plan` sets `instance=plan.instance_of(key)`. `DecisionBriefDto.from_plan` does the same.
+  - `BriefDto.from_task` sets `instance=task.instance_of(key)`. `DecisionBriefDto.from_task` does the same.
   - `BriefResponse` gains `instance: str | None = None`, and so does `DecisionBriefResponse`. `Response` ignores unknown keys (`ConfigDict(frozen=True, from_attributes=True)`), so without the field `instance` is silently dropped.
   - The renderer titles follow §5.2, with two details:
-    - `WorkflowBriefRenderer.render`: when `task.step` and `brief.instance`, the title is `f"{task.id} ({task.step}, in {brief.instance})"`. Otherwise it is unchanged.
-    - `render_decision`: when `brief.step` and `brief.instance`, the title is `f"{node} ({brief.step}, in {brief.instance})"`. When there is no step it is `f"{node} (in {brief.instance})"`. Otherwise it is unchanged.
+    - `WorkflowBriefRenderer.render`: when `step.step definition` and `brief.instance`, the title is `f"{step.id} ({step.step definition}, in {brief.instance})"`. Otherwise it is unchanged.
+    - `render_decision`: when `brief.step definition` and `brief.instance`, the title is `f"{node} ({brief.step definition}, in {brief.instance})"`. When there is no step definition it is `f"{node} (in {brief.instance})"`. Otherwise it is unchanged.
 - **Reason:** T2b and T4a assert `brief["instance"]`. T4a and T8a assert the titles.
 
 ### A-13. §9.2 response fields (exact)
@@ -330,32 +344,37 @@ instances = dict(plan.workflow.instances) if plan.workflow else {}
 - **New:**
 
 ```python
-# plan_response.py
+# task_response.py
 class BindingResponse(Response):
-    task: str
+    step: str
     output: str
+
 
 class DefinitionResponse(Response):
     ...
     bindings: dict[str, BindingResponse] | None = None
 
-class PlanResponse(Response):
+
+class TaskResponse(Response):
     ...
     pins: tuple[str, ...] = ()
     instances: dict[str, str] = {}
     mermaid: str = ""
     paths: tuple[str, ...] = ()
 
+
 # workflow_response.py
 class WorkflowNodeResponse(Response):
-    kind: Literal["task", "decision", "approval", "workflow"]
+    kind: Literal["step", "decision", "approval", "workflow"]
     ...
     outputs: dict[str, str] = {}
+
 
 class WorkflowResponse(Response):
     ...
     inputs: tuple[str, ...] = ()
     outputs: tuple[str, ...] = ()
+
 
 class WorkflowEntryResponse(Response):
     ...
@@ -370,8 +389,12 @@ class WorkflowEntryResponse(Response):
 - **New:**
 
 ```python
-def check(self, workflow: Workflow, extra: Mapping[tuple[str, int], Workflow] | None = None) -> None: ...
-def entry(self, workflow: Workflow, layer: str, outcome: str, expand: Collection[str] = ()) -> WorkflowEntryDto: ...
+def check(
+    self, workflow: Workflow, extra: Mapping[tuple[str, int], Workflow] | None = None
+) -> None: ...
+def entry(
+    self, workflow: Workflow, layer: str, outcome: str, expand: Collection[str] = ()
+) -> WorkflowEntryDto: ...
 def show(self, ref: str, expand: Collection[str] = ()) -> WorkflowEntryDto: ...
 ```
 
@@ -381,7 +404,7 @@ def show(self, ref: str, expand: Collection[str] = ()) -> WorkflowEntryDto: ...
 - The existing `entry(workflow, layer, outcome)` call sites keep working through the default.
 - The entry DTO's `paths` is `composition.paths(self._tree(workflow))`.
 - `render_mermaid(workflow, tree=None, expand=())` in the same module delegates to `drawing.draw_workflow` and `mermaid_draw.render`. A mis-shaped or unresolvable workflow node is drawn collapsed.
-- **Documented exception (R-10).** Mermaid text is built in the workflow application and carried in DTOs, as today: `render_mermaid` lives in `workflow/application/handlers/workflow_handlers.py:44` and fills `"mermaid"` at `:166`; `WorkflowEntryDto.mermaid: str` is at `workflow/application/dtos/workflow_dto.py:67`, `WorkflowEntryResponse.mermaid` at `interfaces/cli/responses/workflow_response.py:64`, and the CLI prints it at `interfaces/cli/commands/workflow_commands.py:134`. `PlanDto.mermaid` (A-11) follows the same pattern. Moving rendering to the CLI is a follow-up, outside this feature.
+- **Documented exception (R-10).** Mermaid text is built in the workflow application and carried in DTOs, as today: `render_mermaid` lives in `workflow/application/handlers/workflow_handlers.py:44` and fills `"mermaid"` at `:166`; `WorkflowEntryDto.mermaid: str` is at `workflow/application/dtos/workflow_dto.py:67`, `WorkflowEntryResponse.mermaid` at `interfaces/cli/responses/workflow_response.py:64`, and the CLI prints it at `interfaces/cli/commands/workflow_commands.py:134`. `TaskDto.mermaid` (A-11) follows the same pattern. Moving rendering to the CLI is a follow-up, outside this feature.
 
 ### A-15. Adapter suffix on new infrastructure classes
 
@@ -395,20 +418,20 @@ def show(self, ref: str, expand: Collection[str] = ()) -> WorkflowEntryDto: ...
 - **BC / layer:** `planning`, infrastructure ACL (`workflow_adapter.py`).
 - **New:** `compile` builds its own lookups from public, existing API:
   - `flows(ref)` calls `self.workflows.resolve(ref.id, ref.version)[0]` and returns `None` on `UnknownWorkflow`.
-  - `steps(ref)` calls `self.workflows.steps.resolve(ref)[0]` and returns `None` on `UnknownStep`.
-  - It then calls `composition.compose(workflow, flows, steps)` (A-2, R-6) and `composition.expand(composed.tree, resolved)`.
+  - `step definitions(ref)` calls `self.workflows.step definitions.resolve(ref)[0]` and returns `None` on `UnknownStep`.
+  - It then calls `composition.compose(workflow, flows, step definitions)` (A-2, R-6) and `composition.expand(composed.tree, resolved)`.
 - `self.workflows.check(workflow)` keeps its tolerance, which applies only to errors whose messages all contain `that no earlier node produces`. s6 makes `check` run `check_tree`. s4 depends only on `check(workflow) -> None`, whose signature is unchanged. Because `check` and `compile` both go through `compose`, `workflow validate` and `plan create` refuse a workflow with the same messages.
 - **Reason:** removes a hidden hard dependency of s4 on s6.
 
-### A-17. §7.2 plan drawing: module name and gate text
+### A-17. §7.2 task drawing: module name and gate text
 
 - **BC / layer:** `planning`, application (s7).
 - **Section / old:** §7.2.
 - **New:**
-  - The module is `planning/application/projections/plan_drawing.py` in a new package `planning/application/projections/` (with `__init__.py`, both in s7's write set), not `handlers/queries/plan_drawing_handler.py` (R-3). It holds pure projection functions `draw_plan(plan: PlanDto) -> Drawing` and `aggregate(statuses: Sequence[str]) -> str`. It is not a handler and not a port, so it does not live under `handlers/`, which holds only inbound handlers. `ShowPlanHandler` imports it.
-  - Gate leaf text in a plan drawing: `id<br/>state`, where state is `skipped` if `GateDto.skipped`, the resolution if set, else `pending`. Approvals use `(( ))` and decisions `{ }`.
-  - Group, task and aggregate texts are as §1.4. A collapsed group is `lastsegment<br/>id@v<br/>aggregate`.
-  - The aggregate counts only tasks under the path, skipped tasks excluded, gates excluded.
+  - The module is `planning/application/projections/task_drawing.py` in a new package `planning/application/projections/` (with `__init__.py`, both in s7's write set), not `handlers/queries/task_drawing_handler.py` (R-3). It holds pure projection functions `draw_task(task: TaskDto) -> Drawing` and `aggregate(statuses: Sequence[str]) -> str`. It is not a handler and not a port, so it does not live under `handlers/`, which holds only inbound handlers. `ShowTaskHandler` imports it.
+  - Gate leaf text in a task drawing: `id<br/>state`, where state is `skipped` if `GateDto.skipped`, the resolution if set, else `pending`. Approvals use `(( ))` and decisions `{ }`.
+  - Group, step and aggregate texts are as §1.4. A collapsed group is `lastsegment<br/>id@v<br/>aggregate`.
+  - The aggregate counts only steps under the path, skipped steps excluded, gates excluded.
 - **Reason:** the file name and location conflicted with the handler convention (handlers are the application's inbound actions), and gate text was undefined.
 
 ### A-18. Mapper names and the `exports` DTOs
@@ -427,12 +450,12 @@ def show(self, ref: str, expand: Collection[str] = ()) -> WorkflowEntryDto: ...
 ### A-19. §4.4 run records: exact
 
 - **BC / layer:** `planning`, application (`workflow_handler.py`, s5).
-- **New:** when `plan.workflow.instances` is empty the handler is unchanged. Otherwise, after the plan finishes, for each ref in `plan.workflow.refs()` with `paths = [p for p, r in instances.items() if r == ref]`:
+- **New:** when `task.workflow.instances` is empty the handler is unchanged. Otherwise, after the task finishes, for each ref in `task.workflow.refs()` with `paths = [p for p, r in instances.items() if r == ref]`:
 
 ```python
-finished = all(plan.finished_in(p) for p in paths)
-verified = any(plan.verified_in(p) for p in paths)
-failed_attempts = sum(plan.failed_attempts_in(p) for p in paths)
+finished = all(task.finished_in(p) for p in paths)
+verified = any(task.verified_in(p) for p in paths)
+failed_attempts = sum(task.failed_attempts_in(p) for p in paths)
 ```
 
 - It then calls `catalog.record_run(ref, RunDto(...))`. `RunDto` is unchanged.
@@ -440,12 +463,12 @@ failed_attempts = sum(plan.failed_attempts_in(p) for p in paths)
 
 ### A-20. T11 generation (confirmed against the code, no code amendment)
 
-- `Task.generation` starts at 1 (`task.py`).
-- `_reopen` adds 1 only to tasks with `current is not None` (`plan.py`).
-- `transitions.py` emits a `reopened` event with `detail={"generation": str(task.generation)}`, or `retried` after a failure.
+- `Step.generation` starts at 1 (`step.py`).
+- `_reopen` adds 1 only to steps with `current is not None` (`task.py`).
+- `transitions.py` emits a `reopened` event with `detail={"generation": str(step.generation)}`, or `retried` after a failure.
 - `AttemptResponse.generation` already exposes the attempt generation, and `EventResponse` carries `node` and `detail`.
 
-So T11a and T11b are producible as written: the six reopened tasks get generation `"2"`, `close` never ran so it gets no event, and untouched ones stay at 1. The tests read `plan events` and `attempts[-1]["generation"]`. No `TaskDto` change is needed.
+So T11a and T11b are producible as written: the six reopened steps get generation `"2"`, `close` never ran so it gets no event, and untouched ones stay at 1. The tests read `task events` and `attempts[-1]["generation"]`. No `StepDto` change is needed.
 
 ### 1.1 Test-design status
 
@@ -457,17 +480,17 @@ So T11a and T11b are producible as written: the six reopened tasks get generatio
 | T9c | Producible. Group and leaf labels follow §1.4. The aggregate and gate text follow A-17. T9c is a CLI test and imports no module path, so the R-3 move needs no change. |
 | T3a | Producible with the A-4 reporting rule (node = the top-level node). **Extra assertion (R-6, to add when the test is written):** the `plan create c ... --workflow a@1` refusal's `error["message"]` and `error["metadata"]["errors"]` equal those of `workflow validate a@1`. |
 | T7b | **Extra assertion (R-6, to add when the test is written):** `plan create q request.md --workflow outer-req@1 --no-hitl --yes` exits 1 with `invalid_workflow`, and its `error["metadata"]["errors"]` equal those of `workflow validate outer-req@1`. |
-| T2b | **Changed** in `impl/test-designs.md` (Q-I-001, decided by the user). The first assertion is now: `workflow validate deep@1` exits 0 with `needs_human == []`; `workflow validate mid@1` exits 1 with `invalid_workflow` and the pair `("review.spec", "needs inputs ['ticket'] that no enclosing context provides")` among the errors. The plan, bindings and brief assertions stay. T2b's setup (mid@1 without `inputs:`) stays. |
+| T2b | **Changed** in `impl/test-designs.md` (Q-I-001, decided by the user). The first assertion is now: `workflow validate deep@1` exits 0 with `needs_human == []`; `workflow validate mid@1` exits 1 with `invalid_workflow` and the pair `("review.spec", "needs inputs ['ticket'] that no enclosing context provides")` among the errors. The task, bindings and brief assertions stay. T2b's setup (mid@1 without `inputs:`) stays. |
 
 ## 2. Conformance check
 
 | Rule | Result |
 | --- | --- |
-| Dependencies point inward: the domain imports no framework or I/O, and application imports only the domain. | Pass, with A-16 and A-17. `composition.py` and `drawing.py` import only workflow entities, the standard library and `shared.mermaid_draw`. They must not import `shared.mermaid`, which imports yaml; the existing contract "Workflow core is independent of frameworks, YAML and planning" catches it indirectly. `projections/plan_drawing.py` imports `shared.mermaid_draw` and planning DTOs only. The planning domain and application import no workflow module, and only `workflow_adapter.py` (infrastructure ACL) imports `workflow.domain.services.*`; both are enforced by the two import-linter contracts in P1 (R-5), not by review alone. |
-| Handlers are the inbound ports; a handler never exposes an entity. | Pass. `WorkflowService`, `ShowPlanHandler`, `CreatePlanHandler`, `CompileProgramHandler` and `WorkflowHandler` stay the entry points. A-17 moves the drawing projection out of `handlers/` into `application/projections/`. A-14 keeps `_tree` and `_workflow_lookup` private, so no public application method returns a workflow entity or `Instance`. |
+| Dependencies point inward: the domain imports no framework or I/O, and application imports only the domain. | Pass, with A-16 and A-17. `composition.py` and `drawing.py` import only workflow entities, the standard library and `shared.mermaid_draw`. They must not import `shared.mermaid`, which imports yaml; the existing contract "Workflow core is independent of frameworks, YAML and planning" catches it indirectly. `projections/task_drawing.py` imports `shared.mermaid_draw` and planning DTOs only. The planning domain and application import no workflow module, and only `workflow_adapter.py` (infrastructure ACL) imports `workflow.domain.services.*`; both are enforced by the two import-linter contracts in P1 (R-5), not by review alone. |
+| Handlers are the inbound ports; a handler never exposes an entity. | Pass. `WorkflowService`, `ShowTaskHandler`, `CreateTaskHandler`, `CompilePlanHandler` and `WorkflowHandler` stay the entry points. A-17 moves the drawing projection out of `handlers/` into `application/projections/`. A-14 keeps `_tree` and `_workflow_lookup` private, so no public application method returns a workflow entity or `Instance`. |
 | `application/ports` holds outbound contracts only; the write repository is in the domain; the read repository is in application ports; one repository per aggregate. | Pass. No repository, port protocol or adapter contract is added or changed. `IWorkflowCatalog` and `IWorkflowUsage` keep their protocols. `CompiledWorkflowDto` is a DTO. |
 | Infrastructure classes end in `Adapter`, never `Service`. | Grandfathered: `WorkflowCatalog`, `WorkflowBriefRenderer`, `PinRegistry`, `WorkflowStepUsage`; new classes use Adapter (A-15). Follow-up: rename in a separate change. |
-| Responses are built from DTOs, never entities; mappers are named `to_<destination>`. | Pass (A-13, A-18). Responses use `model_validate(dto)` with new defaulted fields and never an entity. New mappers are `to_binding`, `to_exports` and the adapter's module-level `to_binding_dto` (A-18). Existing `from_plan` constructors on DTOs and `definition()` keep their names. |
+| Responses are built from DTOs, never entities; mappers are named `to_<destination>`. | Pass (A-13, A-18). Responses use `model_validate(dto)` with new defaulted fields and never an entity. New mappers are `to_binding`, `to_exports` and the adapter's module-level `to_binding_dto` (A-18). Existing `from_task` constructors on DTOs and `definition()` keep their names. |
 | Cross-context references go through DTOs or ids. | Pass. `Binding` is duplicated per context and converted in the adapter. Planning stores flat IDs, `id@v` strings and DTOs. |
 | import-linter contracts hold. | Pass. The seven existing contracts are unaffected. `integrate` adds "Drawing primitives are independent of yaml and the diagram parser" (§13) and the two contracts in P1 (R-5). The two P1 contracts were run on main: 9 kept, 0 broken. After merge `uv run lint-imports` must keep 10 contracts. |
 | Presentation text stays out of application DTOs. | Documented exception (R-10, A-14): Mermaid text is built in the workflow application and carried in DTOs, as the existing code already does. |
@@ -492,7 +515,7 @@ Findings from `impl/contract-review.md`.
 | R-3 projection module under `handlers/queries/` | Accepted | §0 s7 row and write-set bullet; A-17; §2 | Pure projection functions are not inbound handlers. New package `planning/application/projections/` with `__init__.py`. T9c has no import path to change. |
 | R-4 public `tree` / `workflow_lookup` expose entities | Accepted | A-14; §0 "s4 does not require s6"; §2 | `tree` became private `_tree`; public `workflow_lookup` dropped, kept as private `_workflow_lookup` for `check`/`_tree`. A-16 means the ACL never needed them. |
 | R-5 ACL rule enforced only by review | Accepted | P1 (TOML block, count 10); §0 integrate row; §2 | Two forbidden contracts added. Verified on main: 9 kept, 0 broken. The second needs `allow_indirect_imports = true` because of the legitimate indirect chain through `workflow.application`. |
-| R-6 two composition paths | Accepted | A-2 (`compose`, `Composition`); A-14; A-16; §1.1 T3a and T7b extra assertions | One pure entry `composition.compose(workflow, flows, steps) -> Composition` is used by both `WorkflowService.check` and `WorkflowCatalog.compile`, so `workflow validate` and `plan create` refuse with the same messages. |
+| R-6 two composition paths | Accepted | A-2 (`compose`, `Composition`); A-14; A-16; §1.1 T3a and T7b extra assertions | One pure entry `composition.compose(workflow, flows, step definitions) -> Composition` is used by both `WorkflowService.check` and `WorkflowCatalog.compile`, so `workflow validate` and `plan create` refuse with the same messages. |
 | R-7 entity holds syntax and user-facing text | Rejected (follow-up) | none | The existing `Workflow.problems` already returns message-bearing `Problem` values (`workflow/domain/entities/workflow.py:210`, `Problem = tuple[str \| None, str]` at `:93`), consumed by the codec and CLI. Moving to typed codes changes existing behaviour outside this feature. |
 | R-8 stringly non-binding outcomes | Accepted | A-1; A-2 | `class Unbound(StrEnum): REQUEST, OPEN, MISSING`; `type Resolution = Binding \| Unbound`, matched with `match`. |
 | R-9 private `_to_binding_dto` | Accepted | A-18; §2 | Module-level `to_binding_dto(binding: Binding) -> BindingDto` in `workflow_adapter.py`, consistent with `to_binding` / `to_exports`. |

@@ -2,7 +2,7 @@
 
 `jira-workflow` reads a Jira ticket, builds it with the whole
 [`feature-tdd`](../feature-tdd/) workflow, then closes the ticket. The build is one node,
-`uses: workflow:feature-tdd@1`, so the 15 feature-tdd steps are reused, not copied.
+`uses: workflow:feature-tdd@1`, so the 15 feature-tdd step definitions are reused, not copied.
 
 ```mermaid
 flowchart TD
@@ -21,7 +21,7 @@ flowchart TD
 
 ## Install
 
-feature-tdd goes first: a workflow is checked against the workflows and steps it names.
+feature-tdd goes first: a workflow is checked against the workflows and step definitions it names.
 
 ```sh
 examples/feature-tdd/install.sh            # add --project for this project only
@@ -35,22 +35,22 @@ orca-planner workflow show jira-workflow --expand build --mermaid
 
 ```sh
 orca-planner plan create proj-42 request.md --workflow jira-workflow --hitl --yes
-orca-planner plan show proj-42 --expand build --mermaid
+orca-planner task show proj-42 --expand build --mermaid
 orca-planner decision resolve proj-42 build.approve approved --yes   # once build.verify is done
 ```
 
-The plan is flat: feature-tdd's tasks and gates carry the node path (`build.specify`,
+The task is flat: feature-tdd's steps and gates carry the node path (`build.specify`,
 `build.approve`, `build.deliver`), and their briefs say where they came from:
 `build.specify (specify@1, in feature-tdd@1)`. `build.intake` runs after `intake`, and
-`close` waits for feature-tdd's delivery task (`build.mr` or `build.merge`).
+`close` waits for feature-tdd's delivery step (`build.mr` or `build.merge`).
 
 ## Notes
 
 - `close` can take only `ticket` as an input: feature-tdd@1 declares no `outputs:`, so its
-  `delivery` stays private. Its brief still names the delivery task's output as upstream
+  `delivery` stays private. Its brief still names the delivery step's output as upstream
   work. (feature-tdd cannot simply publish `delivery`: both `mr` and `merge` produce it, and
   `validate` refuses two producers of one published name.)
 - `workflow promote jira-workflow@1` is refused while `feature-tdd@1` is a draft.
   `workflow delete feature-tdd@1` is refused while jira-workflow uses it, even with `--force`.
 - `workflow export jira-workflow --output jira.bundle --yes` bundles jira-workflow,
-  feature-tdd and every step both pin.
+  feature-tdd and every step definition both pin.

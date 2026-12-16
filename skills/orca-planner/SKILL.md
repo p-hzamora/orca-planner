@@ -1,16 +1,16 @@
 ---
 name: orca-planner
 description: >-
-  Turn a detailed request into a plan of tasks and gates with the `orca-planner` CLI, and
-  coordinate it to the end: claim or dispatch each ready task, record evidence, resolve
-  decisions and approvals. Also author, edit and delete reusable steps and workflows in your
-  workflow store, and link plans into programs.
+  Turn a detailed request into a plan of tasks with the `orca-planner` CLI, and coordinate it
+  to the end: claim or dispatch each ready step, record evidence, resolve decisions and
+  approvals. Also author, edit and delete reusable step definitions and workflows in your
+  workflow store, and link the tasks of a plan to each other.
 when_to_use: >-
   Use when the user wants work planned and driven through orca-planner: "plan this feature",
   "create a plan from feature-tdd", "what's next on plan X", "run the plan", "drive the
-  program", "brief this task", "complete this task", "create/edit/delete a workflow or step",
-  "make a reusable workflow for …", "/orca-planner <request or plan id>". Also when a prompt
-  names an orca-planner plan, task or assignment ID.
+  plan", "brief this step", "complete this step", "create/edit/delete a workflow or step
+  definition", "make a reusable workflow for …", "/orca-planner <request or plan id>". Also
+  when a prompt names an orca-planner plan, task, step or assignment ID.
 argument-hint: "[request file | plan id | workflow id]"
 ---
 

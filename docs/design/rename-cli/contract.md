@@ -183,10 +183,14 @@ Plan file keys: `version`, `id`, `hitl`, `tasks` (key = task ID; value has `requ
 ```python
 type JsonValue = str | int | float | bool | None | list["JsonValue"] | dict[str, "JsonValue"]
 
+
 class LinkMode(StrEnum):
     AFTER_OUTPUT = "after-output"
     AFTER_TASK = "after-task"
+
+
 DEFAULT_LINK_MODE: Final = LinkMode.AFTER_OUTPUT
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Link:
@@ -226,9 +230,11 @@ Pure module-level functions, no I/O.
 class StepRef:
     task: str
     step: str
-    def __str__(self) -> str: ...                    # "TASK:STEP"
+
+    def __str__(self) -> str: ...  # "TASK:STEP"
     @classmethod
-    def parse(cls, text: str) -> "StepRef": ...      # ValueError on malformed ref
+    def parse(cls, text: str) -> "StepRef": ...  # ValueError on malformed ref
+
 
 @dataclass(frozen=True, slots=True)
 class ImportedInput:
@@ -236,11 +242,18 @@ class ImportedInput:
     source: StepRef
     reference: str
 
+
 def check_link_outputs(plan: Plan, tasks: Mapping[str, Task]) -> list[PlanIssue]: ...
 def cross_blockers(plan: Plan, tasks: Mapping[str, Task]) -> dict[str, tuple[str, ...]]: ...
-def cross_blockers_of(plan: Plan, tasks: Mapping[str, Task], task_id: str, step_id: str) -> tuple[str, ...]: ...
-def plan_ready(plan: Plan, tasks: Mapping[str, Task]) -> tuple[str, ...]: ...   # "TASK:STEP" in plan order
-def imported_inputs(plan: Plan, tasks: Mapping[str, Task], task_id: str, step_id: str) -> dict[str, ImportedInput]: ...
+def cross_blockers_of(
+    plan: Plan, tasks: Mapping[str, Task], task_id: str, step_id: str
+) -> tuple[str, ...]: ...
+def plan_ready(
+    plan: Plan, tasks: Mapping[str, Task]
+) -> tuple[str, ...]: ...  # "TASK:STEP" in plan order
+def imported_inputs(
+    plan: Plan, tasks: Mapping[str, Task], task_id: str, step_id: str
+) -> dict[str, ImportedInput]: ...
 ```
 
 `imported_inputs` raises `WorkflowGate` with `{"waiting_for": [...], "plan": plan.id}` when a producer is not done (`after-task`: producer task not finished). `Task.finished` already exists; no `roots()` added.
@@ -249,7 +262,7 @@ def imported_inputs(plan: Plan, tasks: Mapping[str, Task], task_id: str, step_id
 
 ```python
 class PlanDiagramGenerator:
-    def generate(self, plan: PlanDto) -> PlanDiagramDto: ...   # stateless, no I/O
+    def generate(self, plan: PlanDto) -> PlanDiagramDto: ...  # stateless, no I/O
 ```
 
 Nodes `DrawNode(id=task_id, kind="task", text=(task_id,))` in plan order. Edges `DrawEdge(from_task, to_task, label)` in link order: `after-output` label = outputs joined `", "`; `after-task` no outputs: `"after task"`; `after-task` with outputs: `"after task: " + ", ".join(outputs)`. Direction constant as `draw_task`. Calls `shared.mermaid_draw.render(drawing, frozenset())`. Imports only application DTOs and `shared.mermaid_draw`. No tasks → `mermaid == ""`. Nothing stored; `ShowPlanHandler` copies the result into `PlanDto.mermaid`.
@@ -280,14 +293,23 @@ Parser checks: only allowed link keys, `from`/`to` strings; `outputs` list of va
 ```python
 class RenamedName(InvalidUsage):
     __error_code__ = "renamed_name"
-    def __init__(self, old: str, new: str) -> None: ...
+
+    def __init__(self, old: str, new: str) -> None:
+        ...
         # message: f"'orca-planner {old}' was renamed to 'orca-planner {new}'."
         # metadata: {"old": old, "new": new}
         # next_steps: (f"Run 'orca-planner {new} --help'.",)
 
-LEGACY_COMMANDS: Final[Mapping[tuple[str, str | None], str]]   # (group, command | None) -> replacement
-LEGACY_OPTIONS: Final[Mapping[tuple[str, str], str]]           # (group, command) -> replacement for the dropped program option
-def check_legacy(argv: Sequence[str]) -> None: ...             # raises RenamedName
+
+LEGACY_COMMANDS: Final[
+    Mapping[tuple[str, str | None], str]
+]  # (group, command | None) -> replacement
+LEGACY_OPTIONS: Final[
+    Mapping[tuple[str, str], str]
+]  # (group, command) -> replacement for the dropped program option
+
+
+def check_legacy(argv: Sequence[str]) -> None: ...  # raises RenamedName
 ```
 
 `check_legacy` skips value-taking global options (`--store`, `--env-file`, `--backend`, `--project`), reads the first two positional tokens and option names. `app.run()` calls it inside the existing `try` before Typer dispatch; exit code 2 comes from the `InterfaceException` category.
@@ -311,7 +333,11 @@ Undetectable (same name, new meaning): `plan show`, `plan create`, `instructions
 TEMPLATE_VERSION: Final = "coordinator_prompt@2"
 PREAMBLE_MARKER: Final = f"=== ORCA-PLANNER COORDINATOR ({TEMPLATE_VERSION}) ==="
 type PromptBackend = Literal["file", "sqlite"]
-def render_coordinator_prompt(plan_id: str, store: str, project: str, backend: PromptBackend) -> str: ...
+
+
+def render_coordinator_prompt(
+    plan_id: str, store: str, project: str, backend: PromptBackend
+) -> str: ...
 ```
 
 `PromptSubject` deleted. Fields `{plan_id} {store} {project} {backend} {globals}`. The template (frozen; `tests/snapshots/**` byte-compare it; ends with one newline):
@@ -359,8 +385,8 @@ Receipts record `template: "coordinator_prompt@2"`; a bound receipt keeps `templ
 ```python
 class StartWorkspace(FrozenObject):
     plan_id: str
-    store: str      # absolute
-    project: str    # absolute
+    store: str  # absolute
+    project: str  # absolute
     backend: Backend
 ```
 

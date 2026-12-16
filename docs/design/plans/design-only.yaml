@@ -4,8 +4,8 @@ diagram: |
   flowchart TD
     intake[Intake] --> specify[Specify]
     specify --> design[Design tests]
-    design --> plan[Plan]
-    plan --> contract[Contract]
+    design --> task[Task]
+    task --> contract[Contract]
     contract --> review[Review design]
     review --> approve((Approve))
     approve --> conclude[Conclude]
@@ -13,7 +13,7 @@ nodes:
   intake: {uses: intake@1}
   specify: {uses: specify@1}
   design: {uses: test-design@1}
-  plan: {uses: plan@1}
+  task: {uses: task@1}
   contract: {uses: contract@1}
   review: {uses: review-design@1}
   approve: {uses: approve@1}

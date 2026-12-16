@@ -1,21 +1,21 @@
-# verification_report: plan `plan-workspace`, task `verify` (verify@1)
+# verification_report: task `plan-workspace`, step `verify` (verify@1)
 
 > Since dispatch-model-flag, the `agent` and `coordinator_agent` settings are `model` and `coordinator_model`; see `skill_guides/orca-planner/references/orca.md`.
 
 Verified commit: `8dda3e0`, the tip of `plan-workspace/integrate`. The input names `73a22d3`, but the branch has since gained `d34aa6a` (test alignment) and `8dda3e0` (docs), and the integration worktree is at `8dda3e0`. Checks ran in a worktree at that same commit:
 /home/phzamora/orca/workspaces/pronoia/orca-planner-13110251d7ec4697865b44f90fe5b48f
 
-## Criteria of this task
+## Criteria of this step
 
-1. **Every test passes.** PASS. `uv run pytest -q` gave `1171 passed, 1 skipped in 92.46s`, with 0 failures and 0 errors. A second run gave the same counts (`1171 passed, 1 skipped in 90.93s`). The skip is `tests/test_plan_delete.py:496` ("the folder removal belongs to the file backend"). It was already there before this branch, and that file is not changed by it.
+1. **Every test passes.** PASS. `uv run pytest -q` gave `1171 passed, 1 skipped in 92.46s`, with 0 failures and 0 errors. A second run gave the same counts (`1171 passed, 1 skipped in 90.93s`). The skip is `tests/test_task_delete.py:496` ("the folder removal belongs to the file backend"). It was already there before this branch, and that file is not changed by it.
 2. **Lint and the design audit report no violations.** PASS.
    - The ruff-linter agent ran `ruff check .` (ruff 0.15.11, project config). Result: `All checks passed!`, exit code 0.
    - `uv run ruff format --check --exclude '*.md' .` gave `211 files already formatted`, exit code 0.
-   - With markdown included, `ruff format --check .` flags code blocks in 4 files under `docs/design/` (programs, step-usage, sub-workflows, sub-workflows/impl `contract.md`). These files are unchanged by this branch (`git diff main...HEAD -- docs/design` is empty), and the same check on a `main` export reports the same 4 files, so this was already there before the branch.
+   - With markdown included, `ruff format --check .` flags code blocks in 4 files under `docs/design/` (plans, step-usage, sub-workflows, sub-workflows/impl `contract.md`). These files are unchanged by this branch (`git diff main...HEAD -- docs/design` is empty), and the same check on a `main` export reports the same 4 files, so this was already there before the branch.
    - The ddd-auditor agent's verdict is **AUDIT PASS**, with no violations at medium severity or higher. It has 4 low-severity notes, which are not violations:
      - The `IWorkspaceReceipts` port is synchronous, so the async handler does blocking file I/O.
      - `orca_start_handler.py:102,108` does a read-only lookup through the write unit of work.
-     - `orca_start_handler.py:110` translates `UnknownPlan` into `UnknownProgram`.
+     - `orca_start_handler.py:110` translates `UnknownTask` into `UnknownPlan`.
      - `orca_commands.py:126` takes `--yes` but never reads it. `dispatch` does the same, and the command is idempotent.
      - The deterministic `ddd-check.py` script returned NO_TOPOLOGY (exit code 3, the code is under `src/orca_planner/bounded_context/`), so the auditor checked the boundaries by hand with file:line evidence.
 3. **Each acceptance criterion links to its evidence.** See below.
@@ -34,19 +34,19 @@ Verified commit: `8dda3e0`, the tip of `plan-workspace/integrate`. The input nam
 - **AC4** An idempotent re-run returns the same receipt and launches no second coordinator. Evidence:
   - `tests/test_orca_start.py::test_second_start_returns_same_receipt`, `test_second_start_ignores_a_changed_config`
   - `test_lost_create_reply_is_adopted_without_a_second_coordinator`, `test_existing_worktree_without_receipt_is_adopted_not_launched`
-  - `tests/test_orca_start_program.py::test_plan_and_program_start_racing_launch_one_coordinator`
-- **AC5** Program workspace `program-<id>`. Evidence: `tests/test_orca_start_program.py::test_program_gets_one_workspace`, `test_member_plan_of_a_started_program_is_refused`, `test_program_with_a_member_plan_workspace_is_refused`, `test_unknown_program_calls_nothing` and the snapshot `tests/snapshots/coordinator_prompt@1.program.txt`.
-- **AC6** The prompt has the plan ID, the absolute store, the run ID and the loop. Evidence: `tests/test_coordinator_prompt.py::test_prompt_carries_the_loop_in_order_and_the_store_on_every_command` and `tests/test_orca_start.py::test_prompt_sent_to_orca_is_the_rendered_template` (the store is absolute and appears in the prompt).
+  - `tests/test_orca_start_plan.py::test_task_and_plan_start_racing_launch_one_coordinator`
+- **AC5** Plan workspace `plan-<id>`. Evidence: `tests/test_orca_start_plan.py::test_plan_gets_one_workspace`, `test_member_task_of_a_started_plan_is_refused`, `test_plan_with_a_member_task_workspace_is_refused`, `test_unknown_plan_calls_nothing` and the snapshot `tests/snapshots/coordinator_prompt@1.plan.txt`.
+- **AC6** The prompt has the task ID, the absolute store, the run ID and the loop. Evidence: `tests/test_coordinator_prompt.py::test_prompt_carries_the_loop_in_order_and_the_store_on_every_command` and `tests/test_orca_start.py::test_prompt_sent_to_orca_is_the_rendered_template` (the store is absolute and appears in the prompt).
 - **AC7** The prompt is deterministic, covered by a snapshot, and versioned. Evidence:
   - `tests/test_coordinator_prompt.py::test_prompt_matches_the_frozen_snapshot_and_is_deterministic`, `test_template_is_versioned`
-  - Snapshots `tests/snapshots/coordinator_prompt@1.plan.txt`, `coordinator_prompt@1.plan.sqlite.txt`, `coordinator_prompt@1.program.txt`
+  - Snapshots `tests/snapshots/coordinator_prompt@1.task.txt`, `coordinator_prompt@1.task.sqlite.txt`, `coordinator_prompt@1.plan.txt`
   - The receipt records `template: coordinator_prompt@1`
-- **AC8** The store is shared and `plan show` works from another directory. Evidence: `tests/test_orca_start.py::test_coordinator_elsewhere_sees_same_plan`. It changes to a new directory, passes `--store`/`--project` from the receipt, gets the same result from `plan show csv`, and dispatches a `new-child` worker. It also checks that no `.orca-planner` folder is created in that directory.
-- **AC9** Orca unavailable → `orca_unavailable`, nothing is half-saved, and a retry reconciles. Evidence: `tests/test_orca_start.py::test_orca_unavailable_saves_nothing_and_reconciles`, run for each of down, missing-binary and show-error. It checks that no receipt and no worktree exist and the plan is unchanged, and that a retry then succeeds. The handler saves the receipt only after Orca opens the workspace (`orca_start_handler.py:149-177`, per the audit).
+- **AC8** The store is shared and `task show` works from another directory. Evidence: `tests/test_orca_start.py::test_coordinator_elsewhere_sees_same_task`. It changes to a new directory, passes `--store`/`--project` from the receipt, gets the same result from `task show csv`, and dispatches a `new-child` worker. It also checks that no `.orca-planner` folder is created in that directory.
+- **AC9** Orca unavailable → `orca_unavailable`, nothing is half-saved, and a retry reconciles. Evidence: `tests/test_orca_start.py::test_orca_unavailable_saves_nothing_and_reconciles`, run for each of down, missing-binary and show-error. It checks that no receipt and no worktree exist and the task is unchanged, and that a retry then succeeds. The handler saves the receipt only after Orca opens the workspace (`orca_start_handler.py:149-177`, per the audit).
 - **AC10** `coordinator_agent` / `coordinator_effort` apply to `orca start` only. Evidence:
   - `tests/test_orca_start.py::test_coordinator_agent_overrides_for_start_only`, `test_explicit_coordinator_effort_needs_a_model`, `test_start_without_any_agent_is_missing_worker_agent`
   - `tests/test_orca_defaults.py::test_coordinator_keys_are_valid_and_never_reach_the_worker_choice`, `test_coordinator_resolution_rules`
-- **AC11** Skill guide and docs. Evidence: `tests/test_orca_start_docs.py::test_orca_guide_says_tackle_plan_means_orca_start_then_stop`, `test_orca_guide_tells_a_coordinator_agent_to_follow_the_loop`, `test_readme_and_cheatsheet_document_the_command_and_the_settings`. The files are `skill_guides/orca-planner/references/orca.md`, `README.md` and `docs/cheatsheet.md`.
+- **AC11** Skill guide and docs. Evidence: `tests/test_orca_start_docs.py::test_orca_guide_says_tackle_task_means_orca_start_then_stop`, `test_orca_guide_tells_a_coordinator_agent_to_follow_the_loop`, `test_readme_and_cheatsheet_document_the_command_and_the_settings`. The files are `skill_guides/orca-planner/references/orca.md`, `README.md` and `docs/cheatsheet.md`.
 - **AC12** Guards. Evidence: the existing dispatch/reconcile tests in `tests/test_orca.py` pass. The branch diff on that file has 259 insertions and 4 deletions; the deletions are only in the fake Orca script header, where the worktree flag changed. `tests/test_instructions.py`, `tests/test_worker.py` and `tests/test_orca_defaults.py` changed only to align with the `new-child` default (commit `d34aa6a`). The full suite passes.
 
 ## Open notes (not blocking)

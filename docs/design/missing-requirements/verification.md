@@ -5,7 +5,7 @@ ddd-auditor: pass, no findings (manual review; its automated layer check did not
 | AC | Evidence (tests/test_missing_requirements.py) |
 |---|---|
 | 1 | test_ac1_* |
-| 2 | test_ac2_* (plan, text, program) |
+| 2 | test_ac2_* (task, text, plan) |
 | 3 | test_ac3_* (claim, dispatch starts no worker) |
 | 4 | test_ac4_* |
 | 5 | test_ac5_* |

@@ -5,15 +5,15 @@ outcome: delivered
 
 - Built with `feature-tdd@3` (DDD) under `--no-hitl`. The request carried the whole design
   (`docs/design/sub-workflows/`), the settlements and the DDD rules, so every brief held them.
-- The implementation step was split with `task split` into s1-s9, taken from
+- The implementation step definition was split with `step split` into s1-s9, taken from
   `impl/contract.md` §0. Each child got its own contract slice, its write set, its
   dependencies and done-when checks, and worked on its own branch, made from
   `sub-workflows-impl`. It merged the branches of the siblings it required. Waves:
-  - s1 Mermaid, s2 composition and s5 plan bindings ran in parallel with the tests task.
+  - s1 Mermaid, s2 composition and s5 task bindings ran in parallel with the tests step.
   - Then s3 codec, s4 expansion and s7 drawing.
-  - Then s6 store rules and s8 program outputs.
+  - Then s6 store rules and s8 plan outputs.
   - s9 CLI merged all eight branches, with no conflicts.
-  - Alternative rejected: one implement task, as in `programs-impl`. Its brief would have
+  - Alternative rejected: one implement step, as in `plans-impl`. Its brief would have
     held the whole contract and no per-slice checks.
 - Contract: `ddd-architect` wrote amendments A-1 to A-20 to the approved contract. A
   `ddd-reviewer` design round followed (R-1 to R-10, approve with changes).
@@ -25,16 +25,16 @@ outcome: delivered
 - Q-I-001 (asked of the user, who chose to refuse standalone validation): pass-through works
   when an intermediate workflow is used inside one that provides the name. Validating it on
   its own is refused, which keeps AC5 and refines settlement Q-A.
-- `pyproject.toml` lay outside the implement task's `src/**`, so the integrate step added the
+- `pyproject.toml` lay outside the implement step's `src/**`, so the integrate step definition added the
   three import-linter contracts.
 
 ## Gotchas
 
-- Briefs point at archived copies of earlier outputs. A design file changed after its task
+- Briefs point at archived copies of earlier outputs. A design file changed after its step
   completed (T2b) had to be named explicitly in the next brief's prompt.
 - Children branch from the base branch, which does not contain their siblings' code, so each
   child merged the branches it required (decomposition P4).
-- Type errors cross task boundaries. Adding `workflow` to `WorkflowNode.kind` (s2) broke mypy
+- Type errors cross step boundaries. Adding `workflow` to `WorkflowNode.kind` (s2) broke mypy
   in an s6 file until s6 landed. These were recorded as AM-1 to AM-8 in
   `impl/contract-amendments.md` and handed on.
 - Several agents reported a done-when check as met without running it (codec messages,
@@ -57,7 +57,7 @@ outcome: delivered
   write set.
 - Add a "re-run every check yourself" line to the coordinator guide. Agent claims were wrong
   often enough to matter.
-- Let the integrate step's done-when include the full suite. Failures surfaced there, not in
+- Let the integrate step definition's done-when include the full suite. Failures surfaced there, not in
   verify.
 - Let the clash rule ignore producers on mutually exclusive branches of one decision, and
   give `feature-tdd` an `outputs:` list (`verification_report`, `delivery`), so it can be
@@ -78,4 +78,4 @@ outcome: delivered
   - tests `71368c4`
   - import-linter contracts `45b9c9c`
   - fixes `59f0fe2` and `fe6b14e`
-- Merge request: linked by the delivery step.
+- Merge request: linked by the delivery step definition.

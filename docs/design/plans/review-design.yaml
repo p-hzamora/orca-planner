@@ -1,6 +1,6 @@
 id: review-design
 version: 1
-kind: task
+kind: step
 description: Check the design against every acceptance criterion before anything is built.
 inputs: [acceptance_criteria, contract, test_designs]
 outputs: [verification_report]

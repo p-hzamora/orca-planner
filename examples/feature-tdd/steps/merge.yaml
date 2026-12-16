@@ -16,7 +16,7 @@ params:
 prompt: |
   Load the git-commit skill and commit any remaining changes with commit-cli.
   Merge the integration branch into the target branch without force-pushing, then remove the
-  plan's worktrees.
+  task's worktrees.
 done_when:
 - the target branch contains the integration branch
-- the plan's worktrees are removed
+- the task's worktrees are removed

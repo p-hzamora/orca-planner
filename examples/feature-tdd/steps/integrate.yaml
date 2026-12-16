@@ -12,6 +12,6 @@ requires:
 prompt: |
   Load the git-worktree-management skill. Create one integration worktree and merge the
   branches that produced the inputs into it. Never force-push and never rewrite their history.
-  If a merge conflicts, stop and report the conflicting paths and the tasks that wrote them.
+  If a merge conflicts, stop and report the conflicting paths and the steps that wrote them.
 done_when:
 - all input branches are merged without conflicts

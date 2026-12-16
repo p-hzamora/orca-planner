@@ -10,14 +10,14 @@ outcome: delivered
 - Registration is best-effort (D-5): a read-only user store gives no cross-project protection
   rather than failing a save that already happened.
 - Splits from the decomposition: `tests` ∥ `impl` in separate worktrees and branches
-  (`step-usage/tests`, `step-usage/impl`) with disjoint writes; `impl` kept as one task (one
+  (`step-usage/tests`, `step-usage/impl`) with disjoint writes; `impl` kept as one step (one
   module plus wiring); `docs` ∥ `conclude` with disjoint writes.
 - Delivered by merging `step-usage/integration` into `feat/orca-planner` (not the workflow's
-  default `main`), as in programs-impl.
+  default `main`), as in plans-impl.
 ## Gotchas
-- `task brief` is refused for tasks that are not ready yet, so the design steps cannot be
+- `step brief` is refused for steps that are not ready yet, so the design step definitions cannot be
   read ahead; read each brief when it becomes ready.
-- The `tests` step requires every new test to fail first, but tests that guard existing
+- The `tests` step definition requires every new test to fail first, but tests that guard existing
   behaviour (no usage when none exists, unlabelled local hits) cannot; recorded as a deviation.
 - The ddd-auditor's deterministic script reports NO_TOPOLOGY for this layout; the audit rests
   on import-linter and manual review.

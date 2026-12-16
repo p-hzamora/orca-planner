@@ -1,4 +1,4 @@
-# Contract: step usage across projects (sealed; by python-suite:ddd-architect)
+# Contract: step definition usage across projects (sealed; by python-suite:ddd-architect)
 
 ## §0 Write sets
 - tests: `tests/test_step_usage.py` only.
@@ -10,18 +10,26 @@
 ```python
 class ProjectRegistry:
     """<user_root>/projects/<tag>: one file per project that saved a workflow."""
+
     def __init__(self, user_root: Path, project_root: Path) -> None: ...
-    def register(self) -> None: ...          # idempotent, best-effort (§3)
-    def others(self) -> tuple[Path, ...]: ... # registered roots, minus current and user root
+    def register(self) -> None: ...  # idempotent, best-effort (§3)
+    def others(self) -> tuple[Path, ...]: ...  # registered roots, minus current and user root
+
 
 class RegisteringStore[T: _Item]:
     """Decorator over YamlVersionedStore[T]: the 7 IVersionedStore methods, delegating;
     save() delegates first, then registry.register() when layer == project_layer."""
-    def __init__(self, inner: YamlVersionedStore[T], registry: ProjectRegistry,
-                 project_layer: str = "project") -> None: ...
+
+    def __init__(
+        self,
+        inner: YamlVersionedStore[T],
+        registry: ProjectRegistry,
+        project_layer: str = "project",
+    ) -> None: ...
+
 
 class WorkflowStepUsage:
-    def __init__(self, project: Path, user: Path) -> None: ...   # replaces roots: list[Path]
+    def __init__(self, project: Path, user: Path) -> None: ...  # replaces roots: list[Path]
     def pinned_by(self, step_id: str, version: int) -> tuple[str, ...]: ...
 ```
 Bootstrap: `build_workflows` wraps `workflow_store(layers)` in
@@ -43,7 +51,7 @@ paths. The scan guards listing and reading with OSError/UnicodeError. No new err
 ## §4 Edge cases
 Current project excluded from `others()` (resolved compare). Project root == user root:
 `register` no-op, roots deduped. Symlinks resolved. `ORCA_PLANNER_HOME` unset: user root from
-`store_layers()`. Saving to the user layer does not register. Step store never registers.
+`store_layers()`. Saving to the user layer does not register. Step definition store never registers.
 
 ## §5 Decisions
 - D-1 registry is one file per project in the user store (no lock, PinRegistry style).

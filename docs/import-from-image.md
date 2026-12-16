@@ -3,7 +3,7 @@
 `orca-planner import` builds a draft workflow from a picture of a workflow diagram: a
 whiteboard photo, a PNG, JPEG, WEBP or GIF screenshot, or an SVG export. It extracts the
 nodes, their labels and the edges with their branch labels. Prompts are left empty: every node
-gets a placeholder step that you fill in afterwards. The GUI (orca-planner-gui) drives the same
+gets a placeholder step definition that you fill in afterwards. The GUI (orca-planner-gui) drives the same
 command from its Workflows page ("Import from image").
 
 ## What changed
@@ -12,10 +12,10 @@ command from its Workflows page ("Import from image").
   `orca-planner workflow import FILE`, unchanged.
 - New option `--diagram FILE`: save a Mermaid flowchart (as printed by `--dry-run`, possibly
   edited) instead of reading an image. The GUI uses it to save an edited preview.
-- Steps may now be **incomplete**: an empty prompt (and, for a task, no `done_when` check) is a
-  gap, not an error. `step show` returns `gaps`, and `workflow show` and `workflow validate`
+- Step definitions may now be **incomplete**: an empty prompt (and, for a step, no `done_when` check) is a
+  gap, not an error. `step-definition show` returns `gaps`, and `workflow show` and `workflow validate`
   warn "N step(s) have no prompt yet". `plan create` refuses such a workflow with
-  `incomplete_step`, so a plan never runs an empty prompt.
+  `incomplete_step_definition`, so a task never runs an empty prompt.
 - Raster images are read by an **Orca worker** on your Claude subscription, with no API key.
   New options `--model`, `--placement`, `--timeout`, `--no-wait` and `--result`, and a new
   `[vision] reader` setting (`worker` or `api`).
@@ -56,17 +56,17 @@ command saves, and needs `--yes` (else `confirmation_required`, exit 2):
 ```sh
 uv run orca-planner import --path tests/fixtures/images/linear.svg --id linear --yes
 uv run orca-planner workflow show linear
-uv run orca-planner step show linear-a --json     # "prompt": "", "gaps": ["prompt", "done_when"]
+uv run orca-planner step-definition show linear-a --json     # "prompt": "", "gaps": ["prompt", "done_when"]
 ```
 
 The import saves, in the **user** workflow store (`~/.orca-planner` or `$ORCA_PLANNER_HOME`):
 
 - the workflow `linear@1`, `status: draft`, description "Imported from linear.svg";
-- one step per node, `<workflow>-<node>@1` (`linear-a@1`, `linear-b@1`, `linear-c@1`), with
+- one step definition per node, `<workflow>-<node>@1` (`linear-a@1`, `linear-b@1`, `linear-c@1`), with
   the node's kind and label, an empty prompt and no `done_when`.
 
 Without `--id` the id is the file name slugged (`Linear Flow.svg` → `linear-flow`; a name that
-does not start with a letter gets `imported-`). A taken workflow or step id fails with
+does not start with a letter gets `imported-`). A taken workflow or step definition id fails with
 `workflow_exists` or `step_exists`, and nothing is written. `--name` gives the original file
 name when `--path` is a temporary copy (the GUI uses it).
 
@@ -74,14 +74,14 @@ name when `--path` is a temporary copy (the GUI uses it).
 
 | Drawn shape | Node |
 | --- | --- |
-| rectangle, rounded rectangle | task `[label]` |
+| rectangle, rounded rectangle | step `[label]` |
 | diamond | decision `{label}`; its outgoing edges keep their labels. An unlabelled branch becomes `branch-N` with an `unlabelled_branch` warning |
 | circle, double circle | approval `((label))` |
 | oval, pill (start / end) | dropped, with its edges |
-| anything else | task, with an `unknown_shape` warning naming the node |
+| anything else | step, with an `unknown_shape` warning naming the node |
 
 The format is read from the file content, not from its extension. Node keys are the labels
-slugged and made unique. Data bindings between steps are never created: an image only shows
+slugged and made unique. Data bindings between step definitions are never created: an image only shows
 control flow.
 
 ### Fix the preview before saving
@@ -99,15 +99,15 @@ uv run orca-planner import --diagram linear.mmd --name linear.svg --id linear-ed
 
 ### Fill in the prompts
 
-`plan create` refuses the imported workflow until every step has a prompt:
+`plan create` refuses the imported workflow until every step definition has a prompt:
 
 ```sh
 echo 'Ship the release.' > request.md
 uv run orca-planner plan create p1 request.md --workflow linear --no-hitl --yes
-# error [incomplete_step]: Workflow 'linear' has steps that are not filled in yet: linear-a@1, ...
+# error [incomplete_step_definition]: Workflow 'linear' has step definitions that are not filled in yet: linear-a@1, ...
 ```
 
-The workflow pins version 1 of each step, so filling one writes version 2, and the workflow
+The workflow pins version 1 of each step definition, so filling one writes version 2, and the workflow
 must then pin it:
 
 ```sh
@@ -119,13 +119,13 @@ prompt: Write the specification for the request.
 done_when:
   - the specification lists every requirement
 EOF
-uv run orca-planner step edit linear-a --from linear-a.yaml --user --yes   # linear-a@2
+uv run orca-planner step-definition edit linear-a --from linear-a.yaml --user --yes   # linear-a@2
 sed 's/linear-a@1/linear-a@2/' ~/.orca-planner/workflows/linear@1.yaml > linear.yaml
 uv run orca-planner workflow edit linear --from linear.yaml --user --yes
 # Warning: 2 step(s) have no prompt yet: b, c
 ```
 
-In the GUI the problems card lists each step "has no prompt yet", and saving the prompt in the
+In the GUI the problems card lists each step definition "has no prompt yet", and saving the prompt in the
 Inspector does both writes for you.
 
 ## Where the image goes
@@ -136,7 +136,7 @@ An SVG with drawn shapes and text is parsed locally, with no network call. Every
 - **Worker reader.** Default when the command runs inside an Orca workspace (the `orca`
   executable is found and `ORCA_*` variables are set). `import` copies the image to a temporary
   directory outside any repository and starts one Orca worker (a Claude Code agent) with a fixed
-  brief: open the image, extract the nodes (task, decision, approval or terminal, by shape),
+  brief: open the image, extract the nodes (step, decision, approval or terminal, by shape),
   labels, edges and branch labels, write the Mermaid flowchart to a file, and check it with
   `orca-planner import --diagram FILE --dry-run`. `import` then reads the file back and runs the
   normal `--diagram` path itself, so the worker never saves anything. **The image goes to the
@@ -159,7 +159,7 @@ back (a `current` worker opens none).
 | `--result HANDLE` | collect a read started with `--no-wait`: `running`, `done` or `failed` | — |
 
 The GUI uses `--no-wait` and polls `--result`, so its dialog can show "reading the image" and
-then the usual preview, edit and save steps.
+then the usual preview, edit and save step definitions.
 
 ### Choose the reader
 
@@ -187,13 +187,13 @@ that has no shapes to read. Files over 5 MiB are refused with `image_too_large`.
 | `unreadable_image` | 2 | The path does not exist, cannot be read, or is not a file (`metadata.reason`). |
 | `image_too_large` | 2 | The file is over 5 MiB. |
 | `unsupported_image_format` | 1 | The content is not PNG, JPEG, WEBP, GIF or SVG (`.txt`, HEIC, PDF, a text file named `.png`, ...). |
-| `no_workflow_found` | 1 | No task, decision or approval node was found. Try a clearer image, or `--diagram`. |
-| `vision_unavailable` | 1 | A raster image (or a shapeless SVG) and no usable reader: outside Orca, and no `reader = "api"` with key, SDK or rasteriser (`metadata.reason`). Its next steps name both options. |
+| `no_workflow_found` | 1 | No step, decision or approval node was found. Try a clearer image, or `--diagram`. |
+| `vision_unavailable` | 1 | A raster image (or a shapeless SVG) and no usable reader: outside Orca, and no `reader = "api"` with key, SDK or rasteriser (`metadata.reason`). Its next step definitions name both options. |
 | `vision_worker_failed` | 1 | The Orca worker could not read the image, or `--result` has an unknown or failed handle. |
 | `vision_worker_timeout` | 1 | The worker did not finish within `--timeout`. |
 | `workflow_exists`, `step_exists` | 1 | The id is taken; pass another `--id`. |
 | `confirmation_required` | 2 | A save without `--yes`. |
-| `incomplete_step` | 1 | `plan create` from a workflow whose steps have empty prompts. |
+| `incomplete_step_definition` | 1 | `plan create` from a workflow whose step definitions have empty prompts. |
 
 ```sh
 uv run orca-planner import --path missing.png --dry-run    # unreadable_image, exit 2
@@ -212,7 +212,7 @@ application layers import no SVG, HTTP or provider code:
 | --- | --- |
 | `DiagramImage`, `ImageFormat` (content-based detection) | `bounded_context/workflow/domain/entities/diagram_image.py` |
 | `ExtractedDiagram`, `ExtractedNode`, `ExtractedEdge`, `ShapeKind`, `ImportWarning` | `bounded_context/workflow/domain/entities/extracted_diagram.py` |
-| Factory: extracted diagram → workflow + placeholder steps | `bounded_context/workflow/domain/services/image_import.py` |
+| Factory: extracted diagram → workflow + placeholder step definitions | `bounded_context/workflow/domain/services/image_import.py` |
 | Ports (`ISvgDiagramReader`, `IVisionDiagramReader`, `IImageRasterizer`) | `bounded_context/workflow/application/ports/i_diagram_reader.py` |
 | Reader worker port (`IReaderWorkers`) and use case (`ImageReadService`) | `bounded_context/workflow/application/` |
 | Reader choice (`ReaderSelection`) and brief (`reader_brief.build`) | `bounded_context/workflow/domain/services/reader_selection.py`, `reader_brief.py` |
@@ -223,7 +223,7 @@ application layers import no SVG, HTTP or provider code:
 Reading order: a parseable SVG uses the SVG reader only; an SVG with no shapes is rasterised
 and read by the selected reader; a raster image goes to the selected reader (worker or API). The
 worker's Mermaid goes through the same `--diagram` path (`ImageImportService.import_diagram`):
-the diagram-to-workflow logic exists once. Steps are written
+the diagram-to-workflow logic exists once. Step definitions are written
 before the workflow, and a failed write removes what the command already wrote.
 
 ### How it is verified
@@ -236,7 +236,7 @@ child and top-level worktrees, the model precedence, reader selection and the `-
 hand-off. They cover the
 linear SVG (zero vision calls), the PNG with one decision (branch labels, one vision call),
 the error cases above, `--dry-run` writing nothing, `--diagram`, id rules, unknown shapes,
-`incomplete_step` and the privacy sentence in these docs.
+`incomplete_step_definition` and the privacy sentence in these docs.
 
 ```sh
 uv run pytest tests/test_image_import.py tests/test_image_import_domain.py
