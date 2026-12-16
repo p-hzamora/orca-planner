@@ -21,6 +21,7 @@ from orca_planner.exceptions.planning_errors import (
     UnknownPlan,
     UnknownProgram,
     WorkflowGate,
+    WorkspaceBound,
 )
 from orca_planner.utils import FrozenObject
 
@@ -54,6 +55,7 @@ class BindProgramHandler:
         Raises:
             UnknownProgram: If the program does not exist.
             ProgramBound: If the program is bound to a different workspace.
+            WorkspaceBound: If another program is bound to the workspace.
             WorkflowGate: If a plan of the program has its own coordinator workspace.
         """
         try:
@@ -74,6 +76,13 @@ class BindProgramHandler:
                     f"{existing.worktree!r} ({existing.name}).",
                     {"program": program.id, "workspace": existing.worktree},
                 )
+            for other in self.receipts.programs():
+                if other.worktree == command.workspace and other.subject != program.id:
+                    raise WorkspaceBound(
+                        f"Workspace {command.workspace!r} already coordinates program "
+                        f"{other.subject!r}; a workspace coordinates one program.",
+                        {"workspace": command.workspace, "program": other.subject},
+                    )
             for plan_id in program.plans:
                 if self.receipts.find("plan", plan_id) is not None:
                     raise WorkflowGate(

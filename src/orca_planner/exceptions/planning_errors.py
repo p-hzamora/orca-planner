@@ -129,6 +129,14 @@ class ProgramBound(ApplicationException):
     )
 
 
+class WorkspaceBound(ApplicationException):
+    __error_code__ = "workspace_bound"
+    next_steps = (
+        "A workspace coordinates one program. Bind this program to another workspace, or "
+        "read the program that holds this one with 'orca-planner program show PROGRAM_ID'.",
+    )
+
+
 class UnknownProgram(ApplicationException):
     __error_code__ = "unknown_program"
     __http_error__ = 404

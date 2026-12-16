@@ -172,7 +172,8 @@ def bind(
 ) -> None:
     """Record an Orca workspace as the program's coordinator workspace, the receipt `orca start
     --program` saves, so that command returns it and opens no second workspace. Repeating it
-    for the same workspace returns the receipt; another workspace is `program_bound`."""
+    for the same workspace returns the receipt; another workspace is `program_bound`, and a
+    workspace that coordinates another program is `workspace_bound`."""
     if workspace != workspace.strip() or not workspace or any(c.isspace() for c in workspace):
         raise InvalidUsage("--workspace must be an Orca worktree ID or an absolute path.")
     if workspace.startswith("/"):

@@ -19,6 +19,14 @@ class IWorkspaceReceipts(Protocol):
         """The stored receipt of the plan or program, or None when it has none."""
         ...
 
+    def programs(self) -> list[WorkspaceReceiptDto]:
+        """Every stored program receipt, in subject order.
+
+        Raises:
+            StoreError: If a receipt exists but cannot be read or is invalid.
+        """
+        ...
+
     def save(self, receipt: WorkspaceReceiptDto) -> WorkspaceReceiptDto:
         """Store the receipt atomically, never replacing one that exists.
 

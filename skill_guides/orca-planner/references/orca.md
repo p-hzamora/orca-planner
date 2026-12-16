@@ -39,7 +39,8 @@ opens nothing. For each request the user brings, turn it into a plan with
 `orca-planner program add X PLAN_ID REQUEST_FILE --workflow NAME --yes`, then drive it with
 `orca-planner instructions --program X --json`: dispatch with `--placement child` and record
 results as in the loop below (reference `programs`). Binding a program that is already bound
-elsewhere is `program_bound`.
+elsewhere is `program_bound`; a workspace coordinates one program, so binding it to a second
+is `workspace_bound`.
 
 ## You are the coordinator: follow the loop
 

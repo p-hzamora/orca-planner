@@ -50,7 +50,8 @@ the next request is another `add`.
   --program` writes (`<store>/workspaces/program-<id>.json`): `worktree` is what you passed,
   `launched` false, `template` `bound`, `agent`, `repo` and `terminal` null. Afterwards `orca
   start --program X` returns that receipt and opens nothing. The same workspace again returns
-  the receipt; another one is `program_bound`, and a plan of the program with its own
+  the receipt; another one is `program_bound`, a workspace already bound to another program is
+  `workspace_bound` (`metadata` {workspace, program}; one program per workspace), and a plan of the program with its own
   workspace is `workflow_gate`. `--workspace` is an Orca worktree ID or an existing absolute
   directory (`invalid_usage` otherwise); bind does not call Orca.
 

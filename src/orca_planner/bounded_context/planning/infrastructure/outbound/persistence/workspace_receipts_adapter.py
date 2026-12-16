@@ -104,6 +104,20 @@ class WorkspaceReceiptsAdapter:
         except ValidationError as error:
             raise StoreError(f"The workspace receipt {path} is invalid: {error}") from error
 
+    def programs(self) -> list[WorkspaceReceiptDto]:
+        """Every stored program receipt, in subject order.
+
+        Raises:
+            StoreError: If a receipt exists but cannot be read or is invalid.
+        """
+        if not self.folder.is_dir():
+            return []
+        found = [
+            self.find("program", path.stem.removeprefix("program-"))
+            for path in sorted(self.folder.glob("program-*.json"))
+        ]
+        return [receipt for receipt in found if receipt is not None]
+
     def save(self, receipt: WorkspaceReceiptDto) -> WorkspaceReceiptDto:
         """Store the receipt atomically, never replacing one that exists.
 

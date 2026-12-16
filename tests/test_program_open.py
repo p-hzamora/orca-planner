@@ -251,6 +251,27 @@ def test_bind_is_idempotent_and_refuses_a_second_workspace(
     assert bind(capsys, "wt_abc") == first
 
 
+def test_bind_refuses_a_workspace_that_coordinates_another_program(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    create(capsys)
+    create(capsys, "other")
+    first = bind(capsys, "wt_abc")
+    taken = call(capsys, "program", "bind", "other", "--workspace", "wt_abc", "--yes", code=1)
+    assert taken["code"] == "workspace_bound"
+    assert taken["metadata"] == {"workspace": "wt_abc", "program": "svc"}
+    assert bind(capsys, "wt_abc") == first  # the holder stays idempotent
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    call(capsys, "program", "bind", "other", "--workspace", str(workspace), "--yes")
+    create(capsys, "third")
+    again = call(capsys, "program", "bind", "third", "--workspace", str(workspace), "--yes", code=1)
+    assert again["code"] == "workspace_bound"
+    assert again["metadata"] == {"workspace": str(workspace), "program": "other"}
+    free = call(capsys, "program", "bind", "other", "--workspace", str(workspace), "--yes")
+    assert free["worktree"] == str(workspace)
+
+
 def test_bind_takes_an_absolute_path_and_checks_the_workspace(
     capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
