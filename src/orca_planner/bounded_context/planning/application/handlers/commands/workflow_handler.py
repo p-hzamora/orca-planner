@@ -253,6 +253,7 @@ class ReserveDispatch(FrozenObject):
     key: str
     assignment: str
     marker: str
+    name: str
     run: str
     repo: str | None
     placement: WorkerPlacement
@@ -273,6 +274,7 @@ class ReserveDispatch(FrozenObject):
             self.assignment,
             Dispatch(
                 marker=self.marker,
+                name=self.name,
                 run=self.run,
                 repo=self.repo,
                 agent=worker.agent,

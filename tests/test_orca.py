@@ -438,9 +438,11 @@ def test_placement_maps_to_worktree_selector(
     (worker,) = orca.workers
     for key, value in expected.items():
         assert worker[key] == value, key
-    marker = attempt(flow, "parser")["dispatch"]["marker"]
-    if "name" not in expected:  # a created worktree is named after the dispatch marker
-        assert worker["name"].startswith(marker)
+    dispatch = attempt(flow, "parser")["dispatch"]
+    if "name" not in expected:  # a created worktree is named after the task, not the marker
+        assert dispatch["name"] == worker["name"]
+        assert dispatch["name"].startswith("parser-")
+        assert not dispatch["name"].startswith("orca-planner-")
     assert attempt(flow, "parser")["dispatch"]["placement"] == placement
 
 

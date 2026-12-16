@@ -58,6 +58,7 @@ class EvidenceResponse(Response):
 
 class DispatchResponse(Response):
     marker: str
+    name: str
     run: str
     repo: str | None = None
     agent: str

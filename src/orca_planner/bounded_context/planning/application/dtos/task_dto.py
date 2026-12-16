@@ -87,6 +87,7 @@ class EvidenceDto(FrozenObject):
 
 class DispatchDto(FrozenObject):
     marker: str
+    name: str
     run: str
     repo: str | None = None
     agent: str

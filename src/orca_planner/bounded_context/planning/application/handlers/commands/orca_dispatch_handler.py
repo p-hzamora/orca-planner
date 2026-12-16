@@ -59,6 +59,16 @@ class OrcaDispatchHandler:
                 return attempt.dispatch
         raise WorkflowGate("No matching Orca assignment in the saved plan.")
 
+    async def _worker_name(self, command: StartDispatch, marker: str) -> str:
+        """The task's step (else its key) plus the marker's last four characters.
+
+        The suffix keeps names unique when a step repeats or a task is retried.
+        """
+        snapshot = await self.reader.show(command.plan_id)
+        task = snapshot.tasks.get(command.key)
+        label = (task.definition.step if task and task.definition.step else command.key).replace("/", "-")
+        return f"{label}-{marker[-4:]}"
+
     async def handle(self, command: StartDispatch | Reconcile) -> PlanDto:
         if isinstance(command, StartDispatch):
             # Parsed and checked before any read or claim, so a bad request writes nothing.
@@ -66,10 +76,12 @@ class OrcaDispatchHandler:
             repo = (command.repo or self.defaults.repo) if placement.needs_repo else None
             if placement.needs_repo and repo is None:
                 raise MissingOrcaRepo(command.key)
+            marker = f"orca-planner-{uuid4().hex}"
             intent = ReserveDispatch(
                 key=command.key,
                 assignment=command.assignment,
-                marker=f"orca-planner-{uuid4().hex}",
+                marker=marker,
+                name=await self._worker_name(command, marker),
                 run=command.run,
                 repo=repo,
                 placement=placement,

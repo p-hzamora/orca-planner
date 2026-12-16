@@ -122,6 +122,7 @@ class Evidence:
 @dataclass(slots=True, kw_only=True)
 class Dispatch:
     marker: str
+    name: str
     run: str
     repo: str | None = None
     agent: str

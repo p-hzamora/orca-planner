@@ -74,6 +74,7 @@ class OrcaWorkersAdapter:
         start_spec = WorkerStartSpec(
             run=dispatch.run,
             title=dispatch.marker,
+            name=dispatch.name,
             placement=to_orca_placement(placement),
             repo=dispatch.repo,
             agent=dispatch.agent,

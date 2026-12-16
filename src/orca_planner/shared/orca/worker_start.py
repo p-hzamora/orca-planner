@@ -17,6 +17,8 @@ class WorkerStartSpec:
     model: str | None = None
     effort: str | None = None
     base: str | None = None
+    # Workspace name; the title is the fallback. The title stays the unique task key.
+    name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,7 +44,7 @@ def worker_start_args(spec: WorkerStartSpec) -> list[str]:
     if spec.placement.needs_repo and spec.repo is not None:
         args.extend(["--repo", spec.repo])
     if spec.placement.accepts_creation_flags:
-        args.extend(["--name", spec.title])
+        args.extend(["--name", spec.name or spec.title])
     args.extend(["--agent", spec.agent])
     if spec.model:
         args.extend(["--model", spec.model])
