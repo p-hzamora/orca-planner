@@ -9,6 +9,8 @@ from test_orca import orca as orca  # noqa: F401  (fixture)
 from test_programs import call, compile_program, service
 from test_programs import isolate as isolate  # noqa: F401  (autouse fixture)
 
+from orca_planner.interfaces.cli.commands.program_commands import check_workspace
+
 GATED_STEP = """id: pick
 version: 1
 kind: decision
@@ -282,6 +284,40 @@ def test_bind_takes_an_absolute_path_and_checks_the_workspace(
     assert (receipt["worktree"], receipt["name"]) == (str(workspace), "ws")
     for bad in ("", "has space", "relative/path", str(tmp_path / "missing")):
         assert bind(capsys, bad, code=2)["code"] == "invalid_usage"
+
+
+def test_bind_takes_orca_worktree_ids_and_paths_with_spaces(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    create(capsys)
+    sample = "4c7f857a-663e-443c-ba5d-3d5035dfab00::/tmp/x/plantest"  # not on disk: Orca owns it
+    receipt = bind(capsys, sample)
+    assert (receipt["worktree"], receipt["name"]) == (sample, "plantest")
+    assert bind(capsys, sample) == receipt
+    for bad in (
+        "::/tmp/x",
+        "id::relative/path",
+        "a/b::/tmp/x",
+        "a:b::/tmp/x",
+        "id::",
+        " id::/tmp/x",
+        "id::/tmp/x ",
+        "id::/tmp/x\ny",
+        "two words",
+        "relative/path",
+    ):
+        assert bind(capsys, bad, code=2)["code"] == "invalid_usage", bad
+    create(capsys, "other")
+    spaced = tmp_path / "Application Support"
+    spaced.mkdir()
+    got = call(capsys, "program", "bind", "other", "--workspace", str(spaced), "--yes")
+    assert (got["worktree"], got["name"]) == (str(spaced), "Application Support")
+    for value in (
+        f"wt1::{spaced}",
+        "wt2::C:\\Users\\me\\proj",
+        "wt3::/Users/me/Application Support/x",
+    ):
+        check_workspace(value)
 
 
 def test_bind_unknown_program_and_member_plan_workspace(

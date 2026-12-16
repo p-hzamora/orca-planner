@@ -1,4 +1,5 @@
 import asyncio
+import re
 from pathlib import Path
 from typing import Annotated, cast
 
@@ -156,6 +157,32 @@ def add(
     emit(ProgramResponse.from_dto(dto), describe)
 
 
+_WINDOWS_PATH = re.compile(r"[A-Za-z]:[\\/]")
+_BAD = "--workspace must be an Orca worktree ID, <repoId>::<absolute path>, or an absolute path."
+
+
+def check_workspace(workspace: str) -> None:
+    """Refuse a `--workspace` value that is not an Orca worktree ID, `<id>::<path>` or a path.
+
+    Orca owns the `<id>::<path>` form, so its path is not checked on disk; a plain absolute
+    path must be an existing directory. Spaces are fine inside a path, never at its ends.
+    """
+    if not workspace or workspace != workspace.strip() or re.search(r"[\t\r\n]", workspace):
+        raise InvalidUsage(_BAD)
+    identifier, sep, path = workspace.partition("::")
+    if sep:
+        absolute = path.startswith("/") or _WINDOWS_PATH.match(path) is not None
+        if not identifier or re.search(r"[\s/:]", identifier) or not absolute:
+            raise InvalidUsage(_BAD)
+    elif workspace.startswith("/"):
+        if not Path(workspace).is_dir():
+            raise InvalidUsage(f"--workspace {workspace!r} is not an existing directory.")
+    elif _WINDOWS_PATH.match(workspace) is None and (
+        "/" in workspace or any(c.isspace() for c in workspace)
+    ):
+        raise InvalidUsage(_BAD)
+
+
 @program_app.command()
 def bind(
     ctx: typer.Context,
@@ -163,8 +190,8 @@ def bind(
     workspace: Annotated[
         str,
         typer.Option(
-            help="The Orca workspace that coordinates the program: its worktree ID, or its "
-            "absolute path."
+            help="The Orca workspace that coordinates the program: its worktree ID (plain, or "
+            "REPO_ID::ABSOLUTE_PATH as Orca prints it), or its absolute path."
         ),
     ],
     yes: YesOption = False,
@@ -174,13 +201,7 @@ def bind(
     --program` saves, so that command returns it and opens no second workspace. Repeating it
     for the same workspace returns the receipt; another workspace is `program_bound`, and a
     workspace that coordinates another program is `workspace_bound`."""
-    if workspace != workspace.strip() or not workspace or any(c.isspace() for c in workspace):
-        raise InvalidUsage("--workspace must be an Orca worktree ID or an absolute path.")
-    if workspace.startswith("/"):
-        if not Path(workspace).is_dir():
-            raise InvalidUsage(f"--workspace {workspace!r} is not an existing directory.")
-    elif "/" in workspace:
-        raise InvalidUsage("--workspace must be an Orca worktree ID or an absolute path.")
+    check_workspace(workspace)
     state = cast(CliState, ctx.obj)
     location = state.location()
     command = BindProgram(

@@ -90,11 +90,8 @@ class BindProgramHandler:
                         f"'plan-{plan_id}'; binding the program would give it a second "
                         "coordinator."
                     )
-            name = (
-                PurePosixPath(command.workspace).name
-                if command.workspace.startswith("/")
-                else command.workspace
-            )
+            location = command.workspace.partition("::")[2] or command.workspace
+            name = PurePosixPath(location).name if location.startswith("/") else command.workspace
             return self.receipts.save(
                 WorkspaceReceiptDto(
                     kind="program",

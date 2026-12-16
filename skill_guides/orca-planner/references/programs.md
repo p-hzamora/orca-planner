@@ -52,8 +52,9 @@ the next request is another `add`.
   start --program X` returns that receipt and opens nothing. The same workspace again returns
   the receipt; another one is `program_bound`, a workspace already bound to another program is
   `workspace_bound` (`metadata` {workspace, program}; one program per workspace), and a plan of the program with its own
-  workspace is `workflow_gate`. `--workspace` is an Orca worktree ID or an existing absolute
-  directory (`invalid_usage` otherwise); bind does not call Orca.
+  workspace is `workflow_gate`. `--workspace` is an Orca worktree ID, `REPO_ID::ABSOLUTE_PATH` (the `worktree.id`
+  Orca prints; the path is not checked), or an existing absolute directory; spaces inside a path
+  are fine, empty or padded values are `invalid_usage`. bind does not call Orca.
 
 ## Program file
 
