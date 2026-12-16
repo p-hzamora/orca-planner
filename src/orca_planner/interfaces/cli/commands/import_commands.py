@@ -11,7 +11,7 @@ from orca_planner.bounded_context.workflow.application.handlers.image_import_han
     ImportWorkflowImage,
 )
 from orca_planner.interfaces.cli.bootstrap import CliState, ReaderOptions
-from orca_planner.interfaces.cli.commands.plan_commands import document
+from orca_planner.interfaces.cli.documents import document
 from orca_planner.interfaces.cli.errors import (
     ConfirmationRequired,
     ImageTooLarge,
@@ -116,7 +116,7 @@ def import_image(
     yes: SaveYesOption = False,
     machine: JsonOption = False,
 ) -> None:
-    """Import a workflow from an image (or a flowchart text) as a draft with placeholder steps.
+    """Import a workflow from an image (or a flowchart text) as a draft with placeholder step definitions.
 
     A parseable SVG is read without a model. Any other image is read by an Orca worker: it goes
     to the worker's Claude session (your subscription), not the API, unless the API reader is

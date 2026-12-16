@@ -1,6 +1,6 @@
 """The executor brief: every step prompt is wrapped in the same fixed layout.
 
-Prompts are fixed text. Plan data never goes into them; it goes into the sections around
+Prompts are fixed text. Task data never goes into them; it goes into the sections around
 them, in this order, and empty sections are left out.
 """
 
@@ -62,7 +62,7 @@ def _bullets(items: list[str]) -> str:
 
 
 def render_brief(step: Step, context: BriefContext, *, check_params: bool = True) -> str:
-    """The brief; plans pass already-resolved parameters with check_params=False."""
+    """The brief; tasks pass already-resolved parameters with check_params=False."""
     params = resolve_params(step, context.params) if check_params else dict(context.params)
     inputs = "\n\n".join(
         f"### {name}\n\n{context.inputs[name].strip() if name in context.inputs else '(not provided)'}"
@@ -91,7 +91,7 @@ def render_brief(step: Step, context: BriefContext, *, check_params: bool = True
         if step.requires.skills or step.requires.agents:
             intro += (
                 " If any listed skill or agent is not available, do not start the work; run "
-                '`orca-planner task fail ID TASK ASSIGNMENT "missing: skill X, agent Y" --yes` '
+                '`orca-planner step fail TASK STEP ASSIGNMENT "missing: skill X, agent Y" --yes` '
                 "naming every missing one (or report that message to the coordinator if you "
                 "cannot run it)."
             )
@@ -121,7 +121,7 @@ def render_brief(step: Step, context: BriefContext, *, check_params: bool = True
 
 
 DECISION = (
-    "Make one decision for this plan. Read the request and the inputs, then choose exactly "
+    "Make one decision for this task. Read the request and the inputs, then choose exactly "
     "one branch below. The branches you do not choose are skipped, with every node they lead "
     "to. Give a reason of one or two sentences that cites the evidence you relied on. If the "
     "evidence supports no branch, stop and report what is missing instead of guessing."
@@ -144,7 +144,7 @@ class DecisionContext:
 
 
 def render_decision_brief(context: DecisionContext) -> str:
-    """The brief for an agent that makes a decision: the same idea as a task brief, with
+    """The brief for an agent that makes a decision: the same idea as a step brief, with
     the branches in place of outputs and the resolve command in place of evidence."""
     bodies = {
         "Decision": DECISION,

@@ -9,22 +9,22 @@ from orca_planner.bounded_context.workflow.application.handlers.workflow_handler
     EditWorkflow,
 )
 from orca_planner.interfaces.cli.bootstrap import build_workflows
-from orca_planner.interfaces.cli.commands.plan_commands import (
-    ExpandOption,
-    check_expand,
-    document,
-)
-from orca_planner.interfaces.cli.commands.step_commands import (
+from orca_planner.interfaces.cli.commands.step_definition_commands import (
     FromOption,
     LayerOption,
     UserOption,
     edit_text,
     split_ref,
 )
+from orca_planner.interfaces.cli.commands.task_commands import ExpandOption, check_expand
+from orca_planner.interfaces.cli.documents import document
 from orca_planner.interfaces.cli.errors import InvalidUsage
 from orca_planner.interfaces.cli.options import JsonOption, YesOption
 from orca_planner.interfaces.cli.output import emit
-from orca_planner.interfaces.cli.responses.step_response import DeletedResponse, describe_deleted
+from orca_planner.interfaces.cli.responses.step_definition_response import (
+    DeletedResponse,
+    describe_deleted,
+)
 from orca_planner.interfaces.cli.responses.workflow_response import (
     BundleResponse,
     WorkflowEntryResponse,
@@ -33,7 +33,8 @@ from orca_planner.interfaces.cli.responses.workflow_response import (
 
 workflow_app = typer.Typer(no_args_is_help=True)
 
-SKELETON = """# Every node runs a step from your workflow store: add them first with `orca-planner step create`.
+SKELETON = """# Every node runs a step definition from your workflow store: add them first with
+# `orca-planner step-definition create`.
 id: {workflow_id}
 description: One line saying what this workflow delivers.
 params: {{}}
@@ -116,13 +117,13 @@ def delete(
     force: Annotated[
         bool,
         typer.Option(
-            "--force", help="Delete even if plans pin it; they keep their own copy of the tasks."
+            "--force", help="Delete even if tasks pin it; they keep their own copy of the steps."
         ),
     ] = False,
     yes: YesOption = False,
     machine: JsonOption = False,
 ) -> None:
-    """Delete a workflow from the project (or user) workflow store. Refused while plans pin it."""
+    """Delete a workflow from the project (or user) workflow store. Refused while tasks pin it."""
     workflow_id, version = split_ref(ref)
     layer = "user" if user else "project"
     deleted = build_workflows().delete(DeleteWorkflow(workflow_id, version, layer, force))
@@ -138,7 +139,7 @@ def show(
     expand: ExpandOption = None,
     machine: JsonOption = False,
 ) -> None:
-    """Show a workflow, the steps it pins and what it needs to run."""
+    """Show a workflow, the step definitions it pins and what it needs to run."""
     wanted = tuple(expand or ())
     entry = WorkflowEntryResponse.model_validate(build_workflows().show(ref, wanted))
     check_expand(wanted, entry.paths)
@@ -179,7 +180,7 @@ def validate(
     source: Annotated[str, typer.Argument(help="A workflow FILE, or WORKFLOW[@VERSION].")],
     machine: JsonOption = False,
 ) -> None:
-    """Check a workflow file, or a saved workflow, against the steps in the workflow store."""
+    """Check a workflow file, or a saved workflow, against the step definitions in the workflow store."""
     service = build_workflows()
     if Path(source).is_file():
         _emit(service.validate(document(Path(source))))
@@ -193,7 +194,7 @@ def promote(
     yes: YesOption = False,
     machine: JsonOption = False,
 ) -> None:
-    """Mark a version tested; needs a plan from it that finished and passed verify."""
+    """Mark a version tested; needs a task from it that finished and passed verify."""
     _emit(build_workflows().promote(ref))
 
 
@@ -213,7 +214,7 @@ def export_bundle(
     yes: YesOption = False,
     machine: JsonOption = False,
 ) -> None:
-    """Write a workflow version and every step version it pins to a bundle file."""
+    """Write a workflow version and every step definition version it pins to a bundle file."""
     bundle = build_workflows().export(ref)
     try:
         output.write_text(bundle.content, encoding="utf-8")
@@ -229,7 +230,7 @@ def import_bundle(
     yes: YesOption = False,
     machine: JsonOption = False,
 ) -> None:
-    """Add a bundle's workflows and steps to the project (or user) workflow store.
+    """Add a bundle's workflows and step definitions to the project (or user) workflow store.
 
     Versions already present with the same content are skipped. If any version exists with
     different content, nothing is imported.

@@ -1,253 +1,200 @@
 import asyncio
+import re
 from pathlib import Path
 from typing import Annotated, cast
 
 import typer
 
+from orca_planner.bounded_context.planning.application.handlers.commands.bind_plan_handler import (
+    BindPlan,
+)
+from orca_planner.bounded_context.planning.application.handlers.commands.compile_plan_handler import (
+    CompilePlan,
+)
 from orca_planner.bounded_context.planning.application.handlers.commands.create_plan_handler import (
     CreatePlan,
 )
-from orca_planner.bounded_context.planning.application.handlers.commands.delete_plan_handler import (
-    DeletePlan,
-)
-from orca_planner.bounded_context.planning.application.handlers.queries.list_plans_handler import (
-    ListPlans,
-)
-from orca_planner.bounded_context.planning.application.handlers.queries.plan_events_handler import (
-    PlanEvents,
+from orca_planner.bounded_context.planning.application.handlers.commands.create_plan_with_task_handler import (
+    CreatePlanWithTask,
 )
 from orca_planner.bounded_context.planning.application.handlers.queries.show_plan_handler import (
     ShowPlan,
 )
 from orca_planner.interfaces.cli.bootstrap import CliState
-from orca_planner.interfaces.cli.errors import (
-    ConfirmationRequired,
-    InvalidUsage,
-    UnreadableDocument,
-)
-from orca_planner.interfaces.cli.options import JsonOption, PreviewYesOption, YesOption
+from orca_planner.interfaces.cli.documents import document, pairs
+from orca_planner.interfaces.cli.errors import InvalidUsage
+from orca_planner.interfaces.cli.options import JsonOption, YesOption
 from orca_planner.interfaces.cli.output import emit
-from orca_planner.interfaces.cli.responses.deleted_plan_response import DeletedPlanResponse
-from orca_planner.interfaces.cli.responses.event_response import EventLogResponse
-from orca_planner.interfaces.cli.responses.plan_response import (
-    PlanListResponse,
-    PlanResponse,
+from orca_planner.interfaces.cli.responses.plan_response import PlanResponse
+from orca_planner.interfaces.cli.responses.workspace_response import (
+    WorkspaceReceiptResponse,
+    workspace_text,
 )
 
 plan_app = typer.Typer(no_args_is_help=True)
 
 
-def document(path: Path) -> str:
-    try:
-        return path.read_bytes().decode("utf-8")
-    except (OSError, UnicodeError) as error:
-        raise UnreadableDocument(f"Cannot read {path}.") from error
-
-
-ExpandOption = Annotated[
-    list[str] | None,
-    typer.Option(
-        "--expand", help="Draw the sub-workflow at PATH as a subgraph; 'all' for every one."
-    ),
-]
-
-
-def check_expand(wanted: tuple[str, ...], paths: tuple[str, ...]) -> None:
-    """Refuse an --expand value that names no sub-workflow node (exit 2)."""
-    for value in wanted:
-        if value != "all" and value not in paths:
-            raise InvalidUsage(
-                f"No workflow node {value!r} to expand.", metadata={"valid": list(paths)}
-            )
-
-
 def describe(plan: PlanResponse) -> str:
     policy = "human in the loop" if plan.hitl else "no human in the loop"
-    source = f"workflow {plan.workflow}" if plan.workflow else "manual decomposition"
+    kind = "open" if plan.open else "compiled"
     lines = [
         f"Plan {plan.id} ({plan.outcome})",
-        f"Built from {source}, {policy}",
-        f"Next step: {plan.next_step}",
-        "",
-        "Request",
-        plan.request,
+        f"{len(plan.order)} tasks, {policy}, {kind}; done: {'yes' if plan.done else 'no'}",
     ]
-    if plan.params:
-        lines += ["", "Parameters"] + [f"{k}: {v}" for k, v in plan.params.items()]
-    if plan.tasks:
-        lines += ["", "Ready tasks: " + (", ".join(plan.ready) or "none")]
-        lines += _task_tree(plan, [k for k, t in plan.tasks.items() if not t.definition.split_from])
-    for key, gate in plan.gates.items():
-        state = "skipped" if gate.skipped else gate.resolution or "open"
-        lines.append(f"{key} [{gate.kind}]: {state}")
-    lines += [f"Warning: {w}" for w in plan.warnings]
-    if plan.pins:
-        lines.append("Pins: " + ", ".join(plan.pins))
-    if plan.mermaid:
-        lines += ["", plan.mermaid]
+    if not plan.order:
+        return "\n".join(
+            [
+                *lines,
+                "",
+                f"No tasks yet. Add one: orca-planner task create TASK_ID REQUEST_FILE "
+                f"--plan {plan.id} --workflow NAME --yes",
+            ]
+        )
+    lines += ["", "Order: " + ", ".join(plan.order)]
+    for link in plan.links:
+        outputs = f": {', '.join(link.outputs)}" if link.outputs else ""
+        lines.append(f"{link.from_task} -> {link.to_task} [{link.mode}]{outputs}")
+    lines += ["", "Ready steps: " + (", ".join(plan.ready) or "none")]
+    for task_id, task in plan.tasks.items():
+        state = "finished" if task.finished else task.next_step
+        lines += ["", f"{task_id} [{task.workflow}] ({state})"]
+        for key, step in task.steps.items():
+            waiting = f", waiting on {list(step.blockers)}" if step.blockers else ""
+            lines.append(f"  {key}: {step.status}{waiting}")
     return "\n".join(lines)
 
 
-def _task_tree(plan: PlanResponse, keys: list[str], depth: int = 0) -> list[str]:
-    """Each task with its split children indented beneath it."""
-    lines: list[str] = []
-    for key in keys:
-        task = plan.tasks[key]
-        waiting = f", waiting on {list(task.blockers)}" if task.blockers else ""
-        indent = "  " * depth
-        bound = (
-            f" [role:{task.definition.role} variant:{task.definition.variant} "
-            f"-> {task.definition.step}]"
-            if task.definition.role
-            else ""
-        )
-        lines.append(f"{indent}{key}: {task.definition.objective}{bound} ({task.status}{waiting})")
-        if task.children:
-            lines.append(f"{indent}  split: {task.split_reason}")
-            lines += _task_tree(plan, list(task.children), depth + 1)
-    return lines
-
-
-def pairs(values: list[str] | None, label: str) -> dict[str, str]:
-    found: dict[str, str] = {}
-    for value in values or []:
-        key, sep, rest = value.partition("=")
-        if not sep or not key:
-            raise InvalidUsage(f"{label} {value!r} must look like NAME=VALUE.")
-        found[key] = rest
-    return found
-
-
 @plan_app.command()
-def create(
+def compile(
     ctx: typer.Context,
-    plan_id: str,
-    request_file: Path,
-    hitl: Annotated[
-        bool,
-        typer.Option(
-            "--hitl/--no-hitl",
-            help="Required: put a person in the loop (approvals and open decisions wait "
-            "for them) or not (approvals pass on evidence, decisions must be settled).",
-        ),
-    ],
-    workflow: Annotated[
-        str | None, typer.Option(help="Build the plan from WORKFLOW or WORKFLOW@VERSION.")
-    ] = None,
-    param: Annotated[
-        list[str] | None, typer.Option(help="NAME=VALUE for a workflow parameter.")
-    ] = None,
+    file: Path,
     yes: YesOption = False,
     machine: JsonOption = False,
 ) -> None:
-    """Capture a request and build its plan, from a workflow or for manual decomposition."""
-    command = CreatePlan(plan_id, document(request_file), hitl, workflow, pairs(param, "--param"))
-    dto = asyncio.run(cast(CliState, ctx.obj).build().create.handle(command))
-    emit(PlanResponse.model_validate(dto), describe)
+    """Validate a plan file, create every task in it and record the links."""
+    command = CompilePlan(text=document(file), base=file.parent)
+    dto = asyncio.run(cast(CliState, ctx.obj).build().compile_plan.handle(command))
+    emit(PlanResponse.from_dto(dto), describe)
 
 
 @plan_app.command()
 def show(
     ctx: typer.Context,
     plan_id: str,
-    expand: ExpandOption = None,
     mermaid: Annotated[
-        bool, typer.Option("--mermaid", help="Print only the Mermaid diagram.")
+        bool, typer.Option("--mermaid", help="Print only the Mermaid diagram of the links.")
     ] = False,
     machine: JsonOption = False,
 ) -> None:
-    """Show the plan: policy, workflow, parameters, tasks, gates and the next step."""
-    wanted = tuple(expand or ())
-    dto = asyncio.run(cast(CliState, ctx.obj).build().show.handle(ShowPlan(plan_id, wanted)))
-    response = PlanResponse.model_validate(dto)
-    check_expand(wanted, response.paths)
+    """Show the plan: order, links, readiness across tasks and every task's steps."""
+    dto = asyncio.run(cast(CliState, ctx.obj).build().show_plan.handle(ShowPlan(plan_id=plan_id)))
+    response = PlanResponse.from_dto(dto)
     if mermaid and not machine:
         typer.echo(response.mermaid, nl=False)
         return
     emit(response, describe)
 
 
-def _list_text(listing: PlanListResponse) -> str:
-    if not listing.plans:
-        return "No plans yet. Create one with 'orca-planner plan create'."
-    lines = []
-    for plan in listing.plans:
-        done = plan.statuses.get("completed", 0) + plan.statuses.get("skipped", 0)
-        total = sum(plan.statuses.values())
-        notes = [f"{done}/{total} done"]
-        if plan.statuses.get("failed"):
-            notes.append(f"{plan.statuses['failed']} failed")
-        if plan.waiting:
-            notes.append("waiting: " + ", ".join(plan.waiting))
-        source = plan.workflow or "manual"
-        lines.append(f"{plan.id}  {source}  {plan.next_step}  " + ", ".join(notes))
-    return "\n".join(lines)
-
-
-@plan_app.command(name="list")
-def list_plans(ctx: typer.Context, machine: JsonOption = False) -> None:
-    """List every plan with its progress, ready tasks and the gates waiting for a person."""
-    dto = asyncio.run(cast(CliState, ctx.obj).build().list_plans.handle(ListPlans()))
-    emit(PlanListResponse.model_validate(dto), _list_text)
-
-
-def _events_text(log: EventLogResponse) -> str:
-    lines = [f"Events of plan {log.plan_id}"]
-    for event in log.events:
-        detail = ", ".join(f"{k}={v}" for k, v in event.detail.items())
-        node = f" {event.node}" if event.node else ""
-        lines.append(f"{event.at} {event.kind}{node}" + (f" ({detail})" if detail else ""))
-    return "\n".join(lines)
-
-
 @plan_app.command()
-def events(ctx: typer.Context, plan_id: str, machine: JsonOption = False) -> None:
-    """Show the plan's append-only transition log, oldest first."""
-    dto = asyncio.run(cast(CliState, ctx.obj).build().events.handle(PlanEvents(plan_id)))
-    emit(EventLogResponse.model_validate(dto), _events_text)
-
-
-def _deleted_text(response: DeletedPlanResponse) -> str:
-    return (
-        f"Deleted plan {response.plan_id}: {response.evidence_files} evidence file(s), "
-        f"{response.pins} pin(s), {response.runs} run record(s)."
-    )
-
-
-@plan_app.command()
-def delete(
+def create(
     ctx: typer.Context,
     plan_id: str,
-    force: Annotated[
+    request_file: Annotated[
+        Path | None,
+        typer.Argument(
+            help="Request document. With it the plan gets one task named PLAN_ID; without it "
+            "the plan starts empty."
+        ),
+    ] = None,
+    *,
+    hitl: Annotated[
         bool,
         typer.Option(
-            "--force",
-            help=(
-                "Delete a plan that still has unfinished work. A plan in a program is still "
-                "refused. Unlike 'workflow delete --force' (drops pins of a version), this "
-                "concerns plan progress."
-            ),
+            "--hitl/--no-hitl",
+            help="Required: put a person in the loop for every task of the plan or not "
+            "(approvals and open decisions wait for them, or pass on evidence).",
         ),
-    ] = False,
-    yes: PreviewYesOption = False,
+    ],
+    workflow: Annotated[
+        str | None,
+        typer.Option(help="Build the task from WORKFLOW or WORKFLOW@VERSION. Needs REQUEST_FILE."),
+    ] = None,
+    param: Annotated[
+        list[str] | None,
+        typer.Option(help="NAME=VALUE for a workflow parameter. Needs REQUEST_FILE."),
+    ] = None,
+    yes: YesOption = False,
     machine: JsonOption = False,
 ) -> None:
-    """Delete a plan, its events, evidence, and the pins and run records that name it."""
-    dto = asyncio.run(
-        cast(CliState, ctx.obj)
-        .build()
-        .delete_plan.handle(DeletePlan(id=plan_id, force=force, apply=yes))
-    )
-    if dto.outcome == "planned":
-        raise ConfirmationRequired(
-            f"Dry run, nothing was removed: deleting plan {dto.plan_id} would remove "
-            f"{dto.evidence_files} evidence file(s), {dto.pins} pin(s) and "
-            f"{dto.runs} run record(s).",
-            metadata={
-                "plan_id": dto.plan_id,
-                "evidence_files": dto.evidence_files,
-                "pins": dto.pins,
-                "runs": dto.runs,
-            },
+    """Create an open plan. Without REQUEST_FILE the plan is empty and tasks are added later
+    with `task create`; with it the plan has one task, named PLAN_ID, built from the request.
+    Repeating it with the same settings returns `unchanged`; another `--hitl` is `plan_exists`."""
+    handlers = cast(CliState, ctx.obj).build()
+    if request_file is None:
+        if workflow is not None or param:
+            raise InvalidUsage("--workflow and --param need a REQUEST_FILE.")
+        dto = asyncio.run(handlers.create_plan.handle(CreatePlan(plan_id, hitl)))
+    else:
+        command = CreatePlanWithTask(
+            plan_id, document(request_file), hitl, workflow, pairs(param, "--param")
         )
-    emit(DeletedPlanResponse.model_validate(dto), _deleted_text)
+        dto = asyncio.run(handlers.create_plan_with_task.handle(command))
+    emit(PlanResponse.from_dto(dto), describe)
+
+
+_WINDOWS_PATH = re.compile(r"[A-Za-z]:[\\/]")
+_BAD = "--workspace must be an Orca worktree ID, <repoId>::<absolute path>, or an absolute path."
+
+
+def check_workspace(workspace: str) -> None:
+    """Refuse a `--workspace` value that is not an Orca worktree ID, `<id>::<path>` or a path.
+
+    Orca owns the `<id>::<path>` form, so its path is not checked on disk; a plain absolute
+    path must be an existing directory. Spaces are fine inside a path, never at its ends.
+    """
+    if not workspace or workspace != workspace.strip() or re.search(r"[\t\r\n]", workspace):
+        raise InvalidUsage(_BAD)
+    identifier, sep, path = workspace.partition("::")
+    if sep:
+        absolute = path.startswith("/") or _WINDOWS_PATH.match(path) is not None
+        if not identifier or re.search(r"[\s/:]", identifier) or not absolute:
+            raise InvalidUsage(_BAD)
+    elif workspace.startswith("/"):
+        if not Path(workspace).is_dir():
+            raise InvalidUsage(f"--workspace {workspace!r} is not an existing directory.")
+    elif _WINDOWS_PATH.match(workspace) is None and (
+        "/" in workspace or any(c.isspace() for c in workspace)
+    ):
+        raise InvalidUsage(_BAD)
+
+
+@plan_app.command()
+def bind(
+    ctx: typer.Context,
+    plan_id: str,
+    workspace: Annotated[
+        str,
+        typer.Option(
+            help="The Orca workspace that coordinates the plan: its worktree ID (plain, or "
+            "REPO_ID::ABSOLUTE_PATH as Orca prints it), or its absolute path."
+        ),
+    ],
+    yes: YesOption = False,
+    machine: JsonOption = False,
+) -> None:
+    """Record an Orca workspace as the plan's coordinator workspace, the receipt `orca start`
+    saves, so that command returns it and opens no second workspace. Repeating it for the
+    same workspace returns the receipt; another workspace is `plan_bound`, and a workspace
+    that coordinates another plan is `workspace_bound`."""
+    check_workspace(workspace)
+    state = cast(CliState, ctx.obj)
+    location = state.location()
+    command = BindPlan(
+        plan_id=plan_id,
+        workspace=workspace,
+        store=str(location.store),
+        project=str(location.project),
+        backend=location.backend,
+    )
+    dto = asyncio.run(state.build().bind_plan.handle(command))
+    emit(WorkspaceReceiptResponse.model_validate(dto), workspace_text)

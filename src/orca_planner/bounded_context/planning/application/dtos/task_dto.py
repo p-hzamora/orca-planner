@@ -1,118 +1,148 @@
-from typing import Literal
+from collections import Counter
+from dataclasses import dataclass, field
+from typing import Literal, Self
 
-from pydantic import Field
-
-from orca_planner.bounded_context.planning.domain.entities.task import (
-    Binding,
-    OptionalTool,
-    TaskDefinition,
+from orca_planner.bounded_context.planning.application.dtos.step_dto import (
+    AttemptDto,
+    StepDto,
+    StepSpecDto,
+    WorkerPreferenceDto,
 )
-from orca_planner.bounded_context.planning.domain.entities.worker_placement import (
-    WorkerPlacement,
-)
-from orca_planner.bounded_context.planning.domain.entities.worker_preference import (
-    WorkerPreference,
-)
-from orca_planner.utils import FrozenObject
+from orca_planner.bounded_context.planning.domain.entities.task import Task
 
 
-class OptionalToolDto(FrozenObject):
-    kind: Literal["skill", "agent", "tool"]
-    name: str
-    use: str
-    otherwise: str = ""
-
-
-class BindingDto(FrozenObject):
-    task: str
-    output: str
-
-    def to_binding(self) -> Binding:
-        return Binding(task=self.task, output=self.output)
-
-
-class WorkerPreferenceDto(FrozenObject):
-    model: str | None = None
-    effort: str | None = None
-    # Read-only legacy field; left out of every dump when None.
-    agent: str | None = Field(default=None, exclude_if=lambda value: value is None)
-
-    def to_preference(self) -> WorkerPreference:
-        """Maps model, effort and the legacy agent (lossless; no silent drop)."""
-        return WorkerPreference(model=self.model, effort=self.effort, agent=self.agent)
-
-
-class DefinitionDto(FrozenObject):
-    id: str
-    objective: str
-    instructions: str
-    inputs: tuple[str, ...]
-    constraints: tuple[str, ...]
-    outputs: tuple[str, ...]
-    criteria: tuple[str, ...]
-    requires: tuple[str, ...] = ()
-    gui_checks: tuple[str, ...] = ()
-    step: str | None = None
-    params: dict[str, str] = {}
-    writes: tuple[str, ...] = ()
-    reads_forbidden: tuple[str, ...] = ()
-    skills: tuple[str, ...] = ()
-    agents: tuple[str, ...] = ()
-    tools: tuple[str, ...] = ()
-    optional: tuple[OptionalToolDto, ...] = ()
-    split_from: str | None = None
-    profile: str | None = None
-    bindings: dict[str, BindingDto] | None = None
+@dataclass(frozen=True)
+class GateDto:
+    kind: str
+    requires: tuple[str, ...]
+    branches: dict[str, tuple[str, ...]]
+    resolution: str | None
+    skipped: bool
+    label: str = ""
+    decider: str = "person"
+    step_definition: str | None = None
+    reason: str | None = None
+    loops: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    when: dict[str, str] = field(default_factory=dict)
+    max_loops: int = 3
+    rounds: int = 0
     worker: WorkerPreferenceDto | None = None
-    role: str | None = None
-    variant: str | None = None
 
-    def definition(self) -> TaskDefinition:
-        fields = self.model_dump(exclude={"optional", "bindings", "worker"})
-        optional = tuple(OptionalTool(**t.model_dump()) for t in self.optional)
-        bindings = (
-            None
-            if self.bindings is None
-            else {name: b.to_binding() for name, b in self.bindings.items()}
+    @property
+    def options(self) -> tuple[str, ...]:
+        if self.kind == "approval":
+            return ("approved", "rejected") if "rejected" in self.branches else ("approved",)
+        return tuple(self.branches)
+
+
+@dataclass(frozen=True)
+class TaskDto:
+    id: str
+    request: str
+    hitl: bool
+    workflow: str | None
+    params: dict[str, str]
+    next_step: str
+    outcome: Literal["saved", "unchanged", "current"]
+
+    steps: dict[str, StepDto]
+    sealed: bool
+    ready: tuple[str, ...]
+    gates: dict[str, GateDto]
+    # Problems that did not stop the command, such as an unreachable memory store.
+    warnings: tuple[str, ...] = ()
+    # Composed tasks only: every workflow version, the instance paths and their drawing.
+    pins: tuple[str, ...] = ()
+    instances: dict[str, str] = field(default_factory=dict)
+    mermaid: str = ""
+    paths: tuple[str, ...] = ()
+    # Sealed, and every step and gate completed or skipped.
+    finished: bool = False
+
+    @classmethod
+    def from_task(
+        cls,
+        task: Task,
+        outcome: Literal["saved", "unchanged", "current"],
+        warnings: tuple[str, ...] = (),
+    ) -> Self:
+        instances = dict(task.workflow.instances) if task.workflow else {}
+        return cls(
+            task.id,
+            task.request,
+            task.hitl,
+            task.workflow.ref if task.workflow else None,
+            dict(task.workflow.params) if task.workflow else {},
+            task.next_step,
+            outcome,
+            {
+                k: StepDto(
+                    spec=StepSpecDto.model_validate(s.spec),
+                    blockers=task.blockers(k),
+                    status=task.status(k),
+                    attempts=tuple(AttemptDto.model_validate(a) for a in s.attempts),
+                    children=s.children,
+                    split_reason=s.split_reason,
+                )
+                for k, s in task.steps.items()
+            },
+            task.sealed,
+            task.ready,
+            {
+                k: GateDto(
+                    g.kind,
+                    g.requires,
+                    g.branches,
+                    g.resolution,
+                    k in task.skipped,
+                    g.label,
+                    g.decider,
+                    g.step_definition,
+                    g.reason,
+                    dict(g.loops),
+                    dict(g.when),
+                    g.max_loops,
+                    g.rounds,
+                    None if g.worker is None else WorkerPreferenceDto.model_validate(g.worker),
+                )
+                for k, g in task.gates.items()
+            },
+            warnings,
+            task.workflow.refs() if task.workflow and instances else (),
+            instances,
+            finished=task.finished,
         )
-        worker = None if self.worker is None else self.worker.to_preference()
-        return TaskDefinition(**fields, optional=optional, bindings=bindings, worker=worker)
 
 
-class EvidenceDto(FrozenObject):
-    outputs: dict[str, str]
-    criteria: dict[str, str]
-    gui: dict[str, str] = {}
+@dataclass(frozen=True)
+class TaskSummaryDto:
+    """One line of the task list: enough to pick a task and see what it waits for."""
+
+    id: str
+    request: str
+    hitl: bool
+    workflow: str | None
+    next_step: str
+    sealed: bool
+    statuses: dict[str, int]
+    ready: tuple[str, ...]
+    waiting: tuple[str, ...]
+
+    @classmethod
+    def from_task(cls, task: Task) -> Self:
+        return cls(
+            task.id,
+            task.request,
+            task.hitl,
+            task.workflow.ref if task.workflow else None,
+            task.next_step,
+            task.sealed,
+            dict(sorted(Counter(task.status(k) for k in task.steps).items())),
+            task.ready,
+            task.waiting,
+        )
 
 
-class DispatchDto(FrozenObject):
-    marker: str
-    name: str
-    run: str
-    repo: str | None = None
-    agent: str
-    model: str | None = None
-    base: str | None
-    effort: str | None = None
-    placement: WorkerPlacement = WorkerPlacement.TOP_LEVEL
-    remote_task: str | None
-    dispatch_id: str | None
-    workspace: str | None
-
-
-class AttemptDto(FrozenObject):
-    assignment: str
-    worker: str
-    generation: int
-    evidence: EvidenceDto | None
-    failure: str | None
-    dispatch: DispatchDto | None
-
-
-class TaskDto(FrozenObject):
-    definition: DefinitionDto
-    blockers: tuple[str, ...]
-    status: str
-    attempts: tuple[AttemptDto, ...]
-    children: tuple[str, ...] = ()
-    split_reason: str | None = None
+@dataclass(frozen=True)
+class TaskListDto:
+    tasks: tuple[TaskSummaryDto, ...]

@@ -1,7 +1,6 @@
-"""Open one Orca coordinator workspace for a plan or a program, idempotently."""
+"""Open one Orca coordinator workspace for a plan, idempotently."""
 
 from collections.abc import Callable
-from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -10,7 +9,6 @@ from orca_planner.bounded_context.planning.application.dtos.orca_defaults_dto im
 )
 from orca_planner.bounded_context.planning.application.dtos.workspace_receipt_dto import (
     Backend,
-    SubjectKind,
     WorkspaceReceiptDto,
 )
 from orca_planner.bounded_context.planning.application.ports.i_orca_workers import (
@@ -31,32 +29,23 @@ from orca_planner.exceptions.planning_errors import (
     MissingCoordinatorModel,
     MissingCoordinatorRepo,
     UnknownPlan,
-    UnknownProgram,
-    WorkflowGate,
+    UnknownTask,
 )
 from orca_planner.utils import FrozenObject
 
 
 class StartWorkspace(FrozenObject):
-    kind: SubjectKind
-    subject: str
+    plan_id: str
     store: str  # absolute, resolved by the composition root
     project: str  # absolute
     backend: Backend
 
 
-class _Subject(FrozenObject):
-    """What the store says about the subject, read before any lock is taken."""
-
-    program: str | None = None  # for a plan: the program it belongs to
-    members: tuple[str, ...] = ()  # for a program: its plans
-
-
 @dataclass
 class OrcaStartHandler:
-    """Start the coordinator workspace of a plan or program at most once.
+    """Start the coordinator workspace of a plan at most once.
 
-    Order: exists, locks, gates, find, resolve, open, save. A stored receipt is returned
+    Order: exists, lock, find, resolve, open, save. A stored receipt is returned unchanged
     without calling Orca or reading the config, and a receipt is saved only after Orca
     opened the workspace, so a failed start leaves nothing behind.
     """
@@ -68,79 +57,43 @@ class OrcaStartHandler:
     defaults: OrcaDefaultsDto = OrcaDefaultsDto()
 
     async def handle(self, command: StartWorkspace) -> WorkspaceReceiptDto:
-        """Return the receipt of the subject's workspace, opening it when there is none.
+        """Return the receipt of the plan's workspace, opening it when there is none.
 
         Raises:
             UnknownPlan: If the plan does not exist.
-            UnknownProgram: If the program does not exist.
-            WorkflowGate: If the start would give a plan a second coordinator.
             MissingCoordinatorModel: If no coordinator model is configured.
             MissingCoordinatorRepo: If no Orca repo is configured.
             UnknownWorkerModel: If the configured model has no known agent prefix.
             OrcaUnavailable: If Orca cannot open the workspace; nothing is saved.
         """
-        found = await self._subject(command)
-        async with AsyncExitStack() as locks:
-            if command.kind == "program":
-                await locks.enter_async_context(self.receipts.exclusive("program", command.subject))
-            else:
-                if found.program is not None:
-                    await locks.enter_async_context(
-                        self.receipts.exclusive("program", found.program)
-                    )
-                await locks.enter_async_context(self.receipts.exclusive("plan", command.subject))
-            self._gate(command, found)
-            existing = self.receipts.find(command.kind, command.subject)
+        await self._require_plan(command.plan_id)
+        async with self.receipts.exclusive(command.plan_id):
+            existing = self.receipts.find(command.plan_id)
             if existing is not None:
                 return existing
             return await self._open(command)
 
-    async def _subject(self, command: StartWorkspace) -> _Subject:
-        """Check the subject exists and read its membership, then release the store."""
-        if command.kind == "plan":
-            async with self.uow.write() as repository:
-                if await repository.find(command.subject) is None:
-                    raise UnknownPlan(f"Plan {command.subject!r} does not exist.")
-                program = await repository.program_of(command.subject)
-            return _Subject(program=program.id if program is not None else None)
+    async def _require_plan(self, plan_id: str) -> None:
+        """Check the plan exists, then release the store."""
         try:
             async with self.uow.write() as repository:
-                found = await repository.find_program(command.subject)
-        except UnknownPlan as error:
-            raise UnknownProgram(f"Program {command.subject!r} does not exist.") from error
+                found = await repository.find_plan(plan_id)
+        except UnknownTask as error:  # no store yet: no plan either
+            raise UnknownPlan(f"Plan {plan_id!r} does not exist.") from error
         if found is None:
-            raise UnknownProgram(f"Program {command.subject!r} does not exist.")
-        return _Subject(members=found.order())
-
-    def _gate(self, command: StartWorkspace, found: _Subject) -> None:
-        """Refuse a start that would put a second coordinator on any plan."""
-        if command.kind == "plan":
-            pid = found.program
-            held = self.receipts.find("program", pid) if pid is not None else None
-            if held is not None:
-                raise WorkflowGate(
-                    f"Plan {command.subject!r} belongs to program {pid!r}, which already has "
-                    f"the workspace {held.name!r}. Drive the plan from that coordinator."
-                )
-            return
-        for plan_id in found.members:
-            if self.receipts.find("plan", plan_id) is not None:
-                raise WorkflowGate(
-                    f"Plan {plan_id!r} already has its own coordinator workspace "
-                    f"'plan-{plan_id}'; a program start would give it a second coordinator."
-                )
+            raise UnknownPlan(f"Plan {plan_id!r} does not exist.")
 
     async def _open(self, command: StartWorkspace) -> WorkspaceReceiptDto:
         """Resolve the coordinator, open the workspace, then save the receipt."""
         coordinator = self.defaults.coordinator
         if coordinator.model is None or coordinator.agent is None:
-            raise MissingCoordinatorModel(command.subject, command.kind)
+            raise MissingCoordinatorModel(command.plan_id)
         repo = self.defaults.repo
         if repo is None:
-            raise MissingCoordinatorRepo(command.subject, command.kind)
-        name = f"{command.kind}-{command.subject}"
+            raise MissingCoordinatorRepo(command.plan_id)
+        name = f"plan-{command.plan_id}"
         prompt = render_coordinator_prompt(
-            command.kind, command.subject, command.store, command.project, command.backend
+            command.plan_id, command.store, command.project, command.backend
         )
         opened = await self.workers.open_workspace(
             WorkspaceRequest(
@@ -155,8 +108,7 @@ class OrcaStartHandler:
         )
         return self.receipts.save(
             WorkspaceReceiptDto(
-                kind=command.kind,
-                subject=command.subject,
+                plan_id=command.plan_id,
                 name=name,
                 worktree=opened.worktree,
                 terminal=opened.terminal,

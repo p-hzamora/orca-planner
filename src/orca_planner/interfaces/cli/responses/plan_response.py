@@ -1,141 +1,79 @@
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import Field
-
+from orca_planner.bounded_context.planning.application.dtos.plan_dto import LinkDto, PlanDto
 from orca_planner.interfaces.cli.responses import Response
 
 
-class OptionalToolResponse(Response):
-    kind: Literal["skill", "agent", "tool"]
-    name: str
-    use: str
-    otherwise: str = ""
-
-
-class BindingResponse(Response):
-    task: str
-    output: str
-
-
-class WorkerPreferenceResponse(Response):
-    model: str | None = None
-    effort: str | None = None
-    # Legacy; shown only when a stored worker still carries it.
-    agent: str | None = Field(default=None, exclude_if=lambda value: value is None)
-
-
-class DefinitionResponse(Response):
-    id: str
-    objective: str
-    instructions: str
-    inputs: tuple[str, ...]
-    constraints: tuple[str, ...]
+class LinkResponse(Response):
+    from_task: str
+    to_task: str
     outputs: tuple[str, ...]
-    criteria: tuple[str, ...]
-    requires: tuple[str, ...] = ()
-    gui_checks: tuple[str, ...] = ()
-    step: str | None = None
-    params: dict[str, str] = {}
-    writes: tuple[str, ...] = ()
-    reads_forbidden: tuple[str, ...] = ()
-    skills: tuple[str, ...] = ()
-    agents: tuple[str, ...] = ()
-    tools: tuple[str, ...] = ()
-    optional: tuple[OptionalToolResponse, ...] = ()
-    split_from: str | None = None
-    profile: str | None = None
-    bindings: dict[str, BindingResponse] | None = None
-    worker: WorkerPreferenceResponse | None = None
-    role: str | None = None
-    variant: str | None = None
+    mode: str
+    metadata: dict[str, Any]
 
 
-class EvidenceResponse(Response):
-    outputs: dict[str, str]
-    criteria: dict[str, str]
-    gui: dict[str, str]
+def to_link_response(dto: LinkDto) -> LinkResponse:
+    return LinkResponse(
+        from_task=dto.from_task,
+        to_task=dto.to_task,
+        outputs=dto.outputs,
+        mode=dto.mode,
+        metadata=dict(dto.metadata),
+    )
 
 
-class DispatchResponse(Response):
-    marker: str
-    name: str
-    run: str
-    repo: str | None = None
-    agent: str
-    model: str | None = None
-    base: str | None
-    effort: str | None = None
-    placement: str
-    remote_task: str | None
-    dispatch_id: str | None
-    workspace: str | None
-
-
-class AttemptResponse(Response):
-    assignment: str
-    worker: str
-    generation: int
-    evidence: EvidenceResponse | None
-    failure: str | None
-    dispatch: DispatchResponse | None
-
-
-class TaskResponse(Response):
-    definition: DefinitionResponse
-    blockers: tuple[str, ...]
+class PlanStepResponse(Response):
     status: str
-    attempts: tuple[AttemptResponse, ...]
-    children: tuple[str, ...]
-    split_reason: str | None
+    blockers: tuple[str, ...]
 
 
-class GateResponse(Response):
-    kind: Literal["decision", "approval"]
-    requires: tuple[str, ...]
-    branches: dict[str, tuple[str, ...]]
-    resolution: str | None
-    skipped: bool
-    label: str = ""
-    decider: Literal["rule", "person", "agent"] = "person"
-    step: str | None = None
-    reason: str | None = None
-    loops: dict[str, tuple[str, ...]] = {}
-    when: dict[str, str] = {}
-    max_loops: int = 3
-    rounds: int = 0
-    worker: WorkerPreferenceResponse | None = None
+class PlanTaskResponse(Response):
+    next_step: str
+    workflow: str | None
+    finished: bool
+    ready: tuple[str, ...]
+    steps: dict[str, PlanStepResponse]
 
 
 class PlanResponse(Response):
+    """Key order is the JSON key order of `plan show`."""
+
     id: str
-    request: str
-    hitl: bool
-    workflow: str | None
-    params: dict[str, str]
-    next_step: str
     outcome: Literal["saved", "unchanged", "current"]
-    tasks: dict[str, TaskResponse]
-    sealed: bool
-    ready: tuple[str, ...]
-    gates: dict[str, GateResponse] = {}
-    warnings: tuple[str, ...] = ()
-    pins: tuple[str, ...] = ()
-    instances: dict[str, str] = {}
-    mermaid: str = ""
-    paths: tuple[str, ...] = ()
-
-
-class PlanSummaryResponse(Response):
-    id: str
-    request: str
     hitl: bool
-    workflow: str | None
-    next_step: str
-    sealed: bool
-    statuses: dict[str, int]
+    open: bool
+    order: tuple[str, ...]
+    links: tuple[LinkResponse, ...]
+    done: bool
     ready: tuple[str, ...]
-    waiting: tuple[str, ...]
+    blocked: dict[str, tuple[str, ...]]
+    tasks: dict[str, PlanTaskResponse]
+    mermaid: str
 
-
-class PlanListResponse(Response):
-    plans: tuple[PlanSummaryResponse, ...]
+    @classmethod
+    def from_dto(cls, dto: PlanDto) -> "PlanResponse":
+        return cls(
+            id=dto.id,
+            outcome=dto.outcome,
+            hitl=dto.hitl,
+            open=dto.open,
+            order=dto.order,
+            links=tuple(to_link_response(link) for link in dto.links),
+            done=dto.done,
+            ready=dto.ready,
+            blocked=dto.blocked,
+            tasks={
+                task_id: PlanTaskResponse(
+                    next_step=task.next_step,
+                    workflow=task.workflow,
+                    finished=task.finished,
+                    ready=task.ready,
+                    steps={
+                        key: PlanStepResponse(status=step.status, blockers=step.blockers)
+                        for key, step in task.steps.items()
+                    },
+                )
+                for task_id, task in dto.tasks.items()
+            },
+            mermaid=dto.mermaid,
+        )

@@ -9,5 +9,5 @@ class EventDto(FrozenObject):
 
 
 class EventLogDto(FrozenObject):
-    plan_id: str
+    task_id: str
     events: tuple[EventDto, ...]

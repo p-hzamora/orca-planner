@@ -1,11 +1,11 @@
-"""Task outputs copied next to the plan, so they outlive the worktree that produced them."""
+"""Step outputs copied next to the task, so they outlive the worktree that produced them."""
 
 import filecmp
 import re
 import shutil
 from pathlib import Path
 
-from orca_planner.bounded_context.planning.domain.entities.plan import PLAN_ID
+from orca_planner.bounded_context.planning.domain.entities.task import TASK_ID
 from orca_planner.exceptions.planning_errors import OutputInPlanStore, StoreError
 
 _UNSAFE = re.compile(r"[^A-Za-z0-9._-]")
@@ -16,7 +16,7 @@ def _segment(value: str) -> str:
 
 
 class EvidenceArchive:
-    """Copies task outputs under `<root>/plans/<plan>/evidence/<task>/<assignment>/`.
+    """Copies step outputs under `<root>/tasks/<task>/evidence/<step>/<assignment>/`.
 
     A file output lands directly in that folder as `<file name>`. It falls back to
     `<output>/<file name>` when the flat path is unavailable: the name is taken by another
@@ -24,11 +24,13 @@ class EvidenceArchive:
     Directory outputs always land in `<output>/<directory name>`.
 
     Attributes:
-        plans: Resolved folder holding every plan's data, including its evidence.
+        root: Resolved store root. No output may live anywhere under it.
+        tasks: Resolved folder holding every task's data, including its evidence.
     """
 
     def __init__(self, root: Path) -> None:
-        self.plans: Path = root.resolve() / "plans"
+        self.root: Path = root.resolve()
+        self.tasks: Path = self.root / "tasks"
 
     @staticmethod
     def _flat_free(base: Path, basename: str, names: frozenset[str], taken: set[str]) -> bool:
@@ -77,9 +79,9 @@ class EvidenceArchive:
             if candidate is None:
                 continue
             resolved = candidate.resolve()
-            if resolved.is_relative_to(self.plans):
-                raise OutputInPlanStore(name, str(resolved), str(self.plans))
-            if resolved.is_dir() and self.plans.is_relative_to(resolved):
+            if resolved.is_relative_to(self.root):
+                raise OutputInPlanStore(name, str(resolved), str(self.root))
+            if resolved.is_dir() and self.root.is_relative_to(resolved):
                 raise StoreError(
                     f"Cannot archive output {name!r} from {resolved}: it contains the plan store, "
                     "so it would be copied into itself. Hand back a file or a directory "
@@ -87,15 +89,15 @@ class EvidenceArchive:
                 )
 
     def keep(
-        self, plan_id: str, task: str, assignment: str, outputs: dict[str, str]
+        self, task_id: str, step: str, assignment: str, outputs: dict[str, str]
     ) -> dict[str, str]:
         """Copy each output that points to an existing path and return the kept references.
 
         Every output is validated before anything is copied: on a refusal nothing is copied.
 
         Args:
-            plan_id: Plan that owns the evidence.
-            task: Task that produced the outputs.
+            task_id: Task that owns the evidence.
+            step: Step that produced the outputs.
             assignment: Assignment that produced the outputs.
             outputs: Output name to reference (usually a path).
 
@@ -107,7 +109,7 @@ class EvidenceArchive:
             StoreError: If a directory output contains the store or the copy fails.
         """
         self._validate(outputs)
-        base = self.plans / _segment(plan_id) / "evidence" / _segment(task) / _segment(assignment)
+        base = self.tasks / _segment(task_id) / "evidence" / _segment(step) / _segment(assignment)
         names = frozenset(_segment(key) for key in outputs)
         taken: set[str] = set()
         kept: dict[str, str] = {}
@@ -136,11 +138,11 @@ class EvidenceArchive:
             kept[name] = str(target)
         return kept
 
-    def _evidence(self, plan_id: str) -> Path | None:
-        if not PLAN_ID.fullmatch(plan_id):
+    def _evidence(self, task_id: str) -> Path | None:
+        if not TASK_ID.fullmatch(task_id):
             return None
-        folder = self.plans / _segment(plan_id) / "evidence"
-        if not folder.is_relative_to(self.plans) or not (folder.is_symlink() or folder.is_dir()):
+        folder = self.tasks / _segment(task_id) / "evidence"
+        if not folder.is_relative_to(self.tasks) or not (folder.is_symlink() or folder.is_dir()):
             return None
         return folder
 
@@ -149,16 +151,16 @@ class EvidenceArchive:
         # Symlinked directories are not followed.
         return sum(1 for path in folder.rglob("*") if path.is_file())
 
-    def count(self, plan_id: str) -> int:
-        """Regular files in the plan's evidence; 0 when there are none."""
-        folder = self._evidence(plan_id)
+    def count(self, task_id: str) -> int:
+        """Regular files in the task's evidence; 0 when there are none."""
+        folder = self._evidence(task_id)
         if folder is None or folder.is_symlink():
             return 0
         return self._files(folder)
 
-    def discard(self, plan_id: str) -> int:
-        """Remove the plan's evidence and return how many files it held."""
-        folder = self._evidence(plan_id)
+    def discard(self, task_id: str) -> int:
+        """Remove the task's evidence and return how many files it held."""
+        folder = self._evidence(task_id)
         if folder is None:
             return 0
         try:
@@ -168,9 +170,9 @@ class EvidenceArchive:
             files = self._files(folder)
             shutil.rmtree(folder)
         except OSError as error:
-            raise StoreError(f"Cannot remove the evidence of plan {plan_id!r}: {error}") from error
+            raise StoreError(f"Cannot remove the evidence of task {task_id!r}: {error}") from error
         try:
             folder.parent.rmdir()
         except OSError:
-            pass  # still holds plan.json (file backend); the repository finishes the removal
+            pass  # still holds task.json (file backend); the repository finishes the removal
         return files

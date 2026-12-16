@@ -1,79 +1,59 @@
+"""Helpers that turn one task into instruction actions; `PlanInstructionsHandler` composes them."""
+
 import shlex
-from dataclasses import dataclass
 
 from orca_planner.bounded_context.planning.application.dtos.instructions_dto import (
+    ActionDto,
     BlockedDto,
-    InstructionsDto,
-    StepDto,
 )
 from orca_planner.bounded_context.planning.application.dtos.orca_defaults_dto import (
     OrcaDefaultsDto,
 )
-from orca_planner.bounded_context.planning.application.dtos.plan_dto import PlanDto
-from orca_planner.bounded_context.planning.application.dtos.task_dto import (
+from orca_planner.bounded_context.planning.application.dtos.step_dto import (
     WorkerPreferenceDto,
 )
+from orca_planner.bounded_context.planning.application.dtos.task_dto import TaskDto
 from orca_planner.bounded_context.planning.application.ports.i_installed_capabilities import (
     IInstalledCapabilities,
-)
-from orca_planner.bounded_context.planning.application.ports.read_repositories import (
-    IPlanReadRepository,
 )
 from orca_planner.bounded_context.planning.domain.entities.worker_preference import (
     with_default,
 )
 from orca_planner.exceptions.planning_errors import WorkflowGate
-from orca_planner.utils import FrozenObject
 
 PROTOCOL = (
-    "Run `orca-planner instructions PLAN --json` and act on every step in `steps`, in order.",
-    "orca-planner never starts workers itself: for a dispatch step run its `orca-planner orca dispatch` command "
+    "Run `orca-planner instructions PLAN --json` and act on every action in `actions`, in order.",
+    "orca-planner never starts workers itself: for a dispatch action run its `orca-planner orca dispatch` command "
     "(replace <run-id> with your Orca run, and <repo> and <model>, when shown, with the repository "
     "and worker model; `[orca]` in .orca-planner/config.toml fills them in).",
-    "Record every outcome in orca-planner before moving on: `orca-planner task complete` or `orca-planner task fail` "
-    "for tasks, `orca-planner decision resolve` for decisions and approvals.",
-    "A decide step may be mapped to an Orca gate: create it, wait for its answer, then record "
+    "Record every outcome in orca-planner before moving on: `orca-planner step complete` or `orca-planner step fail` "
+    "for steps, `orca-planner decision resolve` for decisions and approvals.",
+    "A decide action may be mapped to an Orca gate: create it, wait for its answer, then record "
     "the chosen option with `orca-planner decision resolve`.",
-    "An approve step needs the user's answer: ask the user, and run `orca-planner decision resolve` "
+    "An approve action needs the user's answer: ask the user, and run `orca-planner decision resolve` "
     "only after they approve.",
-    "After recording results, rerun `orca-planner instructions PLAN`. Repeat until the only step is "
+    "After recording results, rerun `orca-planner instructions PLAN`. Repeat until the only action is "
     "`done`.",
-    "After a coordinator restart, rerun `orca-planner instructions PLAN`; wait steps name the "
+    "After a coordinator restart, rerun `orca-planner instructions PLAN`; wait actions name the "
     "`orca-planner orca reconcile` command that recovers a dispatch without starting a second worker.",
 )
 
 
-class PlanInstructions(FrozenObject):
-    plan_id: str
-
-
-@dataclass
-class PlanInstructionsHandler:
-    repository: IPlanReadRepository
-    installed: IInstalledCapabilities
-    defaults: OrcaDefaultsDto = OrcaDefaultsDto()
-
-    async def handle(self, query: PlanInstructions) -> InstructionsDto:
-        plan = await self.repository.show(query.plan_id)
-        built = build(plan, defaults=self.defaults)
-        return built.model_copy(update={"steps": annotate(built.steps, plan, self.installed)})
-
-
 def annotate(
-    steps: tuple[StepDto, ...], plan: PlanDto, installed: IInstalledCapabilities
-) -> tuple[StepDto, ...]:
-    """Name what each dispatch step's task requires and this machine does not have."""
+    actions: tuple[ActionDto, ...], task: TaskDto, installed: IInstalledCapabilities
+) -> tuple[ActionDto, ...]:
+    """Name what each dispatch action's step requires and this machine does not have."""
 
-    def checked(step: StepDto) -> StepDto:
-        if step.kind != "dispatch" or step.node is None:
-            return step
-        definition = plan.tasks[step.node].definition
-        missing = installed.missing(definition.skills, definition.agents)
-        return step.model_copy(
+    def checked(action: ActionDto) -> ActionDto:
+        if action.kind != "dispatch" or action.node is None:
+            return action
+        spec = task.steps[action.node].spec
+        missing = installed.missing(spec.skills, spec.agents)
+        return action.model_copy(
             update={"missing_skills": missing.skills, "missing_agents": missing.agents}
         )
 
-    return tuple(checked(s) for s in steps)
+    return tuple(checked(a) for a in actions)
 
 
 def model_flags(
@@ -111,27 +91,38 @@ NO_DEFAULTS = OrcaDefaultsDto()
 
 
 def build(
-    plan: PlanDto, *, done: bool = True, defaults: OrcaDefaultsDto = NO_DEFAULTS
-) -> InstructionsDto:
-    if not plan.sealed:
-        raise WorkflowGate("Seal the task graph (or compile a harness) before asking for steps.")
-    pid = plan.id
+    task: TaskDto,
+    *,
+    held: frozenset[str] = frozenset(),
+    defaults: OrcaDefaultsDto = NO_DEFAULTS,
+) -> tuple[tuple[ActionDto, ...], tuple[BlockedDto, ...]]:
+    """The actions and blocked nodes of one sealed task.
+
+    `held` names pending steps another task of the plan holds back even though they list no
+    blocker (an `after-task` producer that is not sealed yet); they are reported as blocked.
+
+    Raises:
+        WorkflowGate: If the task is not sealed.
+    """
+    if not task.sealed:
+        raise WorkflowGate("Seal the step graph (or compile a harness) before asking for actions.")
+    tid = task.id
 
     def waiting_on(requires: tuple[str, ...]) -> tuple[str, ...]:
         found: list[str] = []
         for dep in requires:
-            if dep in plan.gates:
-                gate = plan.gates[dep]
+            if dep in task.gates:
+                gate = task.gates[dep]
                 if not gate.skipped and gate.resolution is None:
                     found.append(dep)
-            elif plan.tasks[dep].status not in {"completed", "skipped"}:
+            elif task.steps[dep].status not in {"completed", "skipped"}:
                 found.append(dep)
         return tuple(found)
 
-    steps: list[StepDto] = []
+    actions: list[ActionDto] = []
     blocked: list[BlockedDto] = []
 
-    def step(
+    def action(
         kind: str,
         node: str | None,
         title: str,
@@ -139,8 +130,8 @@ def build(
         options: dict[str, tuple[str, ...]] | None = None,
         worker: WorkerPreferenceDto | None = None,
     ) -> None:
-        steps.append(
-            StepDto.model_validate(
+        actions.append(
+            ActionDto.model_validate(
                 {
                     "kind": kind,
                     "node": node,
@@ -153,17 +144,17 @@ def build(
             )
         )
 
-    for key, task in plan.tasks.items():
-        objective = task.definition.objective
-        if task.status in {"completed", "skipped"}:
+    for key, step in task.steps.items():
+        objective = step.spec.objective
+        if step.status in {"completed", "skipped"}:
             continue
-        current = task.attempts[-1] if task.attempts else None
-        if task.status == "pending":
-            if task.blockers:
-                blocked.append(BlockedDto(node=key, waiting_for=task.blockers))
+        current = step.attempts[-1] if step.attempts else None
+        if step.status == "pending":
+            if step.blockers or key in held:
+                blocked.append(BlockedDto(node=key, waiting_for=step.blockers))
                 continue
-            assignment = f"{key}-{len(task.attempts) + 1}"
-            step(
+            assignment = f"{key}-{len(step.attempts) + 1}"
+            action(
                 "dispatch",
                 key,
                 f"Dispatch {key}: {objective}",
@@ -171,41 +162,41 @@ def build(
                     " ".join(
                         part
                         for part in (
-                            f"orca-planner orca dispatch {pid} {key} {assignment}",
+                            f"orca-planner orca dispatch {tid} {key} {assignment}",
                             "--run <run-id>",
                             dispatch_flags(defaults),
-                            model_flags(task.definition.worker, defaults.worker),
+                            model_flags(step.spec.worker, defaults.worker),
                             "--yes",
                         )
                         if part
                     ),
-                    f"orca-planner task brief {pid} {key} --json",
-                    f"orca-planner task complete {pid} {key} {assignment} evidence.json --yes",
-                    f'orca-planner task fail {pid} {key} {assignment} "<reason>" --yes',
+                    f"orca-planner step brief {tid} {key} --json",
+                    f"orca-planner step complete {tid} {key} {assignment} evidence.json --yes",
+                    f'orca-planner step fail {tid} {key} {assignment} "<reason>" --yes',
                 ],
-                worker=task.definition.worker,
+                worker=step.spec.worker,
             )
-        elif current is not None and task.status == "claimed":
+        elif current is not None and step.status == "claimed":
             commands = []
             if current.dispatch is not None:
                 commands.append(
-                    f"orca-planner orca reconcile {pid} {key} {current.assignment} --yes"
+                    f"orca-planner orca reconcile {tid} {key} {current.assignment} --yes"
                 )
             commands += [
-                f"orca-planner task complete {pid} {key} {current.assignment} evidence.json --yes",
-                f'orca-planner task fail {pid} {key} {current.assignment} "<reason>" --yes',
+                f"orca-planner step complete {tid} {key} {current.assignment} evidence.json --yes",
+                f'orca-planner step fail {tid} {key} {current.assignment} "<reason>" --yes',
             ]
             where = f" (dispatch {current.dispatch.dispatch_id})" if current.dispatch else ""
-            step("wait", key, f"Wait for {key}{where}: {objective}", commands)
+            action("wait", key, f"Wait for {key}{where}: {objective}", commands)
         elif current is not None:
-            step(
+            action(
                 "retry",
                 key,
                 f"Retry {key}, which failed: {current.failure}",
-                [f"orca-planner task retry {pid} {key} {current.assignment} --yes"],
+                [f"orca-planner step retry {tid} {key} {current.assignment} --yes"],
             )
 
-    for key, gate in plan.gates.items():
+    for key, gate in task.gates.items():
         if gate.skipped or gate.resolution is not None:
             continue
         # Each option and where it leads, loops included (they lead back to earlier nodes).
@@ -214,39 +205,35 @@ def build(
         if waiting:
             blocked.append(BlockedDto(node=key, waiting_for=waiting))
         elif gate.kind == "decision" and gate.decider == "agent":
-            step(
+            action(
                 "decide",
                 key,
                 f"{gate.label or key} (an agent decides from the decision brief)",
                 [
-                    f"orca-planner decision brief {pid} {key} --json",
-                    f'orca-planner decision resolve {pid} {key} <option> --reason "<why>" --yes',
+                    f"orca-planner decision brief {tid} {key} --json",
+                    f'orca-planner decision resolve {tid} {key} <option> --reason "<why>" --yes',
                 ],
                 options,
                 worker=gate.worker,
             )
         elif gate.kind == "decision":
-            step(
+            action(
                 "decide",
                 key,
                 gate.label or key,
-                [f"orca-planner decision resolve {pid} {key} <option> --yes"],
+                [f"orca-planner decision resolve {tid} {key} <option> --yes"],
                 options,
             )
         else:
-            step(
+            action(
                 "approve",
                 key,
                 gate.label or key,
                 [
-                    f"orca-planner decision resolve {pid} {key} {option} --yes"
+                    f"orca-planner decision resolve {tid} {key} {option} --yes"
                     for option in gate.options
                 ],
                 options if gate.branches else {"approved": ()},
             )
 
-    if done and not steps and not blocked:
-        step("done", None, "Plan complete", [f"orca-planner plan show {pid} --json"])
-    return InstructionsDto(
-        plan_id=pid, protocol=PROTOCOL, steps=tuple(steps), blocked=tuple(blocked)
-    )
+    return tuple(actions), tuple(blocked)

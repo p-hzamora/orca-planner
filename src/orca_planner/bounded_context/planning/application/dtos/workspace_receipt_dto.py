@@ -1,22 +1,20 @@
-"""The record of a coordinator workspace started for a plan or a program."""
+"""The record of a coordinator workspace started for a plan."""
 
 from typing import Literal
 
 from orca_planner.utils import FrozenObject
 
-SubjectKind = Literal["plan", "program"]
 Backend = Literal["file", "sqlite"]
 
 
 class WorkspaceReceiptDto(FrozenObject):
     """Field order is the key order of the JSON receipt.
 
-    A receipt saved by `program bind` has no agent or repo (null), `launched` false and the
+    A receipt saved by `plan bind` has no agent or repo (null), `launched` false and the
     template `bound`: orca-planner opened nothing.
     """
 
-    kind: SubjectKind
-    subject: str
+    plan_id: str
     name: str
     worktree: str
     terminal: str | None = None

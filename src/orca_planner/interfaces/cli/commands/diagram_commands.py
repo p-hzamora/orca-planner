@@ -16,12 +16,13 @@ from orca_planner.bounded_context.planning.application.handlers.queries.parse_ha
     ParseHarness,
 )
 from orca_planner.interfaces.cli.bootstrap import CliState
-from orca_planner.interfaces.cli.commands.plan_commands import describe, document
+from orca_planner.interfaces.cli.commands.task_commands import describe
+from orca_planner.interfaces.cli.documents import document
 from orca_planner.interfaces.cli.options import JsonOption, YesOption
 from orca_planner.interfaces.cli.output import emit
 from orca_planner.interfaces.cli.responses.brief_response import DecisionBriefResponse
 from orca_planner.interfaces.cli.responses.diagram_response import ValidationResponse
-from orca_planner.interfaces.cli.responses.plan_response import PlanResponse
+from orca_planner.interfaces.cli.responses.task_response import TaskResponse
 
 diagram_app = typer.Typer(no_args_is_help=True)
 decision_app = typer.Typer(no_args_is_help=True)
@@ -46,12 +47,12 @@ def validate(
     emit(
         ValidationResponse(
             valid=True,
-            tasks=_nodes(harness, "task"),
+            steps=_nodes(harness, "task"),
             decisions=_nodes(harness, "decision"),
             approvals=_nodes(harness, "approval"),
         ),
         lambda r: (
-            f"Valid: {len(r.tasks)} tasks, {len(r.decisions)} decisions, "
+            f"Valid: {len(r.steps)} steps, {len(r.decisions)} decisions, "
             f"{len(r.approvals)} approvals"
         ),
     )
@@ -60,22 +61,22 @@ def validate(
 @diagram_app.command()
 def compile(
     ctx: typer.Context,
-    plan_id: str,
+    task_id: str,
     file: Path,
     yes: YesOption = False,
     machine: JsonOption = False,
 ) -> None:
-    """Create the plan's tasks, prerequisites and decisions from a harness, then seal it."""
+    """Create the task's steps, prerequisites and decisions from a harness, then seal it."""
     harness = _parse(ctx, file)
     handlers = cast(CliState, ctx.obj).build()
-    result = asyncio.run(handlers.workflow.handle(plan_id, CompileHarness(harness=harness)))
-    emit(PlanResponse.model_validate(result), describe)
+    result = asyncio.run(handlers.workflow.handle(task_id, CompileHarness(harness=harness)))
+    emit(TaskResponse.model_validate(result), describe)
 
 
 @decision_app.command()
 def resolve(
     ctx: typer.Context,
-    plan_id: str,
+    task_id: str,
     node: str,
     branch: str,
     reason: Annotated[
@@ -88,18 +89,18 @@ def resolve(
     """Record a decision's branch, or 'approved' for an approval node."""
     handlers = cast(CliState, ctx.obj).build()
     command = ResolveDecision(key=node, branch=branch, reason=reason)
-    result = asyncio.run(handlers.workflow.handle(plan_id, command))
-    emit(PlanResponse.model_validate(result), describe)
+    result = asyncio.run(handlers.workflow.handle(task_id, command))
+    emit(TaskResponse.model_validate(result), describe)
 
 
 @decision_app.command()
-def brief(ctx: typer.Context, plan_id: str, node: str, machine: JsonOption = False) -> None:
+def brief(ctx: typer.Context, task_id: str, node: str, machine: JsonOption = False) -> None:
     """The brief is the full message an executor receives, not a summary: the step's
-    instructions plus the plan's request, inputs, parameters and checks.
+    instructions plus the task's request, inputs, parameters and checks.
 
     Export it for a decision node: the branches and where they lead, the step prompt, the
     request and upstream outputs.
     """
-    query = DecisionBrief(plan_id=plan_id, node=node)
+    query = DecisionBrief(task_id=task_id, node=node)
     dto = asyncio.run(cast(CliState, ctx.obj).build().decision_brief.handle(query))
     emit(DecisionBriefResponse.model_validate(dto), lambda r: r.content)

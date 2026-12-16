@@ -282,9 +282,9 @@ class WorkflowService:
         return self.entry(workflow, command.layer, outcome)
 
     def delete(self, command: DeleteWorkflow) -> DeletedDto:
-        """Refused while plans pin a version, unless forced.
+        """Refused while tasks pin a version, unless forced.
 
-        Plans copy their tasks when they are created, so a forced delete never changes a plan;
+        Tasks copy their steps when they are created, so a forced delete never changes a task;
         it only drops the version's pins and run statistics.
         """
         self._writable(command.layer)
@@ -303,7 +303,7 @@ class WorkflowService:
             )
         if busy and not command.force:
             raise ItemInUse(
-                f"Workflow {command.workflow_id!r} is pinned by plans; plans keep their own "
+                f"Workflow {command.workflow_id!r} is pinned by tasks; tasks keep their own "
                 "copy, so pass --force to delete it anyway.",
                 {"pinned_by": busy},
             )
@@ -320,29 +320,29 @@ class WorkflowService:
             forgotten_pins=tuple(p for ps in pins.values() for p in ps),
         )
 
-    def pin(self, ref: str, plan_id: str) -> None:
+    def pin(self, ref: str, task_id: str) -> None:
         parsed = StepRef.parse(ref)
         if parsed.version is None:
             raise InvalidWorkflow(f"Pin an exact version, not {ref!r}.")
-        self.usage.pin(parsed.id, parsed.version, plan_id)
+        self.usage.pin(parsed.id, parsed.version, task_id)
 
-    def holds(self, ref: str, plan_id: str) -> RecordsDto:
-        """The pin files and run records the plan holds for this version; nothing changes."""
+    def holds(self, ref: str, task_id: str) -> RecordsDto:
+        """The pin files and run records the task holds for this version; nothing changes."""
         workflow_id, version = self._records_of(ref)
         return RecordsDto(
-            pins=self.usage.holds(workflow_id, version, plan_id),
-            runs=self.runs.holds(workflow_id, version, plan_id),
+            pins=self.usage.holds(workflow_id, version, task_id),
+            runs=self.runs.holds(workflow_id, version, task_id),
         )
 
-    def release(self, ref: str, plan_id: str) -> RecordsDto:
-        """Remove the pin files and run records the plan holds for this version.
+    def release(self, ref: str, task_id: str) -> RecordsDto:
+        """Remove the pin files and run records the task holds for this version.
 
         The workflow need not exist any more: a deleted version holds nothing.
         """
         workflow_id, version = self._records_of(ref)
         return RecordsDto(
-            pins=self.usage.release(workflow_id, version, plan_id),
-            runs=self.runs.release(workflow_id, version, plan_id),
+            pins=self.usage.release(workflow_id, version, task_id),
+            runs=self.runs.release(workflow_id, version, task_id),
         )
 
     @staticmethod
@@ -353,9 +353,9 @@ class WorkflowService:
         return parsed.id, parsed.version
 
     def _stats(self, workflow: Workflow) -> RunStatsDto:
-        # Only plan pins are runs; a workflow file that uses this version is not.
+        # Only task pins are runs; a workflow file that uses this version is not.
         started = [
-            p for p in self.usage.pinned_by(workflow.id, workflow.version) if p.startswith("plan:")
+            p for p in self.usage.pinned_by(workflow.id, workflow.version) if p.startswith("task:")
         ]
         runs = self.runs.runs(workflow.id, workflow.version)
         return RunStatsDto(
@@ -372,7 +372,7 @@ class WorkflowService:
         self.runs.record(parsed.id, parsed.version, run)
 
     def promote(self, ref: str) -> WorkflowEntryDto:
-        """Mark a version tested once a plan built from it finished and passed verify.
+        """Mark a version tested once a task built from it finished and passed verify.
 
         Only the status changes. A read-only (built-in) version is promoted by a project
         copy, which takes precedence over it.
@@ -399,11 +399,11 @@ class WorkflowService:
         runs = self.runs.runs(workflow.id, workflow.version)
         if not any(r.passed for r in runs):
             raise PromotionRefused(
-                f"No plan built from {workflow.id}@{workflow.version} has finished and passed "
+                f"No task built from {workflow.id}@{workflow.version} has finished and passed "
                 "verify yet.",
                 {
-                    "runs": [r.plan_id for r in runs],
-                    "finished": [r.plan_id for r in runs if r.finished],
+                    "runs": [r.task_id for r in runs],
+                    "finished": [r.task_id for r in runs if r.finished],
                 },
             )
         target = layer if self.store.writable(layer) else "project"

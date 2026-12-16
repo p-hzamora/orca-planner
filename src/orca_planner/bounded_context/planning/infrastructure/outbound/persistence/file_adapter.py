@@ -1,4 +1,5 @@
-"""Plan storage as plain files: one JSON document per plan under ``<root>/plans/<id>/``."""
+"""Planning storage as plain files: one JSON document per task under ``<root>/tasks/<id>/``
+and one per plan under ``<root>/plans/<id>/``."""
 
 import asyncio
 import fcntl
@@ -19,107 +20,112 @@ from orca_planner.bounded_context.planning.application.dtos.brief_dto import (
     DecisionBriefDto,
 )
 from orca_planner.bounded_context.planning.application.dtos.event_dto import EventDto
-from orca_planner.bounded_context.planning.application.dtos.plan_dto import PlanDto, PlanSummaryDto
-from orca_planner.bounded_context.planning.application.dtos.program_dto import (
+from orca_planner.bounded_context.planning.application.dtos.plan_dto import (
     ImportedInputsDto,
-    ProgramDto,
+    PlanDto,
 )
-from orca_planner.bounded_context.planning.domain.entities.event import PlanEvent
+from orca_planner.bounded_context.planning.application.dtos.task_dto import (
+    TaskDto,
+    TaskSummaryDto,
+)
+from orca_planner.bounded_context.planning.domain.entities.event import TaskEvent
 from orca_planner.bounded_context.planning.domain.entities.plan import PLAN_ID, Plan
-from orca_planner.bounded_context.planning.domain.entities.program import PROGRAM_ID, Program
-from orca_planner.bounded_context.planning.domain.services.program_readiness import (
+from orca_planner.bounded_context.planning.domain.entities.task import TASK_ID, Task
+from orca_planner.bounded_context.planning.domain.services.plan_readiness import (
     imported_inputs,
 )
 from orca_planner.exceptions.planning_errors import (
-    InvalidPlan,
+    InvalidIdentifier,
+    InvalidRecord,
     StoreError,
     UnknownPlan,
-    UnknownProgram,
+    UnknownTask,
 )
 
-_DOCUMENT = TypeAdapter(Plan)
-_PROGRAM = TypeAdapter(Program)
+_TASK = TypeAdapter(Task)
+_PLAN = TypeAdapter(Plan)
 
 
-class FilePlanRepository:
-    """Reads plans from disk and buffers saves until the unit of work commits."""
+class FilePlanningRepositoryAdapter:
+    """Reads tasks and plans from disk and buffers saves until the unit of work commits.
 
-    def __init__(self, plans: Path, programs: Path) -> None:
+    Implements `IPlanningRepository`. Commit writes the task documents first and the plan
+    documents last, so a crash leaves tasks without a plan entry, which a repeated create
+    adopts.
+    """
+
+    def __init__(self, tasks: Path, plans: Path) -> None:
+        self.tasks = tasks
         self.plans = plans
-        self.programs = programs
-        self.pending: dict[str, Plan] = {}
-        self.pending_programs: dict[str, Program] = {}
-        self.events: dict[str, list[PlanEvent]] = {}
+        self.pending_tasks: dict[str, Task] = {}
+        self.pending_plans: dict[str, Plan] = {}
+        self.events: dict[str, list[TaskEvent]] = {}
         self.deleted: set[str] = set()
 
-    def document(self, plan_id: str) -> Path | None:
+    def task_document(self, task_id: str) -> Path | None:
         # IDs that could not have been saved cannot be found, and never escape the root.
+        return self.tasks / task_id / "task.json" if TASK_ID.fullmatch(task_id) else None
+
+    def plan_document(self, plan_id: str) -> Path | None:
         return self.plans / plan_id / "plan.json" if PLAN_ID.fullmatch(plan_id) else None
 
-    async def find(self, plan_id: str) -> Plan | None:
-        if plan_id in self.deleted:
+    async def find_task(self, task_id: str) -> Task | None:
+        if task_id in self.deleted:
             return None
-        if plan_id in self.pending:
-            return self.pending[plan_id]
-        path = self.document(plan_id)
+        if task_id in self.pending_tasks:
+            return self.pending_tasks[task_id]
+        path = self.task_document(task_id)
         if path is None or not path.exists():
             return None
         try:
-            return _DOCUMENT.validate_json(path.read_bytes())
+            return _TASK.validate_json(path.read_bytes())
         except ValidationError as error:
-            raise InvalidPlan(f"Cannot read the saved plan {plan_id!r}.") from error
+            raise InvalidRecord(f"Cannot read the saved task {task_id!r}.") from error
 
-    async def save(self, plan: Plan) -> None:
-        self.pending[plan.id] = plan
+    async def save_task(self, task: Task) -> None:
+        self.pending_tasks[task.id] = task
 
-    async def delete(self, plan_id: str) -> None:
+    async def delete_task(self, task_id: str) -> None:
         # Nothing touches the disk until commit, so a raise before it changes nothing.
-        self.pending.pop(plan_id, None)
-        self.events.pop(plan_id, None)
-        self.deleted.add(plan_id)
+        self.pending_tasks.pop(task_id, None)
+        self.events.pop(task_id, None)
+        self.deleted.add(task_id)
 
-    def program_document(self, program_id: str) -> Path | None:
-        return (
-            self.programs / program_id / "program.json"
-            if PROGRAM_ID.fullmatch(program_id)
-            else None
-        )
-
-    async def find_program(self, program_id: str) -> Program | None:
-        if program_id in self.pending_programs:
-            return self.pending_programs[program_id]
-        path = self.program_document(program_id)
+    async def find_plan(self, plan_id: str) -> Plan | None:
+        if plan_id in self.pending_plans:
+            return self.pending_plans[plan_id]
+        path = self.plan_document(plan_id)
         if path is None or not path.exists():
             return None
         try:
-            return _PROGRAM.validate_json(path.read_bytes())
+            return _PLAN.validate_json(path.read_bytes())
         except ValidationError as error:
-            raise InvalidPlan(f"Cannot read the saved program {program_id!r}.") from error
+            raise InvalidRecord(f"Cannot read the saved plan {plan_id!r}.") from error
 
-    async def save_program(self, program: Program) -> None:
-        self.pending_programs[program.id] = program
+    async def save_plan(self, plan: Plan) -> None:
+        self.pending_plans[plan.id] = plan
 
-    async def program_of(self, plan_id: str) -> Program | None:
-        for pending in self.pending_programs.values():
-            if plan_id in pending.plans:
-                return pending
-        if not self.programs.is_dir():
+    async def plan_of(self, task_id: str) -> str | None:
+        for pending in self.pending_plans.values():
+            if task_id in pending.tasks:
+                return pending.id
+        if not self.plans.is_dir():
             return None
-        for path in sorted(self.programs.glob("*/program.json")):
-            program = await self.find_program(path.parent.name)
-            if program is not None and plan_id in program.plans:
-                return program
+        for path in sorted(self.plans.glob("*/plan.json")):
+            plan = await self.find_plan(path.parent.name)
+            if plan is not None and task_id in plan.tasks:
+                return plan.id
         return None
 
-    async def log(self, plan_id: str, events: list[PlanEvent]) -> None:
-        self.events.setdefault(plan_id, []).extend(events)
+    async def log(self, task_id: str, events: list[TaskEvent]) -> None:
+        self.events.setdefault(task_id, []).extend(events)
 
     def commit(self) -> None:
-        self._commit_plans()
-        # After the plans are in place: a crash in between loses log lines, never state.
+        self._commit_tasks()
+        # After the tasks are in place: a crash in between loses log lines, never state.
         stamp = now()
-        for plan_id, events in self.events.items():
-            path = self.document(plan_id)
+        for task_id, events in self.events.items():
+            path = self.task_document(task_id)
             if path is None or not events or not path.exists():
                 continue
             lines = "".join(json.dumps(entry(stamp, e)) + "\n" for e in events)
@@ -130,9 +136,9 @@ class FilePlanRepository:
         self._remove_deleted()
 
     def _remove_deleted(self) -> None:
-        # plan.json goes last: a crash in between leaves a plan, and a repeat finishes the job.
-        for plan_id in sorted(self.deleted):
-            document = self.document(plan_id)
+        # task.json goes last: a crash in between leaves a task, and a repeat finishes the job.
+        for task_id in sorted(self.deleted):
+            document = self.task_document(task_id)
             if document is None:
                 continue
             folder = document.parent
@@ -148,36 +154,36 @@ class FilePlanRepository:
             except OSError:
                 pass
 
-    def _commit_plans(self) -> None:
-        targets = {plan_id: self.document(plan_id) for plan_id in self.pending}
-        if None in targets.values():
-            bad = sorted(k for k, v in targets.items() if v is None)
-            raise InvalidPlan(f"Plan IDs {bad} cannot be stored.")
-        program_targets = {pid: self.program_document(pid) for pid in self.pending_programs}
-        if None in program_targets.values():
-            bad = sorted(k for k, v in program_targets.items() if v is None)
-            raise InvalidPlan(f"Program IDs {bad} cannot be stored.")
+    def _commit_tasks(self) -> None:
+        task_targets = {task_id: self.task_document(task_id) for task_id in self.pending_tasks}
+        if None in task_targets.values():
+            bad = sorted(k for k, v in task_targets.items() if v is None)
+            raise InvalidIdentifier("Task ID", bad[0])
+        plan_targets = {plan_id: self.plan_document(plan_id) for plan_id in self.pending_plans}
+        if None in plan_targets.values():
+            bad = sorted(k for k, v in plan_targets.items() if v is None)
+            raise InvalidIdentifier("Plan ID", bad[0])
         # A compact file means "same as the default at write time": changing a
-        # model default is therefore a migration of existing plan.json files.
+        # model default is therefore a migration of existing task.json files.
         documents: list[tuple[Path, bytes]] = [
-            (path, _DOCUMENT.dump_json(self.pending[plan_id], indent=2, exclude_defaults=True))
-            for plan_id, path in targets.items()
+            (path, _TASK.dump_json(self.pending_tasks[task_id], indent=2, exclude_defaults=True))
+            for task_id, path in task_targets.items()
             if path is not None
         ]
         documents += [
-            (path, _PROGRAM.dump_json(self.pending_programs[program_id], indent=2))
-            for program_id, path in program_targets.items()
+            (path, _PLAN.dump_json(self.pending_plans[plan_id], indent=2))
+            for plan_id, path in plan_targets.items()
             if path is not None
         ]
         # Stage every document first, then rename them into place: a failure while staging
-        # leaves every saved plan untouched. Readers see the old or new plan, never a partial.
-        # Plans go first and programs last, so a crash leaves plans without a program, which
-        # a repeated compile adopts.
+        # leaves every saved document untouched. Readers see the old or new one, never a
+        # partial. Tasks go first and plans last, so a crash leaves tasks without a plan
+        # entry, which a repeated create adopts.
         staged: list[tuple[str, Path]] = []
         try:
             for path, content in documents:
                 path.parent.mkdir(parents=True, exist_ok=True)
-                fd, temp = tempfile.mkstemp(dir=path.parent, prefix=".plan-", suffix=".json")
+                fd, temp = tempfile.mkstemp(dir=path.parent, prefix=".doc-", suffix=".json")
                 staged.append((temp, path))
                 with os.fdopen(fd, "wb") as file:
                     file.write(content)
@@ -194,7 +200,7 @@ def now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
-def entry(at: str, event: PlanEvent) -> dict[str, object]:
+def entry(at: str, event: TaskEvent) -> dict[str, object]:
     return {"at": at, "kind": event.kind, "node": event.node, "detail": event.detail}
 
 
@@ -213,12 +219,15 @@ class FilePlanningAdapter:
 
     def __init__(self, root: Path) -> None:
         self.root = root
+        self.tasks = root / "tasks"
         self.plans = root / "plans"
-        self.programs = root / "programs"
 
     def _check_root(self) -> None:
         if self.root.exists() and not self.root.is_dir():
             raise StoreError(f"The plan store {self.root} is not a directory.")
+
+    def _reader(self) -> FilePlanningRepositoryAdapter:
+        return FilePlanningRepositoryAdapter(self.tasks, self.plans)
 
     async def _acquire(self) -> IO[str]:
         # flock blocks, so wait for it off the event loop. If the wait is cancelled, the thread
@@ -233,17 +242,18 @@ class FilePlanningAdapter:
             raise
 
     @asynccontextmanager
-    async def write(self, *, create: bool = False) -> AsyncIterator[FilePlanRepository]:
+    async def write(self, *, create: bool = False) -> AsyncIterator[FilePlanningRepositoryAdapter]:
         self._check_root()
-        if not create and not self.plans.is_dir():
-            raise UnknownPlan(f"No plans at {self.root}.")
+        if not create and not (self.tasks.is_dir() or self.plans.is_dir()):
+            raise UnknownTask(f"No tasks at {self.root}.")
         try:
+            self.tasks.mkdir(parents=True, exist_ok=True)
             self.plans.mkdir(parents=True, exist_ok=True)
             lock = await self._acquire()
         except OSError as error:
             raise StoreError(f"Cannot use the plan store at {self.root}.") from error
         try:
-            repository = FilePlanRepository(self.plans, self.programs)
+            repository = self._reader()
             yield repository
             # Reached only when the use case finished without raising: commit its saves.
             try:
@@ -253,42 +263,42 @@ class FilePlanningAdapter:
         finally:
             lock.close()  # closing the descriptor releases the lock
 
-    async def _read(self, plan_id: str) -> Plan:
+    async def _read(self, task_id: str) -> Task:
         self._check_root()
-        if not self.plans.is_dir():
-            raise UnknownPlan(f"No plans at {self.root}.")
+        if not self.tasks.is_dir():
+            raise UnknownTask(f"No tasks at {self.root}.")
         try:
-            plan = await FilePlanRepository(self.plans, self.programs).find(plan_id)
+            task = await self._reader().find_task(task_id)
         except OSError as error:
             raise StoreError(f"Cannot read the plan store at {self.root}.") from error
-        if plan is None:
-            raise UnknownPlan(f"Plan {plan_id!r} does not exist.")
-        return plan
+        if task is None:
+            raise UnknownTask(f"Task {task_id!r} does not exist.")
+        return task
 
-    async def show(self, plan_id: str) -> PlanDto:
-        return PlanDto.from_plan(await self._read(plan_id), "current")
+    async def show(self, task_id: str) -> TaskDto:
+        return TaskDto.from_task(await self._read(task_id), "current")
 
-    async def summaries(self) -> tuple[PlanSummaryDto, ...]:
+    async def summaries(self) -> tuple[TaskSummaryDto, ...]:
         self._check_root()
-        if not self.plans.is_dir():
+        if not self.tasks.is_dir():
             return ()
-        reader = FilePlanRepository(self.plans, self.programs)
+        reader = self._reader()
         try:
-            ids = sorted(p.parent.name for p in self.plans.glob("*/plan.json"))
-            plans = [await reader.find(plan_id) for plan_id in ids]
+            ids = sorted(p.parent.name for p in self.tasks.glob("*/task.json"))
+            tasks = [await reader.find_task(task_id) for task_id in ids]
         except OSError as error:
             raise StoreError(f"Cannot read the plan store at {self.root}.") from error
-        return tuple(PlanSummaryDto.from_plan(plan) for plan in plans if plan is not None)
+        return tuple(TaskSummaryDto.from_task(task) for task in tasks if task is not None)
 
-    async def brief(self, plan_id: str, task_id: str) -> BriefDto:
-        return BriefDto.from_plan(await self._read(plan_id), task_id)
+    async def brief(self, task_id: str, step_id: str) -> BriefDto:
+        return BriefDto.from_task(await self._read(task_id), step_id)
 
-    async def decision_brief(self, plan_id: str, node: str) -> DecisionBriefDto:
-        return DecisionBriefDto.from_plan(await self._read(plan_id), node)
+    async def decision_brief(self, task_id: str, node: str) -> DecisionBriefDto:
+        return DecisionBriefDto.from_task(await self._read(task_id), node)
 
-    async def events(self, plan_id: str) -> tuple[EventDto, ...]:
-        await self._read(plan_id)
-        path = self.plans / plan_id / "events.jsonl"
+    async def events(self, task_id: str) -> tuple[EventDto, ...]:
+        await self._read(task_id)
+        path = self.tasks / task_id / "events.jsonl"
         if not path.exists():
             return ()
         try:
@@ -298,44 +308,45 @@ class FilePlanningAdapter:
                 if line.strip()
             )
         except (OSError, ValidationError) as error:
-            raise InvalidPlan(f"Cannot read the event log of {plan_id!r}.") from error
+            raise InvalidRecord(f"Cannot read the event log of {task_id!r}.") from error
 
-    async def _program(self, program_id: str) -> Program:
+    async def _plan(self, plan_id: str) -> Plan:
         self._check_root()
-        if not self.programs.is_dir():
-            raise UnknownProgram(f"No programs at {self.root}.")
+        if not self.plans.is_dir():
+            raise UnknownPlan(f"No plans at {self.root}.")
         try:
-            program = await FilePlanRepository(self.plans, self.programs).find_program(program_id)
+            plan = await self._reader().find_plan(plan_id)
         except OSError as error:
             raise StoreError(f"Cannot read the plan store at {self.root}.") from error
-        if program is None:
-            raise UnknownProgram(f"Program {program_id!r} does not exist.")
-        return program
+        if plan is None:
+            raise UnknownPlan(f"Plan {plan_id!r} does not exist.")
+        return plan
 
-    async def _program_plans(self, program: Program) -> dict[str, Plan]:
-        repository = FilePlanRepository(self.plans, self.programs)
-        plans: dict[str, Plan] = {}
+    async def _plan_tasks(self, plan: Plan) -> dict[str, Task]:
+        reader = self._reader()
+        tasks: dict[str, Task] = {}
         try:
-            for plan_id in program.plans:
-                plan = await repository.find(plan_id)
-                if plan is None:
-                    raise InvalidPlan(f"Program {program.id!r} lists the missing plan {plan_id!r}.")
-                plans[plan_id] = plan
+            for task_id in plan.tasks:
+                task = await reader.find_task(task_id)
+                if task is None:
+                    raise InvalidRecord(f"Plan {plan.id!r} lists the missing task {task_id!r}.")
+                tasks[task_id] = task
         except OSError as error:
             raise StoreError(f"Cannot read the plan store at {self.root}.") from error
-        return plans
+        return tasks
 
-    async def program(self, program_id: str) -> ProgramDto:
-        program = await self._program(program_id)
-        return ProgramDto.from_program(program, await self._program_plans(program), "current")
+    async def plan(self, plan_id: str) -> PlanDto:
+        plan = await self._plan(plan_id)
+        return PlanDto.from_plan(plan, await self._plan_tasks(plan), "current")
 
-    async def imports(self, plan_id: str, task_id: str) -> ImportedInputsDto:
-        await self._read(plan_id)
+    async def imports(self, task_id: str, step_id: str) -> ImportedInputsDto:
+        await self._read(task_id)
         try:
-            program = await FilePlanRepository(self.plans, self.programs).program_of(plan_id)
+            plan_id = await self._reader().plan_of(task_id)
         except OSError as error:
             raise StoreError(f"Cannot read the plan store at {self.root}.") from error
-        if program is None:
+        if plan_id is None:
             return ImportedInputsDto(inputs={}, sources={})
-        plans = await self._program_plans(program)
-        return ImportedInputsDto.of(imported_inputs(program, plans, plan_id, task_id))
+        plan = await self._plan(plan_id)
+        tasks = await self._plan_tasks(plan)
+        return ImportedInputsDto.of(imported_inputs(plan, tasks, task_id, step_id))

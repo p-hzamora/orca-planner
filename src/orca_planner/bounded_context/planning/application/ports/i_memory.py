@@ -1,4 +1,4 @@
-"""Memory is pluggable: plans recall earlier conclusions and leave their own."""
+"""Memory is pluggable: tasks recall earlier conclusions and leave their own."""
 
 from typing import Protocol
 
@@ -6,7 +6,7 @@ from orca_planner.utils import FrozenObject
 
 
 class ConclusionDto(FrozenObject):
-    plan_id: str
+    task_id: str
     workflow: str | None
     outcome: str
     text: str

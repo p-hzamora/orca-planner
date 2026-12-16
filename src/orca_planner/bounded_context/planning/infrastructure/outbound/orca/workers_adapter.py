@@ -3,7 +3,7 @@
 from typing import Any
 
 from orca_planner.bounded_context.planning.application.dtos.brief_dto import BriefDto
-from orca_planner.bounded_context.planning.application.dtos.task_dto import DispatchDto
+from orca_planner.bounded_context.planning.application.dtos.step_dto import DispatchDto
 from orca_planner.bounded_context.planning.application.ports.i_orca_workers import (
     OpenedWorkspace,
     WorkerReceipt,
@@ -60,7 +60,7 @@ class OrcaWorkersAdapter:
 
     async def start(self, dispatch: DispatchDto, brief: BriefDto) -> WorkerReceipt:
         spec = (
-            "Execute this single orca-planner task in your assigned worktree. Follow the brief in "
+            "Execute this single orca-planner step in your assigned worktree. Follow the brief in "
             "its content field. "
             "For required GUI checks use Orca computer use. Report outputs keyed by declared "
             "output name (absolute paths or immutable references), and evidence keyed by each "

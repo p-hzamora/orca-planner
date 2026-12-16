@@ -7,34 +7,35 @@ from orca_planner.bounded_context.planning.application.handlers.commands.keep_co
 from orca_planner.bounded_context.planning.application.ports.i_workflows import IBriefRenderer
 from orca_planner.bounded_context.planning.application.ports.read_repositories import (
     IPlanReadRepository,
-    IProgramReadRepository,
+    ITaskReadRepository,
 )
 from orca_planner.utils import FrozenObject
 
 
-class TaskBrief(FrozenObject):
-    plan_id: str
+class StepBrief(FrozenObject):
     task_id: str
+    step_id: str
 
 
 @dataclass
-class TaskBriefHandler:
-    repository: IPlanReadRepository
+class StepBriefHandler:
+    repository: ITaskReadRepository
     renderer: IBriefRenderer
     memory: MemoryKeeper | None = None
-    programs: IProgramReadRepository | None = None
+    plans: IPlanReadRepository | None = None
 
-    async def handle(self, query: TaskBrief) -> BriefDto:
-        brief = await self.repository.brief(query.plan_id, query.task_id)
-        if self.programs is not None:
-            imported = await self.programs.imports(query.plan_id, query.task_id)
+    async def handle(self, query: StepBrief) -> BriefDto:
+        brief = await self.repository.brief(query.task_id, query.step_id)
+        if self.plans is not None:
+            imported = await self.plans.imports(query.task_id, query.step_id)
             brief = brief.model_copy(
                 update={
                     "inputs": {**brief.inputs, **imported.inputs},
                     "imports": imported.sources,
                 }
             )
-        if self.memory is not None and brief.task.step and brief.task.step.startswith("plan@"):
+        step_definition = brief.step.step_definition
+        if self.memory is not None and step_definition and step_definition.startswith("plan@"):
             notes, warnings = self.memory.recall(brief.request)
             brief = brief.model_copy(
                 update={"prior_conclusions": tuple(notes), "warnings": tuple(warnings)}

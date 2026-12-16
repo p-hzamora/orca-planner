@@ -1,7 +1,7 @@
 from typing import Protocol
 
 from orca_planner.bounded_context.planning.application.dtos.brief_dto import BriefDto
-from orca_planner.bounded_context.planning.application.dtos.task_dto import DispatchDto
+from orca_planner.bounded_context.planning.application.dtos.step_dto import DispatchDto
 from orca_planner.utils import FrozenObject
 
 

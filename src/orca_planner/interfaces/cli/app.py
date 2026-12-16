@@ -15,32 +15,33 @@ from orca_planner.interfaces.cli.commands.import_commands import import_image
 from orca_planner.interfaces.cli.commands.instructions_commands import instructions
 from orca_planner.interfaces.cli.commands.orca_commands import orca_app
 from orca_planner.interfaces.cli.commands.plan_commands import plan_app
-from orca_planner.interfaces.cli.commands.program_commands import program_app
 from orca_planner.interfaces.cli.commands.skills_commands import skills_app
 from orca_planner.interfaces.cli.commands.step_commands import step_app
+from orca_planner.interfaces.cli.commands.step_definition_commands import step_definition_app
 from orca_planner.interfaces.cli.commands.task_commands import task_app
 from orca_planner.interfaces.cli.commands.workflow_commands import workflow_app
 from orca_planner.interfaces.cli.errors import InvalidUsage, UnexpectedFailure
 from orca_planner.interfaces.cli.exit_codes import ExitCode, exit_code_for
+from orca_planner.interfaces.cli.legacy_names import check_legacy
 from orca_planner.interfaces.cli.options import JsonOption
 from orca_planner.interfaces.cli.output import emit, emit_error, output_scope
 from orca_planner.interfaces.cli.responses.guide_response import VersionResponse
 
 app = typer.Typer(
-    help="Build and resume an agent execution plan.",
+    help="Plan work as linked tasks and steps, and run it with agents.",
     epilog="Use --json for automation. Exit codes: 0 success, 1 failure, 2 usage, 130 interrupted.",
     no_args_is_help=True,
     pretty_exceptions_enable=False,
     context_settings={"help_option_names": ["-h", "--help"]},
 )
-WORKFLOWS = "Workflows: write, store and share reusable steps and workflows"
+WORKFLOWS = "Workflows: write, store and share reusable step definitions and workflows"
 PLANS = "Plans: turn a request into tasks and drive them to the end"
 AGENTS = "Agents"
 
 app.add_typer(
-    step_app,
-    name="step",
-    help="Create, edit, delete and inspect reusable steps.",
+    step_definition_app,
+    name="step-definition",
+    help="Create, edit, delete and inspect reusable step definitions.",
     rich_help_panel=WORKFLOWS,
 )
 app.add_typer(
@@ -51,28 +52,34 @@ app.add_typer(
 )
 app.command("import", rich_help_panel=WORKFLOWS)(import_image)
 app.add_typer(
-    plan_app, name="plan", help="Create, decompose and resume plans.", rich_help_panel=PLANS
+    plan_app,
+    name="plan",
+    help="Create, compile, bind and inspect plans of linked tasks.",
+    rich_help_panel=PLANS,
 )
 app.command(rich_help_panel=PLANS)(instructions)
 app.add_typer(
-    task_app, name="task", help="Claim, brief, complete and retry tasks.", rich_help_panel=PLANS
+    task_app,
+    name="task",
+    help="Create, inspect, seal and delete tasks.",
+    rich_help_panel=PLANS,
+)
+app.add_typer(
+    step_app,
+    name="step",
+    help="Claim, brief, complete and retry the steps of a task.",
+    rich_help_panel=PLANS,
 )
 app.add_typer(
     decision_app, name="decision", help="Resolve decisions and approvals.", rich_help_panel=PLANS
 )
 app.add_typer(
-    program_app,
-    name="program",
-    help="Create, compile, extend, bind and inspect programs of linked plans.",
-    rich_help_panel=PLANS,
-)
-app.add_typer(
     diagram_app,
     name="diagram",
-    help="Validate and compile a one-off decision diagram into a plan.",
+    help="Validate and compile a one-off decision diagram into a task.",
     rich_help_panel=PLANS,
 )
-app.add_typer(orca_app, name="orca", help="Run tasks as Orca workers.", rich_help_panel=PLANS)
+app.add_typer(orca_app, name="orca", help="Run steps as Orca workers.", rich_help_panel=PLANS)
 app.add_typer(
     skills_app,
     name="skills",
@@ -172,6 +179,7 @@ def _usage_error(error: typer.TyperException) -> InvalidUsage:
 def run(argv: Sequence[str]) -> int:
     with output_scope(_machine_output(argv)):
         try:
+            check_legacy(argv)
             result = app(args=list(argv), prog_name="orca-planner", standalone_mode=False)
             return result if isinstance(result, int) else ExitCode.OK
         except PlannerError as error:

@@ -550,17 +550,17 @@ class WorkflowReferenceUsageAdapter:
 class _PinLog(Protocol):
     def pinned_by(self, workflow_id: str, version: int) -> tuple[str, ...]: ...
 
-    def pin(self, workflow_id: str, version: int, plan_id: str) -> None: ...
+    def pin(self, workflow_id: str, version: int, task_id: str) -> None: ...
 
     def forget(self, workflow_id: str, version: int) -> None: ...
 
-    def holds(self, workflow_id: str, version: int, plan_id: str) -> int: ...
+    def holds(self, workflow_id: str, version: int, task_id: str) -> int: ...
 
-    def release(self, workflow_id: str, version: int, plan_id: str) -> int: ...
+    def release(self, workflow_id: str, version: int, task_id: str) -> int: ...
 
 
 class WorkflowUsageAdapter:
-    """IWorkflowUsage for workflows: plan pins first, then the workflows that use the version.
+    """IWorkflowUsage for workflows: task pins first, then the workflows that use the version.
     `pin` and `forget` go to the pin registry."""
 
     def __init__(self, pins: _PinLog, references: WorkflowReferenceUsageAdapter) -> None:
@@ -573,17 +573,17 @@ class WorkflowUsageAdapter:
             *self._references.pinned_by(workflow_id, version),
         )
 
-    def pin(self, workflow_id: str, version: int, plan_id: str) -> None:
-        self._pins.pin(workflow_id, version, plan_id)
+    def pin(self, workflow_id: str, version: int, task_id: str) -> None:
+        self._pins.pin(workflow_id, version, task_id)
 
     def forget(self, workflow_id: str, version: int) -> None:
         self._pins.forget(workflow_id, version)
 
-    def holds(self, workflow_id: str, version: int, plan_id: str) -> int:
-        return self._pins.holds(workflow_id, version, plan_id)
+    def holds(self, workflow_id: str, version: int, task_id: str) -> int:
+        return self._pins.holds(workflow_id, version, task_id)
 
-    def release(self, workflow_id: str, version: int, plan_id: str) -> int:
-        return self._pins.release(workflow_id, version, plan_id)
+    def release(self, workflow_id: str, version: int, task_id: str) -> int:
+        return self._pins.release(workflow_id, version, task_id)
 
 
 class CommandCapabilityProbe:

@@ -1,6 +1,6 @@
 from typing import Literal
 
-from orca_planner.bounded_context.planning.application.dtos.task_dto import DefinitionDto
+from orca_planner.bounded_context.planning.application.dtos.step_dto import StepSpecDto
 from orca_planner.utils import FrozenObject
 
 
@@ -13,7 +13,7 @@ class NodeDto(FrozenObject):
 
 
 class HarnessDto(FrozenObject):
-    """A harness already parsed into plan terms, independent of its file syntax."""
+    """A harness already parsed into task terms, independent of its file syntax."""
 
     nodes: dict[str, NodeDto]
-    tasks: dict[str, DefinitionDto]
+    steps: dict[str, StepSpecDto]

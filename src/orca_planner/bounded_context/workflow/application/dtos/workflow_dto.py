@@ -45,7 +45,7 @@ class WorkflowDto(FrozenObject):
 
 
 class RunStatsDto(FrozenObject):
-    """Plans built from this version: started (pinned), finished, and passed verify."""
+    """Tasks built from this version: started (pinned), finished, and passed verify."""
 
     started: int
     finished: int
@@ -54,7 +54,7 @@ class RunStatsDto(FrozenObject):
 
 
 class RecordsDto(FrozenObject):
-    """Pin files and run records one plan holds for one workflow version."""
+    """Pin files and run records one task holds for one workflow version."""
 
     pins: int
     runs: int
@@ -69,7 +69,7 @@ class BundleDto(FrozenObject):
 
 
 class IncompleteStepDto(FrozenObject):
-    """A step that still lacks its prompt (and for a task its done_when check)."""
+    """A step definition that still lacks its prompt (and for a worker step its done_when check)."""
 
     node: str
     step: str

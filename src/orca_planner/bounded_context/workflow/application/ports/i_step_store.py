@@ -41,7 +41,7 @@ class IStepCodec(Protocol):
 
 class IStepUsage(Protocol):
     def pinned_by(self, step_id: str, version: int) -> tuple[str, ...]:
-        """Who pins this exact version (workflows, plans); empty when it is free to edit."""
+        """Who pins this exact version (workflows, tasks); empty when it is free to edit."""
         ...
 
 

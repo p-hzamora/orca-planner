@@ -9,5 +9,5 @@ class EventResponse(Response):
 
 
 class EventLogResponse(Response):
-    plan_id: str
+    task_id: str
     events: tuple[EventResponse, ...]
