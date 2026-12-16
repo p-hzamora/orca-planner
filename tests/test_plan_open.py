@@ -115,8 +115,8 @@ def test_add_records_the_tasks_and_the_link(capsys: pytest.CaptureFixture[str]) 
     assert second["ready"] == ["api:contract"]
     assert second["blocked"]["backend:use"] == ["api:contract"]
     shown = call(capsys, "plan", "show", "svc")
-    # Only `plan show` draws the diagram; the write receipts carry an empty `mermaid`.
-    assert {**shown, "outcome": "saved", "mermaid": ""} == second
+    # `task create` draws the same diagram as `plan show`.
+    assert {**shown, "outcome": "saved"} == second
     assert "api -->|contract| backend" in shown["mermaid"]
 
 

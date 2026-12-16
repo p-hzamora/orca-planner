@@ -31,16 +31,9 @@ def test_step_ref_parse_roundtrips() -> None:
     assert str(api.StepRef.parse("t1:build.check")) == "t1:build.check"
 
 
-GAP = pytest.mark.xfail(
-    strict=True,
-    raises=pytest.fail.Exception,
-    reason="source gap: StepRef.parse splits at the first colon and does not check the ID grammar",
-)
-
-
 @pytest.mark.parametrize(
     "text",
-    ["", "api", ":step", "task:", pytest.param("a:b:c", marks=GAP), pytest.param(" : ", marks=GAP)],
+    ["", "api", ":step", "task:", "a:b:c", " : "],
 )
 def test_step_ref_parse_rejects_malformed_references(text: str) -> None:
     """Kind: new. Contract 2.3. A malformed reference is a `ValueError`."""
