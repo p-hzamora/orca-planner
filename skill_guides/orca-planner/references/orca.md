@@ -29,6 +29,18 @@ runs the whole plan, and its workers open inside that workspace as children.
   its own worktree. The same works by hand: `orca-planner --store /abs/.orca-planner --project
   /abs/project plan show X`, or set `ORCA_PLANNER_STORE` and `ORCA_PLANNER_PROJECT`.
 
+## Bound workspace: "you coordinate program X"
+
+The Orca app can open the workspace itself and then run
+`orca-planner program bind X --workspace WORKTREE_ID --yes`, so the program's receipt points at
+it. An agent there has no coordinator preamble: its prompt says it coordinates program X, and
+the program usually starts empty. Do not run `orca start`: it returns the bound receipt and
+opens nothing. For each request the user brings, turn it into a plan with
+`orca-planner program add X PLAN_ID REQUEST_FILE --workflow NAME --yes`, then drive it with
+`orca-planner instructions --program X --json`: dispatch with `--placement child` and record
+results as in the loop below (reference `programs`). Binding a program that is already bound
+elsewhere is `program_bound`.
+
 ## You are the coordinator: follow the loop
 
 An agent whose prompt starts with the coordinator preamble

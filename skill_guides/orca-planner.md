@@ -83,7 +83,7 @@ Load a reference only when its condition applies:
 | Claiming, briefing, completing, failing, retrying or splitting tasks; evidence and task JSON | `tasks` |
 | Reading `instructions` output: step kinds, `blocked`, the protocol | `instructions` |
 | Running tasks as Orca workers with `orca dispatch`, or recovering one with `orca reconcile` | `orca` |
-| Linking several plans that hand outputs to each other (`program compile`, `--program`) | `programs` |
+| Linking several plans that hand outputs to each other (`program compile`, `program create`/`add`/`bind`, `--program`) | `programs` |
 | Building a plan by hand: `task put`, `plan seal`, or a harness with `diagram compile` | `diagrams` |
 | Listing, writing, editing or previewing reusable steps (`step ...`) | `steps` |
 | Listing, writing, validating, promoting, exporting or importing workflows (`workflow ...`); sub-workflows (`uses: workflow:ID@V`, `build.specify` task IDs, `--expand`) | `workflows` |

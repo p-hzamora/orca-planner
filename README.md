@@ -321,6 +321,19 @@ uv run orca-planner instructions --program svc
 uv run orca-planner program show svc
 ```
 
+A program can also start empty and grow, one plan per request, when an Orca workspace
+coordinates it. `program bind` records that workspace, so `orca start --program` opens no second one:
+
+```sh
+uv run orca-planner program create svc --no-hitl --yes
+uv run orca-planner program add svc api requests/api.md --workflow producer@1 --yes
+uv run orca-planner program add svc backend requests/backend.md --workflow consumer@1 \
+  --takes api:contract --yes
+uv run orca-planner program bind svc --workspace WORKTREE_ID --yes
+```
+
+`add` is refused on a compiled program (`program_sealed`).
+
 Overlapping `writes` across plans run in program order, a failed producer blocks only what
 depends on it, and the consumer's brief reads the producer's archived output. See
 [docs/cheatsheet.md](docs/cheatsheet.md#program-plans-linked-by-outputs) and the design in
