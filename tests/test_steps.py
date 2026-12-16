@@ -84,7 +84,10 @@ def test_create_is_idempotent_and_refuses_existing_ids(
         1,
     )
     assert Path(".orca-planner/steps/lint@1.yaml").is_file()
-    assert call(capsys, "step-definition", "create", "lint", "--from", path, "--yes")["outcome"] == "unchanged"
+    assert (
+        call(capsys, "step-definition", "create", "lint", "--from", path, "--yes")["outcome"]
+        == "unchanged"
+    )
     changed = write("lint2.yaml", STEP.replace("Lint the code.", "Lint everything."))
     error = call(capsys, "step-definition", "create", "lint", "--from", changed, "--yes", code=1)
     assert error["code"] == "step_exists"
@@ -122,9 +125,15 @@ def test_editing_keeps_pinned_versions_immutable(capsys: pytest.CaptureFixture[s
     call(capsys, "step-definition", "create", "lint", "--from", write("a.yaml", STEP), "--yes")
     first = Path(".orca-planner/steps/lint@1.yaml").read_text()
     edited = write("b.yaml", STEP.replace("Lint the code.", "Lint the code base."))
-    assert call(capsys, "step-definition", "edit", "lint", "--from", edited, "--yes")["outcome"] == "saved"
+    assert (
+        call(capsys, "step-definition", "edit", "lint", "--from", edited, "--yes")["outcome"]
+        == "saved"
+    )
     assert not Path(".orca-planner/steps/lint@2.yaml").exists()
-    assert call(capsys, "step-definition", "edit", "lint", "--from", edited, "--yes")["outcome"] == "unchanged"
+    assert (
+        call(capsys, "step-definition", "edit", "lint", "--from", edited, "--yes")["outcome"]
+        == "unchanged"
+    )
     Path(".orca-planner/workflows").mkdir(parents=True)
     Path(".orca-planner/workflows/review@1.yaml").write_text("nodes:\n  l: {uses: lint@1}\n")
     pinned = call(capsys, "step-definition", "show", "lint@1")
@@ -137,7 +146,10 @@ def test_editing_keeps_pinned_versions_immutable(capsys: pytest.CaptureFixture[s
     assert versioned["versions"] == [1, 2]
     assert Path(".orca-planner/steps/lint@1.yaml").read_text() == pinned_text
     assert call(capsys, "step-definition", "show", "lint")["step"]["version"] == 2
-    assert call(capsys, "step-definition", "show", "lint@1")["step"]["description"] == "Lint the code base."
+    assert (
+        call(capsys, "step-definition", "show", "lint@1")["step"]["description"]
+        == "Lint the code base."
+    )
 
 
 def test_editing_a_user_step_from_the_project_overrides_it_there(
@@ -174,15 +186,28 @@ def test_editor_round_trip(
 def test_failed_or_unsaved_editor_changes_nothing(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert call(capsys, "step-definition", "edit", "verify", "--yes", code=2)["code"] == "invalid_usage"
+    assert (
+        call(capsys, "step-definition", "edit", "verify", "--yes", code=2)["code"]
+        == "invalid_usage"
+    )
     monkeypatch.setattr(click, "edit", lambda *a, **k: None)
-    assert call(capsys, "step-definition", "create", "lint", "--yes", code=2)["code"] == "invalid_usage"
+    assert (
+        call(capsys, "step-definition", "create", "lint", "--yes", code=2)["code"]
+        == "invalid_usage"
+    )
     assert not Path(".orca-planner/steps").exists()
 
 
 def test_user_store(capsys: pytest.CaptureFixture[str]) -> None:
     entry = call(
-        capsys, "step-definition", "create", "lint", "--from", write("a.yaml", STEP), "--user", "--yes"
+        capsys,
+        "step-definition",
+        "create",
+        "lint",
+        "--from",
+        write("a.yaml", STEP),
+        "--user",
+        "--yes",
     )
     assert entry["layer"] == "user"
     assert Path("home/steps/lint@1.yaml").is_file()
@@ -192,7 +217,14 @@ def test_brief_uses_the_fixed_layout(capsys: pytest.CaptureFixture[str]) -> None
     call(capsys, "step-definition", "create", "lint", "--from", write("a.yaml", STEP), "--yes")
     write("request.md", "Keep the code clean.")
     content = call(
-        capsys, "step-definition", "brief", "lint", "--request", "request.md", "--param", "strict=no"
+        capsys,
+        "step-definition",
+        "brief",
+        "lint",
+        "--request",
+        "request.md",
+        "--param",
+        "strict=no",
     )["content"]
     headings = [line for line in content.splitlines() if line.startswith("## ")]
     assert headings == [
@@ -228,10 +260,25 @@ def test_a_step_brief_with_outputs_says_where_to_write_and_how_to_report(
 def test_b_brief_without_outputs_is_unchanged(capsys: pytest.CaptureFixture[str]) -> None:
     """kind: guard. A step with no outputs renders byte-identical to the brief captured on main."""
     assert STEP_NO_OUTPUTS != STEP
-    call(capsys, "step-definition", "create", "lint", "--from", write("a.yaml", STEP_NO_OUTPUTS), "--yes")
+    call(
+        capsys,
+        "step-definition",
+        "create",
+        "lint",
+        "--from",
+        write("a.yaml", STEP_NO_OUTPUTS),
+        "--yes",
+    )
     write("request.md", "Keep the code clean.")
     content = call(
-        capsys, "step-definition", "brief", "lint", "--request", "request.md", "--param", "strict=no"
+        capsys,
+        "step-definition",
+        "brief",
+        "lint",
+        "--request",
+        "request.md",
+        "--param",
+        "strict=no",
     )["content"]
     assert content == GOLDEN.read_text()
     assert "Hand back these outputs" not in content
@@ -272,7 +319,9 @@ def test_unknown_step(capsys: pytest.CaptureFixture[str]) -> None:
 def test_a_profile_opens_the_brief_with_its_role(capsys: pytest.CaptureFixture[str]) -> None:
     review = STEP.replace("id: lint", "id: audit").replace('writes: ["src/**"]\n', "")
     review = review.replace("kind: task", "kind: task\nprofile: review")
-    created = call(capsys, "step-definition", "create", "audit", "--from", write("a.yaml", review), "--yes")
+    created = call(
+        capsys, "step-definition", "create", "audit", "--from", write("a.yaml", review), "--yes"
+    )
     assert created["step"]["profile"] == "review"
     content = call(capsys, "step-definition", "brief", "audit")["content"]
     headings = [line for line in content.splitlines() if line.startswith("## ")]
@@ -308,7 +357,9 @@ optional:
 def test_optional_tools_say_what_to_do_with_and_without_them(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    step = call(capsys, "step-definition", "create", "lint", "--from", write("a.yaml", TOOLS), "--yes")
+    step = call(
+        capsys, "step-definition", "create", "lint", "--from", write("a.yaml", TOOLS), "--yes"
+    )
     assert step["step"]["requires"]["tools"] == ["uv"]
     assert step["step"]["optional"][0] == {
         "kind": "skill",

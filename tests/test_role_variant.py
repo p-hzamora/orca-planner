@@ -128,7 +128,9 @@ def test_b_two_variants_with_one_interface_are_accepted(
     """B. Kind: new. AC1 (accepted half): variants are listed with role and variant."""
     two_variants()
     Path("go.yaml").write_text(step_text("implement-go", ROLE, "go"))
-    created = call(capsys, "step-definition", "create", "implement-go", "--from", "go.yaml", "--yes")
+    created = call(
+        capsys, "step-definition", "create", "implement-go", "--from", "go.yaml", "--yes"
+    )
     assert created["step"]["implements"] == ROLE
     assert created["step"]["variant"] == "go"
 
@@ -141,7 +143,9 @@ def test_b_a_variant_with_a_different_interface_is_refused(
     Path("extra.yaml").write_text(
         step_text("implement-rs", ROLE, "rust", outputs=("code", "bonus_report"))
     )
-    error = call(capsys, "step-definition", "create", "implement-rs", "--from", "extra.yaml", "--yes", code=1)
+    error = call(
+        capsys, "step-definition", "create", "implement-rs", "--from", "extra.yaml", "--yes", code=1
+    )
     assert error["code"] == "invalid_step"
     assert ROLE in json.dumps(error)
     assert "bonus_report" in json.dumps(error)
@@ -154,7 +158,9 @@ def test_b_the_first_variant_of_a_role_is_accepted_alone(
 ) -> None:
     """B. Kind: new. No siblings means nothing to compare."""
     Path("py.yaml").write_text(step_text("implement-py", ROLE, "python"))
-    created = call(capsys, "step-definition", "create", "implement-py", "--from", "py.yaml", "--yes")
+    created = call(
+        capsys, "step-definition", "create", "implement-py", "--from", "py.yaml", "--yes"
+    )
     assert created["step"]["variant"] == "python"
 
 
@@ -190,7 +196,9 @@ def test_b_the_same_variant_under_another_id_in_one_layer_is_refused(
     """B. Kind: new. Contract: same role+variant in a layer is one step id only."""
     two_variants()
     Path("dup.yaml").write_text(step_text("implement-py-2", ROLE, "python"))
-    error = call(capsys, "step-definition", "create", "implement-py-2", "--from", "dup.yaml", "--yes", code=1)
+    error = call(
+        capsys, "step-definition", "create", "implement-py-2", "--from", "dup.yaml", "--yes", code=1
+    )
     assert error["code"] == "invalid_step"
     assert "unknown fields" not in json.dumps(error)
     assert "python" in json.dumps(error)
@@ -199,7 +207,9 @@ def test_b_the_same_variant_under_another_id_in_one_layer_is_refused(
 def test_b_steps_without_a_role_are_unaffected(capsys: pytest.CaptureFixture[str]) -> None:
     """F. Kind: guard. Plain steps create and show without role fields problems."""
     Path("p.yaml").write_text(step_text("plain"))
-    assert call(capsys, "step-definition", "create", "plain", "--from", "p.yaml", "--yes")["outcome"]
+    assert call(capsys, "step-definition", "create", "plain", "--from", "p.yaml", "--yes")[
+        "outcome"
+    ]
 
 
 # ----------------------------------------------------------------------------- C / AC2 / AC4

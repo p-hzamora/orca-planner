@@ -62,7 +62,10 @@ def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Path("request.md").write_text("Add CSV import in src/importer.py. Empty files import 0 rows.")
     for name, text in (("build", BUILD), ("check", CHECK)):
         Path(f"{name}.yaml").write_text(text)
-        assert run(["step-definition", "create", name, "--from", f"{name}.yaml", "--yes", "--json"]) == 0
+        assert (
+            run(["step-definition", "create", name, "--from", f"{name}.yaml", "--yes", "--json"])
+            == 0
+        )
 
 
 def call(capsys: pytest.CaptureFixture[str], *args: str, code: int = 0) -> Any:

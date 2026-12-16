@@ -312,9 +312,7 @@ def test_b_child_receives_contract_from_the_parents_prerequisite(
         "b.json", [child("x", inputs=["request", "contract"], outputs=["implementation"])]
     )
     result = split(capsys, "p", "b.json")
-    assert result["steps"]["x"]["spec"]["bindings"] == {
-        "contract": bind("contract", "contract")
-    }
+    assert result["steps"]["x"]["spec"]["bindings"] == {"contract": bind("contract", "contract")}
     finish(capsys, "p", "intake")
     done_contract = finish(capsys, "p", "contract")
     brief = call(capsys, "step", "brief", "p", "x")
@@ -559,9 +557,7 @@ def test_h_a_gate_in_front_of_the_parent_is_transparent_to_the_search(
     assert "contract" not in shown["steps"]["impl.impl"]["spec"]["requires"]
     write_children("h.json", [child("x", inputs=["contract"], outputs=["implementation"])])
     result = split(capsys, "p", "h.json")
-    assert result["steps"]["x"]["spec"]["bindings"] == {
-        "contract": bind("contract", "contract")
-    }
+    assert result["steps"]["x"]["spec"]["bindings"] == {"contract": bind("contract", "contract")}
     finish(capsys, "p", "intake")
     done_contract = finish(capsys, "p", "contract")
     call(capsys, "decision", "resolve", "p", "ok", "approved", "--yes")

@@ -163,7 +163,12 @@ def test_bundles_move_workflows_between_projects(
     third.mkdir()
     monkeypatch.chdir(third)
     monkeypatch.setenv("ORCA_PLANNER_HOME", str(third / "home"))
-    save(capsys, "step-definition", "prepare", PREPARE.replace("Gather them.", "Gather them carefully."))
+    save(
+        capsys,
+        "step-definition",
+        "prepare",
+        PREPARE.replace("Gather them.", "Gather them carefully."),
+    )
     Path("in.bundle").write_text(bundle)
     error = call(capsys, "workflow", "import", "in.bundle", "--yes", code=1)
     assert (error["code"], error["metadata"]) == (

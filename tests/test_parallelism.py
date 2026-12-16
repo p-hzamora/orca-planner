@@ -198,7 +198,9 @@ def test_only_pending_tasks_split(capsys: pytest.CaptureFixture[str]) -> None:
 
 def test_step_inputs_need_an_upstream_producer(capsys: pytest.CaptureFixture[str]) -> None:
     call(capsys, "plan", "create", "csv", "request.md", "--hitl", "--yes")
-    task = definition("verify", step_definition="verify@1", inputs=["request", "integration_branch"])
+    task = definition(
+        "verify", step_definition="verify@1", inputs=["request", "integration_branch"]
+    )
     Path("t.json").write_text(json.dumps(task))
     call(capsys, "step", "put", "csv", "t.json", "--yes")
     error = call(capsys, "task", "seal", "csv", "--yes", code=1)

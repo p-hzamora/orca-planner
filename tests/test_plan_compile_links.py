@@ -292,7 +292,7 @@ def test_instructions_for_a_plan_list_actions_not_steps(
 def test_brief_shows_the_archived_output_of_the_producing_step(
     capsys: pytest.CaptureFixture[str], isolated: Path
 ) -> None:
-    """Kind: guard (ported from the old program suite). Imports resolve to archived evidence."""
+    """Kind: guard (ported from the old multi-plan suite). Imports resolve to archived evidence."""
     compile_service(capsys)
     complete_step(capsys, "api", "contract", "contract-1")
     brief = call(capsys, "step", "brief", "backend", "use")

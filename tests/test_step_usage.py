@@ -53,7 +53,16 @@ def project_a_uses_probe(
 ) -> str:
     """Repo A: user step probe@1, project workflow checks@1 using it. Returns A's label path."""
     monkeypatch.chdir(tmp_path / "a")
-    call(capsys, "step-definition", "create", "probe", "--from", write("probe.yaml", PROBE), "--user", "--yes")
+    call(
+        capsys,
+        "step-definition",
+        "create",
+        "probe",
+        "--from",
+        write("probe.yaml", PROBE),
+        "--user",
+        "--yes",
+    )
     text = CHECKS.format(id="checks", description="Run the probe.")
     call(capsys, "workflow", "create", "checks", "--from", write("checks.yaml", text), "--yes")
     return str((tmp_path / "a" / ".orca-planner").resolve())
@@ -139,7 +148,16 @@ def test_saving_to_the_user_store_does_not_register(
     capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path / "a")
-    call(capsys, "step-definition", "create", "probe", "--from", write("probe.yaml", PROBE), "--user", "--yes")
+    call(
+        capsys,
+        "step-definition",
+        "create",
+        "probe",
+        "--from",
+        write("probe.yaml", PROBE),
+        "--user",
+        "--yes",
+    )
     shared = CHECKS.format(id="shared", description="Shared checks.")
     call(
         capsys,

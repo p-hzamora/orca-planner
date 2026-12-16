@@ -1,4 +1,4 @@
-"""`plan delete`: removes a plan with its events, evidence, pins and run records.
+"""`task delete`: removes a task with its events, evidence, pins and run records.
 
 Every test docstring carries its design kind. Kind `new` fails before the feature exists;
 kind `guard` passes today and must keep passing. Everything is driven through the CLI with
@@ -82,7 +82,7 @@ prompt: Use it.
 done_when: [done]
 """
 
-PROGRAM_WORKFLOWS = {
+PLAN_WORKFLOWS = {
     "producer": ("make", "make-contract"),
     "consumer": ("use", "use-contract"),
 }
@@ -121,13 +121,30 @@ def stock(workflow: str = "quick", *, user: bool = False) -> None:
     write_definition(root, "workflows", workflow, WORKFLOW.format(id=workflow))
 
 
+def detach_from_plan(plan_id: str) -> None:
+    """Drop the plan record that `plan create` wrote around the task, leaving a planless task.
+
+    A task in a plan is never deleted (`task_in_plan`); the delete mechanics under test act on
+    a task no plan holds, such as the leftover of an interrupted create.
+    """
+    root = Path(".orca-planner")
+    if (root / "plans" / plan_id).is_dir():
+        shutil.rmtree(root / "plans" / plan_id)
+        return
+    with sqlite3.connect(root / "plans.sqlite3") as conn:
+        conn.execute("DELETE FROM plan_tasks WHERE plan_id = ?", (plan_id,))
+        conn.execute("DELETE FROM plans WHERE id = ?", (plan_id,))
+
+
 def make_plan(
     capsys: pytest.CaptureFixture[str], plan_id: str, workflow: str | None = "quick"
 ) -> Any:
     args = ["plan", "create", plan_id, "request.md"]
     if workflow is not None:
         args += ["--workflow", workflow]
-    return call(capsys, *args, "--no-hitl", "--yes")
+    created = call(capsys, *args, "--no-hitl", "--yes")
+    detach_from_plan(plan_id)
+    return created
 
 
 def finish_plan(capsys: pytest.CaptureFixture[str], plan_id: str) -> None:
@@ -172,7 +189,7 @@ def evidence_files(plan_id: str) -> int:
 def plan_files(plan_id: str) -> dict[str, bytes]:
     """Every file that belongs to a plan in the project store, with its bytes."""
     root = Path(".orca-planner")
-    paths = [p for p in (root / "plans" / plan_id).rglob("*") if p.is_file()]
+    paths = [p for p in (root / "tasks" / plan_id).rglob("*") if p.is_file()]
     paths += [p for p in root.glob(f"pins/*/{plan_id}") if p.is_file()]
     paths += [p for p in root.glob(f"runs/*/{plan_id}.json") if p.is_file()]
     return {str(p): p.read_bytes() for p in paths}
@@ -181,7 +198,7 @@ def plan_files(plan_id: str) -> dict[str, bytes]:
 def store_files() -> dict[str, bytes]:
     """Plans, pins and runs of the project store (not the sqlite file, which a lock touches)."""
     root = Path(".orca-planner")
-    found = [p for kind in ("plans", "pins", "runs") for p in (root / kind).rglob("*")]
+    found = [p for kind in ("tasks", "pins", "runs") for p in (root / kind).rglob("*")]
     return {str(p): p.read_bytes() for p in found if p.is_file() and p.suffix != ".lock"}
 
 
@@ -220,7 +237,7 @@ def test_guard_store_layout_the_delete_relies_on(capsys: pytest.CaptureFixture[s
     finish_plan(capsys, "p1")
     assert Path(".orca-planner/runs/quick@1/p1.json").is_file()
     assert evidence_files("p1") == 1
-    assert call(capsys, "workflow", "show", "quick@1")["pinned_by"] == ["plan:p1"]
+    assert call(capsys, "workflow", "show", "quick@1")["pinned_by"] == ["task:p1"]
 
 
 # --------------------------------------------------------------------------------------- A, B
@@ -235,7 +252,7 @@ def test_delete_removes_plan_pin_run_and_evidence(capsys: pytest.CaptureFixture[
     assert result["evidence_files"] >= 1
     assert (result["pins"], result["runs"]) == (1, 1)
     assert is_unknown(capsys, "p1")
-    assert call(capsys, "task", "list") == {"plans": []}
+    assert call(capsys, "task", "list") == {"tasks": []}
     assert not Path(".orca-planner/tasks/p1").exists()
     assert own_records(Path(".orca-planner"), "p1") == []
 
@@ -292,7 +309,7 @@ def test_delete_keeps_the_other_plans_pin(capsys: pytest.CaptureFixture[str]) ->
     before = plan_files("p2")
     assert before
     call(capsys, "task", "delete", "p1", "--yes")
-    assert call(capsys, "workflow", "show", "quick@1")["pinned_by"] == ["plan:p2"]
+    assert call(capsys, "workflow", "show", "quick@1")["pinned_by"] == ["task:p2"]
     assert plan_files("p2") == before
     assert call(capsys, "task", "show", "p2")["id"] == "p2"
     assert is_unknown(capsys, "p1")
@@ -310,7 +327,7 @@ def test_id_prefix_is_not_a_match(capsys: pytest.CaptureFixture[str]) -> None:
     call(capsys, "task", "delete", "p1", "--yes")
     assert plan_files("p10") == before
     assert call(capsys, "task", "show", "p10") == shown
-    assert call(capsys, "workflow", "show", "quick@1")["pinned_by"] == ["plan:p10"]
+    assert call(capsys, "workflow", "show", "quick@1")["pinned_by"] == ["task:p10"]
 
 
 # ------------------------------------------------------------------------------- D1, D2, I2
@@ -322,7 +339,7 @@ def test_unfinished_plan_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
     make_plan(capsys, "p1")
     before = plan_files("p1")
     error = call(capsys, "task", "delete", "p1", "--yes", code=1)
-    assert error["code"] == "plan_unfinished"
+    assert error["code"] == "task_unfinished"
     assert call(capsys, "task", "show", "p1")["id"] == "p1"
     assert plan_files("p1") == before
     assert Path(".orca-planner/pins/quick@1/p1").is_file()
@@ -343,18 +360,18 @@ def test_dry_run_still_applies_the_refusals(capsys: pytest.CaptureFixture[str]) 
     stock()
     make_plan(capsys, "p1")
     error = call(capsys, "task", "delete", "p1", code=1)
-    assert error["code"] == "plan_unfinished"
+    assert error["code"] == "task_unfinished"
 
 
 # ------------------------------------------------------------------------------------- E1, E2
 
 
-def compile_program(capsys: pytest.CaptureFixture[str]) -> None:
-    """Program `svc` with plans `api` (producer) and `backend` (consumer)."""
+def compile_plan_of_two(capsys: pytest.CaptureFixture[str]) -> None:
+    """Plan `svc` with tasks `api` (producer) and `backend` (consumer)."""
     root = Path(".orca-planner")
     write_definition(root, "steps", "make-contract", PRODUCER_STEP)
     write_definition(root, "steps", "use-contract", CONSUMER_STEP)
-    for workflow, (node, step) in PROGRAM_WORKFLOWS.items():
+    for workflow, (node, step) in PLAN_WORKFLOWS.items():
         write_definition(
             root,
             "workflows",
@@ -366,30 +383,30 @@ def compile_program(capsys: pytest.CaptureFixture[str]) -> None:
     Path("requests/api.md").write_text("Build api.")
     Path("requests/backend.md").write_text("Build backend.")
     Path("svc.yaml").write_text(
-        "version: 1\nid: svc\nhitl: false\ndiagram: |\n  flowchart TD\n    api[api]\n"
-        "    backend[backend]\n    api -->|contract| backend\nplans:\n"
+        "version: 1\nid: svc\nhitl: false\ntasks:\n"
         "  api:\n    request: requests/api.md\n    workflow: producer@1\n"
         "  backend:\n    request: requests/backend.md\n    workflow: consumer@1\n"
+        "links:\n  - from: api\n    to: backend\n    outputs: [contract]\n"
     )
     call(capsys, "plan", "compile", "svc.yaml", "--yes")
 
 
-def test_plan_in_a_program_is_refused_naming_it(capsys: pytest.CaptureFixture[str]) -> None:
+def test_task_in_a_plan_is_refused_naming_it(capsys: pytest.CaptureFixture[str]) -> None:
     """Kind: new. E1, AC7."""
-    compile_program(capsys)
+    compile_plan_of_two(capsys)
     error = call(capsys, "task", "delete", "api", "--yes", code=1)
-    assert error["code"] == "plan_in_program"
+    assert error["code"] == "task_in_plan"
     assert "svc" in error["message"]
     assert call(capsys, "task", "show", "api")["id"] == "api"
 
 
-def test_force_does_not_override_a_program(capsys: pytest.CaptureFixture[str]) -> None:
-    """Kind: new. E2, AC7: the plan is finished and still refused, with and without --force."""
-    compile_program(capsys)
+def test_force_does_not_override_a_plan(capsys: pytest.CaptureFixture[str]) -> None:
+    """Kind: new. E2, AC7: the task is finished and still refused, with and without --force."""
+    compile_plan_of_two(capsys)
     finish_plan(capsys, "api")
     for flags in ((), ("--force",)):
         error = call(capsys, "task", "delete", "api", *flags, "--yes", code=1)
-        assert error["code"] == "plan_in_program"
+        assert error["code"] == "task_in_plan"
         assert "svc" in error["message"]
     assert call(capsys, "task", "show", "api")["id"] == "api"
 
@@ -403,7 +420,7 @@ def test_the_active_backend_holds_nothing_of_the_plan(
     """Kind: new. F, AC5: the stored rows or folders of the plan are gone, the other's are kept.
 
     The `backend` fixture runs this on both; the sqlite branch reads the tables directly,
-    including `program_plans` (no row for the plan may remain).
+    including `plan_tasks` (no row for the task may remain).
     """
     stock()
     for plan_id in ("p1", "p2"):
@@ -413,14 +430,14 @@ def test_the_active_backend_holds_nothing_of_the_plan(
     assert not Path(".orca-planner/tasks/p1").exists()
     assert Path(".orca-planner/tasks/p2").is_dir()
     if backend == "file":
-        assert Path(".orca-planner/tasks/p2/plan.json").is_file()
+        assert Path(".orca-planner/tasks/p2/task.json").is_file()
         return
     with sqlite3.connect(".orca-planner/plans.sqlite3") as conn:
-        for table, column in (("plans", "id"), ("events", "plan_id"), ("program_plans", "plan_id")):
+        for table, column in (("tasks", "id"), ("events", "task_id"), ("plan_tasks", "task_id")):
             rows = conn.execute(f"SELECT COUNT(*) FROM {table} WHERE {column} = ?", ("p1",))
             assert rows.fetchone() == (0,), table
-        assert conn.execute("SELECT COUNT(*) FROM plans WHERE id = 'p2'").fetchone() == (1,)
-        assert conn.execute("SELECT COUNT(*) FROM events WHERE plan_id = 'p2'").fetchone()[0] > 0
+        assert conn.execute("SELECT COUNT(*) FROM tasks WHERE id = 'p2'").fetchone() == (1,)
+        assert conn.execute("SELECT COUNT(*) FROM events WHERE task_id = 'p2'").fetchone()[0] > 0
 
 
 # --------------------------------------------------------------------------- H1, H2, H3, H3b
@@ -459,7 +476,7 @@ def test_interrupted_delete_can_be_repeated(
     """
     finished_plan(capsys)
     repository = repository_type(backend, tmp_path)
-    original: Callable[..., Any] | None = getattr(repository, "delete", None)
+    original: Callable[..., Any] | None = getattr(repository, "delete_task", None)
     failures: list[str] = []
 
     async def delete_once(self: object, plan_id: str) -> None:
@@ -469,7 +486,7 @@ def test_interrupted_delete_can_be_repeated(
         assert original is not None
         await original(self, plan_id)
 
-    monkeypatch.setattr(repository, "delete", delete_once, raising=False)
+    monkeypatch.setattr(repository, "delete_task", delete_once, raising=False)
     assert call(capsys, "task", "delete", "p1", "--yes", code=1)
     assert failures == ["p1"]
     assert call(capsys, "task", "show", "p1")["id"] == "p1"
@@ -478,7 +495,7 @@ def test_interrupted_delete_can_be_repeated(
 
     result = call(capsys, "task", "delete", "p1", "--yes")
     assert result == {
-        "plan_id": "p1",
+        "task_id": "p1",
         "evidence_files": 0,
         "pins": 0,
         "runs": 0,
@@ -507,7 +524,7 @@ def test_failed_folder_removal_leaves_a_plan_the_repeat_finishes(
     monkeypatch.setattr(shutil, "rmtree", rmtree_once)
     assert call(capsys, "task", "delete", "p1", "--yes", code=1)
     assert attempts
-    assert Path(".orca-planner/tasks/p1/plan.json").is_file()
+    assert Path(".orca-planner/tasks/p1/task.json").is_file()
 
     call(capsys, "task", "delete", "p1", "--yes")
     assert is_unknown(capsys, "p1")
@@ -552,7 +569,7 @@ def test_dry_run_never_reaches_a_mutating_port(
 
         return refuse
 
-    async def refuse_delete(self: object, plan_id: str) -> None:
+    async def refuse_delete(self: object, task_id: str) -> None:
         called.append("delete")
         raise AssertionError("delete must not run in a dry run")
 
@@ -560,11 +577,11 @@ def test_dry_run_never_reaches_a_mutating_port(
 
     def build_and_arm(self: CliState, *args: Any, **kwargs: Any) -> Any:
         handlers = build(self, *args, **kwargs)
-        handler = getattr(handlers, "delete_plan", None)
+        handler = getattr(handlers, "delete_task", None)
         if handler is not None:
             monkeypatch.setattr(type(handler.catalog), "release", forbid("release"), raising=False)
             monkeypatch.setattr(type(handler.archive), "discard", forbid("discard"), raising=False)
-            monkeypatch.setattr(repository, "delete", refuse_delete, raising=False)
+            monkeypatch.setattr(repository, "delete_task", refuse_delete, raising=False)
             armed.extend(["release", "discard", "delete"])
         return handlers
 

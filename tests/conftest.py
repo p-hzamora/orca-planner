@@ -46,7 +46,9 @@ def _run_install(home: Path) -> Path:
     try:
         with contextlib.redirect_stdout(io.StringIO()) as out:
             for file in sorted((EXAMPLE / "steps").glob("*.yaml")):
-                code = run(["step-definition", "create", file.stem, "--from", str(file), "--user", "--yes"])
+                code = run(
+                    ["step-definition", "create", file.stem, "--from", str(file), "--user", "--yes"]
+                )
                 assert code == 0, out.getvalue()
             workflow = str(EXAMPLE / "feature-tdd.yaml")
             code = run(["workflow", "create", "feature-tdd", "--from", workflow, "--user", "--yes"])

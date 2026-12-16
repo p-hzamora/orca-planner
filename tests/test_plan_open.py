@@ -4,10 +4,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_orca import Orca, config
-from test_orca import orca as orca  # noqa: F401  (fixture)
 from rename_support import call, compile_service
 from rename_support import isolated as isolated  # noqa: F401  (fixture)
+from test_orca import Orca, config
+from test_orca import orca as orca  # noqa: F401  (fixture)
 
 from orca_planner.interfaces.cli.commands.plan_commands import check_workspace
 
@@ -51,7 +51,9 @@ def create(capsys: pytest.CaptureFixture[str], plan: str = "svc", *, code: int =
 
 
 def add(capsys: pytest.CaptureFixture[str], task: str, *args: str, code: int = 0) -> Any:
-    return call(capsys, "task", "create", task, request(task), "--plan", "svc", *args, "--yes", code=code)
+    return call(
+        capsys, "task", "create", task, request(task), "--plan", "svc", *args, "--yes", code=code
+    )
 
 
 def grown(capsys: pytest.CaptureFixture[str]) -> Any:

@@ -94,7 +94,7 @@ def test_guide_references(capsys: pytest.CaptureFixture[str]) -> None:
     assert run(["skills", "list", "--json"]) == 0
     (guide,) = json.loads(capsys.readouterr().out)["result"]["guides"]
     names = [ref["name"] for ref in guide["references"]]
-    assert {"plans", "tasks", "instructions", "programs", "store"} <= set(names)
+    assert {"plans", "tasks", "instructions", "store"} <= set(names)
 
     # Every reference the guide's table names exists, and each one is served.
     assert run(["skills", "get", "orca-planner", "--json"]) == 0

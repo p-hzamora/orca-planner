@@ -76,7 +76,9 @@ def test_after_task_link_without_outputs_compiles(
     capsys: pytest.CaptureFixture[str], isolated: Path
 ) -> None:
     """Kind: new. D5 (Q1). `after-task` may have no `outputs`."""
-    name = plan_file("ok", {"a": "producer", "b": "standalone"}, [link("a", "b", mode="after-task")])
+    name = plan_file(
+        "ok", {"a": "producer", "b": "standalone"}, [link("a", "b", mode="after-task")]
+    )
     outcome = call(capsys, "plan", "compile", name, "--yes")
     assert outcome["links"][0]["mode"] == "after-task"
     assert outcome["links"][0]["outputs"] == []

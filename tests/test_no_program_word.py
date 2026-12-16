@@ -23,6 +23,17 @@ ALLOWED = {
     "tests/test_legacy_names.py",
     "tests/test_no_program_word.py",
     "uv.lock",
+    # `program` is the VS Code launch key, not the old name.
+    ".vscode/launch.json",
+    # Tests that assert the old name is gone (a removed option, key, table or word) must name it.
+    "tests/test_coordinator_prompt_v2.py",
+    "tests/test_docs_vocabulary.py",
+    "tests/test_orca_start.py",
+    "tests/test_orca_start_plan.py",
+    "tests/test_plan_compile_links.py",
+    "tests/test_plan_readiness.py",
+    "tests/test_rename_map.py",
+    "tests/test_store_layout.py",
 }
 SKIPPED_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".lock"}
 

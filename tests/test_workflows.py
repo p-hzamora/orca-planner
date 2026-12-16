@@ -51,7 +51,10 @@ def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("VISUAL", "false")
     # Supplies every artifact the built-in steps below consume.
     Path("prepare.yaml").write_text(PREPARE)
-    assert run(["step-definition", "create", "prepare", "--from", "prepare.yaml", "--yes", "--json"]) == 0
+    assert (
+        run(["step-definition", "create", "prepare", "--from", "prepare.yaml", "--yes", "--json"])
+        == 0
+    )
 
 
 def call(capsys: pytest.CaptureFixture[str], *args: str, code: int = 0) -> Any:
@@ -84,7 +87,9 @@ def test_example_feature_tdd_validates_and_renders(capsys: pytest.CaptureFixture
     assert '  deliver{"Delivery<br/>delivery-choice@1"}' in mermaid
     assert '  approve(("Approve<br/>approve@1"))' in mermaid
     assert "  deliver -->|mr| mr" in mermaid
-    assert call(capsys, "step-definition", "show", "write-tests")["pinned_by"] == ["workflow:feature-tdd@1"]
+    assert call(capsys, "step-definition", "show", "write-tests")["pinned_by"] == [
+        "workflow:feature-tdd@1"
+    ]
 
 
 @pytest.mark.parametrize(
@@ -264,11 +269,14 @@ def test_delete_respects_what_uses_a_version(capsys: pytest.CaptureFixture[str])
 
     # Nothing uses the step now, so it goes; deleting it again names what is missing.
     assert call(capsys, "step-definition", "delete", "verify", "--user", "--yes")["versions"] == [1]
-    assert call(capsys, "step-definition", "delete", "verify", "--user", "--yes", code=1)["code"] == (
-        "unknown_step"
-    )
+    assert call(capsys, "step-definition", "delete", "verify", "--user", "--yes", code=1)[
+        "code"
+    ] == ("unknown_step")
     # A delete only touches the layer it names.
-    assert call(capsys, "step-definition", "delete", "intake", "--yes", code=1)["code"] == "unknown_step"
+    assert (
+        call(capsys, "step-definition", "delete", "intake", "--yes", code=1)["code"]
+        == "unknown_step"
+    )
     assert run(["step-definition", "delete", "intake", "--user", "--json"]) == 2  # needs --yes
     capsys.readouterr()
 
