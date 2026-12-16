@@ -16,10 +16,10 @@ class WorkspaceReceiptResponse(Response):
     store: str
     project: str
     backend: Literal["file", "sqlite"]
-    agent: str
+    agent: str | None = None
     effort: str | None = None
     model: str | None = None
-    repo: str
+    repo: str | None = None
     launched: bool
     template: str
     created_at: str
@@ -27,7 +27,7 @@ class WorkspaceReceiptResponse(Response):
 
 def workspace_text(receipt: WorkspaceReceiptResponse) -> str:
     """Text form of a workspace receipt."""
-    agent = receipt.agent
+    agent = receipt.agent or "-"
     if receipt.effort:
         agent += f" effort {receipt.effort}"
     if receipt.model:
@@ -39,7 +39,9 @@ def workspace_text(receipt: WorkspaceReceiptResponse) -> str:
         f"  agent: {agent}",
         f"  launched: {'yes' if receipt.launched else 'no'}",
     ]
-    if not receipt.launched:
+    if receipt.template == "bound":
+        lines.append("  bound to a workspace Orca already opened; orca-planner launched nothing")
+    elif not receipt.launched:
         lines.append("  no agent was launched by orca-planner; inspect the workspace")
     lines += [
         f"  store: {receipt.store}",

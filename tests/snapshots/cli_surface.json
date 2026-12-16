@@ -126,11 +126,37 @@
     "plan_id"
   ],
   "program": [],
+  "program add": [
+    "--json",
+    "--param",
+    "--takes",
+    "--workflow",
+    "--yes",
+    "-y",
+    "plan_id",
+    "program_id",
+    "request_file"
+  ],
+  "program bind": [
+    "--json",
+    "--workspace",
+    "--yes",
+    "-y",
+    "program_id"
+  ],
   "program compile": [
     "--json",
     "--yes",
     "-y",
     "file"
+  ],
+  "program create": [
+    "--hitl",
+    "--json",
+    "--no-hitl",
+    "--yes",
+    "-y",
+    "program_id"
   ],
   "program show": [
     "--json",

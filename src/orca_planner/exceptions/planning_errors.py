@@ -91,7 +91,7 @@ class MemoryUnavailable(InfrastructureException):
 
 class InvalidProgram(DomainException):
     __error_code__ = "invalid_program"
-    next_steps = ("Fix the listed plans and outputs and compile again; nothing was created.",)
+    next_steps = ("Fix the listed plans and outputs and run the command again; nothing changed.",)
 
     @classmethod
     def of(cls, errors: Sequence[Mapping[str, object]]) -> InvalidProgram:
@@ -113,11 +113,28 @@ class ProgramExists(ApplicationException):
     next_steps = ("Inspect it with 'orca-planner program show PROGRAM_ID' or choose a new ID.",)
 
 
+class ProgramSealed(ApplicationException):
+    __error_code__ = "program_sealed"
+    next_steps = (
+        "Plans can only be added to a program made with 'program create'. Edit the program "
+        "file and compile a new program, or create an open one.",
+    )
+
+
+class ProgramBound(ApplicationException):
+    __error_code__ = "program_bound"
+    next_steps = (
+        "The program already has a coordinator workspace; read it with "
+        "'orca-planner orca start --program PROGRAM_ID --yes'.",
+    )
+
+
 class UnknownProgram(ApplicationException):
     __error_code__ = "unknown_program"
     __http_error__ = 404
     next_steps = (
-        "Check the program ID and --store path, or run 'orca-planner program compile FILE --yes'.",
+        "Check the program ID and --store path, or run 'orca-planner program create PROGRAM_ID "
+        "--hitl|--no-hitl --yes' or 'orca-planner program compile FILE --yes'.",
     )
 
 

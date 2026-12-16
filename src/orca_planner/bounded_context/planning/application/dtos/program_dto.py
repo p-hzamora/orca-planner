@@ -59,7 +59,8 @@ class ProgramDto:
     plans: dict[str, PlanDto]
     ready: tuple[str, ...]  # "plan:task", program order
     blocked: dict[str, tuple[str, ...]]  # "plan:task" -> every blocker, qualified
-    done: bool  # every plan finished
+    done: bool  # at least one plan, and every plan finished
+    open: bool  # plans may still be added (`program create`); False for a compiled program
     outcome: Literal["saved", "unchanged", "current"]
 
     @classmethod
@@ -103,6 +104,7 @@ class ProgramDto:
             plans=views,
             ready=ready,
             blocked=blocked,
-            done=all(plans[p].finished for p in program.plans),
+            done=bool(program.plans) and all(plans[p].finished for p in program.plans),
+            open=program.open,
             outcome=outcome,
         )

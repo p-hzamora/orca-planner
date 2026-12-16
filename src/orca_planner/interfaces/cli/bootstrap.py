@@ -13,11 +13,20 @@ from orca_planner.bounded_context.planning.application.dtos.orca_defaults_dto im
     OrcaDefaultsDto,
 )
 from orca_planner.bounded_context.planning.application.dtos.workspace_receipt_dto import Backend
+from orca_planner.bounded_context.planning.application.handlers.commands.add_program_plan_handler import (
+    AddProgramPlanHandler,
+)
+from orca_planner.bounded_context.planning.application.handlers.commands.bind_program_handler import (
+    BindProgramHandler,
+)
 from orca_planner.bounded_context.planning.application.handlers.commands.compile_program_handler import (
     CompileProgramHandler,
 )
 from orca_planner.bounded_context.planning.application.handlers.commands.create_plan_handler import (
     CreatePlanHandler,
+)
+from orca_planner.bounded_context.planning.application.handlers.commands.create_program_handler import (
+    CreateProgramHandler,
 )
 from orca_planner.bounded_context.planning.application.handlers.commands.delete_plan_handler import (
     DeletePlanHandler,
@@ -185,6 +194,9 @@ class Handlers:
     program_instructions: ProgramInstructionsHandler
     delete_plan: DeletePlanHandler
     start: OrcaStartHandler
+    create_program: CreateProgramHandler
+    add_program_plan: AddProgramPlanHandler
+    bind_program: BindProgramHandler
 
 
 CONFIG = Path(".orca-planner/config.toml")
@@ -667,4 +679,7 @@ class CliState:
             OrcaStartHandler(
                 adapter, workers, WorkspaceReceiptsAdapter(root), lambda: datetime.now(UTC), orca
             ),
+            CreateProgramHandler(adapter),
+            AddProgramPlanHandler(adapter, catalog),
+            BindProgramHandler(adapter, WorkspaceReceiptsAdapter(root), lambda: datetime.now(UTC)),
         )

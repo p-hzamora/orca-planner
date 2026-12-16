@@ -63,7 +63,7 @@ app.add_typer(
 app.add_typer(
     program_app,
     name="program",
-    help="Compile and inspect programs of linked plans.",
+    help="Create, compile, extend, bind and inspect programs of linked plans.",
     rich_help_panel=PLANS,
 )
 app.add_typer(

@@ -116,10 +116,11 @@ class OrcaStartHandler:
         """Refuse a start that would put a second coordinator on any plan."""
         if command.kind == "plan":
             pid = found.program
-            if pid is not None and self.receipts.find("program", pid) is not None:
+            held = self.receipts.find("program", pid) if pid is not None else None
+            if held is not None:
                 raise WorkflowGate(
                     f"Plan {command.subject!r} belongs to program {pid!r}, which already has "
-                    f"the workspace 'program-{pid}'. Drive the plan from that coordinator."
+                    f"the workspace {held.name!r}. Drive the plan from that coordinator."
                 )
             return
         for plan_id in found.members:

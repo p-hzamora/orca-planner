@@ -1,5 +1,5 @@
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from orca_planner.bounded_context.planning.domain.entities.plan import (
     PLAN_ID,
@@ -43,12 +43,18 @@ class ProgramIssue:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Program:
-    """A sealed set of plans linked by outputs. Immutable: a change means a new program."""
+    """A set of plans linked by outputs. Immutable: a change means a new program.
+
+    A compiled program is sealed: its plans come from one file. An `open` program starts empty
+    (`Program.empty`) and grows one plan at a time (`with_plan`); a stored program without the
+    key reads as compiled.
+    """
 
     id: str
     hitl: bool  # one value for every plan in the program
     plans: tuple[str, ...]  # plan IDs in file order
     links: tuple[Link, ...]  # deduplicated, in file order; one link per output
+    open: bool = False  # True when plans may still be added
 
     @classmethod
     def check(cls, plans: Sequence[str], links: Sequence[Link]) -> list[ProgramIssue]:
@@ -112,6 +118,38 @@ class Program:
             hitl=hitl,
             plans=tuple(plans),
             links=tuple(dict.fromkeys(links)),
+        )
+
+    @classmethod
+    def empty(cls, program_id: str, *, hitl: bool) -> Program:
+        """An open program with no plans; only the ID is checked."""
+        require_text(program_id, "Program ID")
+        if not PROGRAM_ID.fullmatch(program_id):
+            raise InvalidIdentifier("Program ID", program_id)
+        return cls(id=program_id, hitl=hitl, plans=(), links=(), open=True)
+
+    def with_plan(self, plan_id: str, links: Sequence[Link]) -> Program:
+        """The program plus one plan and the links into it; raise InvalidProgram on any issue.
+
+        Links may only point into the new plan from plans already here, so a cycle cannot
+        form; the structural check still runs over the union.
+        """
+        issues = self.check([*self.plans, plan_id], [*self.links, *links])
+        issues += [
+            ProgramIssue(
+                message="an added plan can only take outputs of the plans already in the program",
+                plan=link.consumer,
+                output=link.output,
+            )
+            for link in links
+            if link.consumer != plan_id
+        ]
+        if issues:
+            raise InvalidProgram.of([issue.as_error() for issue in issues])
+        return replace(
+            self,
+            plans=(*self.plans, plan_id),
+            links=tuple(dict.fromkeys((*self.links, *links))),
         )
 
     def check_outputs(self, plans: Mapping[str, Plan]) -> list[ProgramIssue]:
@@ -185,6 +223,9 @@ class Program:
 
     def same_as(self, other: Program) -> bool:
         """Same id, hitl and plans in the same order, and the same set of links."""
-        return (self.id, self.hitl, self.plans) == (other.id, other.hitl, other.plans) and set(
-            self.links
-        ) == set(other.links)
+        return (self.id, self.hitl, self.plans, self.open) == (
+            other.id,
+            other.hitl,
+            other.plans,
+            other.open,
+        ) and set(self.links) == set(other.links)

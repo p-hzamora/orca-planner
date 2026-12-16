@@ -9,7 +9,11 @@ Backend = Literal["file", "sqlite"]
 
 
 class WorkspaceReceiptDto(FrozenObject):
-    """Field order is the key order of the JSON receipt."""
+    """Field order is the key order of the JSON receipt.
+
+    A receipt saved by `program bind` has no agent or repo (null), `launched` false and the
+    template `bound`: orca-planner opened nothing.
+    """
 
     kind: SubjectKind
     subject: str
@@ -19,10 +23,10 @@ class WorkspaceReceiptDto(FrozenObject):
     store: str
     project: str
     backend: Backend
-    agent: str
+    agent: str | None = None
     effort: str | None = None
     model: str | None = None
-    repo: str
+    repo: str | None = None
     launched: bool
     template: str
     created_at: str

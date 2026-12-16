@@ -5,6 +5,10 @@ from orca_planner.bounded_context.planning.application.dtos.program_dto import (
     ProgramDto,
     ProgramSpecDto,
 )
+from orca_planner.bounded_context.planning.application.handlers.commands.member_plan import (
+    build_member,
+    plan_inputs,
+)
 from orca_planner.bounded_context.planning.application.ports.i_program_parser import (
     IProgramParser,
 )
@@ -12,18 +16,16 @@ from orca_planner.bounded_context.planning.application.ports.i_workflows import 
 from orca_planner.bounded_context.planning.application.ports.transactions.i_planning_unit_of_work import (
     IPlanningUnitOfWork,
 )
-from orca_planner.bounded_context.planning.domain.entities.plan import Plan, WorkflowPin
+from orca_planner.bounded_context.planning.domain.entities.plan import Plan
 from orca_planner.bounded_context.planning.domain.entities.program import (
     Link,
     Program,
     ProgramIssue,
 )
 from orca_planner.bounded_context.planning.domain.services.transitions import transitions
-from orca_planner.exceptions.base import PlannerError
 from orca_planner.exceptions.planning_errors import (
     InvalidProgram,
     ProgramExists,
-    WorkflowGate,
 )
 
 
@@ -31,10 +33,6 @@ from orca_planner.exceptions.planning_errors import (
 class CompileProgram:
     text: str  # the program file's contents
     base: Path  # the program file's directory; relative request paths resolve against it
-
-
-def _inputs(plan: Plan) -> tuple[str, bool, object, tuple[str, ...]]:
-    return plan.request, plan.hitl, plan.workflow, plan.imports
 
 
 @dataclass
@@ -54,48 +52,22 @@ class CompileProgramHandler:
         program = Program.create(spec.id, hitl=spec.hitl, plans=plan_ids, links=links)
 
         issues: list[ProgramIssue] = []
-        # Inputs a plan lacks are often the symptom of a link that names the wrong output, so
-        # they are reported only when no link problem explains them.
         unsupplied: list[ProgramIssue] = []
         plans: dict[str, Plan] = {}
         for item in spec.plans:
-            try:
-                compiled = self.catalog.compile(item.workflow, dict(item.params))
-                plan = Plan.create(
-                    item.id,
-                    item.request,
-                    hitl=spec.hitl,
-                    workflow=WorkflowPin(
-                        ref=compiled.ref,
-                        params=dict(compiled.params),
-                        instances=dict(compiled.instances),
-                    ),
-                )
-                plan.compile(
-                    [d.definition() for d in compiled.tasks],
-                    {k: g.to_gate() for k, g in compiled.gates.items()},
-                    imports=program.imports_of(item.id),
-                    exports=compiled.to_exports(),
-                )
-            except WorkflowGate as error:
-                if decisions := error.metadata.get("decisions"):
-                    issues.extend(
-                        ProgramIssue(
-                            message=f"decision {d!r} is open and the program has no human in "
-                            "the loop",
-                            plan=item.id,
-                            node=d,
-                        )
-                        for d in decisions
-                    )
-                elif error.metadata.get("missing_inputs"):
-                    unsupplied.append(ProgramIssue(message=error.message, plan=item.id))
-                else:
-                    issues.append(ProgramIssue(message=error.message, plan=item.id))
-            except PlannerError as error:
-                issues.append(ProgramIssue(message=error.message, plan=item.id))
-            else:
-                plans[item.id] = plan
+            built = build_member(
+                self.catalog,
+                item.id,
+                item.request,
+                item.workflow,
+                item.params,
+                hitl=spec.hitl,
+                imports=program.imports_of(item.id),
+            )
+            issues.extend(built.issues)
+            unsupplied.extend(built.unsupplied)
+            if built.plan is not None:
+                plans[item.id] = built.plan
         linked = program.check_outputs(plans)
         issues.extend(linked or unsupplied)
         if issues:
@@ -106,7 +78,7 @@ class CompileProgramHandler:
             if existing is not None:
                 stored = {pid: await repository.find(pid) for pid in program.plans}
                 if existing.same_as(program) and all(
-                    (found := stored[pid]) is not None and _inputs(found) == _inputs(plan)
+                    (found := stored[pid]) is not None and plan_inputs(found) == plan_inputs(plan)
                     for pid, plan in plans.items()
                 ):
                     return ProgramDto.from_program(
@@ -131,7 +103,7 @@ class CompileProgramHandler:
                 elif found is None:
                     created.append(plan)
                     current[pid] = plan
-                elif _inputs(found) != _inputs(plan):
+                elif plan_inputs(found) != plan_inputs(plan):
                     collisions.append(
                         ProgramIssue(
                             message=f"plan {pid!r} already exists with different inputs", plan=pid

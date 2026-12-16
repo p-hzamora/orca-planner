@@ -27,6 +27,7 @@ class ProgramResponse(Response):
     id: str
     outcome: Literal["saved", "unchanged", "current"]
     hitl: bool
+    open: bool
     order: tuple[str, ...]
     links: tuple[LinkResponse, ...]
     done: bool
@@ -40,6 +41,7 @@ class ProgramResponse(Response):
             id=dto.id,
             outcome=dto.outcome,
             hitl=dto.hitl,
+            open=dto.open,
             order=dto.order,
             links=tuple(
                 LinkResponse(producer=k.producer, consumer=k.consumer, output=k.output)

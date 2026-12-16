@@ -95,7 +95,7 @@ class PlanRepositoryAdapter:
             (program.id, _PROGRAM.dump_json(program).decode()),
         )
         await self.db.executemany(
-            "INSERT INTO program_plans (plan_id, program_id) VALUES (?, ?)",
+            "INSERT OR IGNORE INTO program_plans (plan_id, program_id) VALUES (?, ?)",
             [(plan_id, program.id) for plan_id in program.plans],
         )
 
