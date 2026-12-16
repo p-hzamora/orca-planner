@@ -108,7 +108,11 @@ source_modules = [
     "orca_planner.bounded_context.planning.domain",
     "orca_planner.bounded_context.planning.application",
 ]
-forbidden_modules = ["orca_planner.bounded_context.planning.infrastructure.inbound", "yaml"]
+forbidden_modules = [
+    "orca_planner.bounded_context.planning.infrastructure.inbound",
+    "yaml",
+    "orca_planner.shared.mermaid",
+]
 
 [[tool.importlinter.contracts]]
 name = "Workflow dependencies point inward"
@@ -131,12 +135,58 @@ source_modules = [
 forbidden_modules = ["typer", "click", "yaml", "orca_planner.bounded_context.planning"]
 
 [[tool.importlinter.contracts]]
-name = "The plan aggregate does not know programs"
+name = "The task aggregate does not know plans"
+type = "forbidden"
+source_modules = ["orca_planner.bounded_context.planning.domain.entities.task"]
+forbidden_modules = [
+    "orca_planner.bounded_context.planning.domain.entities.plan",
+    "orca_planner.bounded_context.planning.domain.entities.link",
+    "orca_planner.bounded_context.planning.domain.services.plan_readiness",
+]
+
+[[tool.importlinter.contracts]]
+name = "The plan aggregate does not know tasks"
 type = "forbidden"
 source_modules = ["orca_planner.bounded_context.planning.domain.entities.plan"]
 forbidden_modules = [
-    "orca_planner.bounded_context.planning.domain.entities.program",
-    "orca_planner.bounded_context.planning.domain.services.program_readiness",
+    "orca_planner.bounded_context.planning.domain.entities.task",
+    "orca_planner.bounded_context.planning.domain.entities.step",
+    "orca_planner.bounded_context.planning.domain.services.plan_readiness",
+]
+
+[[tool.importlinter.contracts]]
+name = "The step entity is a leaf"
+type = "forbidden"
+source_modules = ["orca_planner.bounded_context.planning.domain.entities.step"]
+forbidden_modules = [
+    "orca_planner.bounded_context.planning.domain.entities.task",
+    "orca_planner.bounded_context.planning.domain.entities.plan",
+    "orca_planner.bounded_context.planning.domain.entities.link",
+    "orca_planner.bounded_context.planning.domain.services.plan_readiness",
+]
+
+[[tool.importlinter.contracts]]
+name = "The plan diagram generator has narrow imports"
+type = "forbidden"
+source_modules = ["orca_planner.bounded_context.planning.application.projections.plan_diagram"]
+forbidden_modules = [
+    "orca_planner.bounded_context.planning.domain",
+    "orca_planner.bounded_context.planning.infrastructure",
+    "orca_planner.shared.mermaid",
+    "yaml",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Only the CLI app uses the legacy name table"
+type = "forbidden"
+source_modules = [
+    "orca_planner.interfaces.cli.commands",
+    "orca_planner.interfaces.cli.responses",
+    "orca_planner.interfaces.cli.bootstrap",
+]
+forbidden_modules = [
+    "orca_planner.interfaces.cli.legacy_names",
 ]
 
 [[tool.importlinter.contracts]]
