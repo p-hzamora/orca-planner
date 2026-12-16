@@ -29,22 +29,22 @@ def test_retries_and_confirmation(capsys: pytest.CaptureFixture[str]) -> None:
     for outcome in ("saved", "unchanged"):
         assert run([*args, "--yes"]) == 0
         assert json.loads(capsys.readouterr().out)["result"]["outcome"] == outcome
-    assert run(["plan", "show", "csv"]) == 0
-    assert capsys.readouterr().out.startswith("Plan csv")
+    assert run(["task", "show", "csv"]) == 0
+    assert capsys.readouterr().out.startswith("Task csv")
 
 
-@pytest.mark.parametrize("args", [["--help"], ["--version"], ["plan", "show", "--help"]])
+@pytest.mark.parametrize("args", [["--help"], ["--version"], ["task", "show", "--help"]])
 def test_eager_options_skip_configuration(args: list[str]) -> None:
     assert run(["--env-file", "missing.env", *args]) == 0
     assert not Path(".orca-planner").exists()
 
 
 def test_usage_and_text_error_streams(capsys: pytest.CaptureFixture[str]) -> None:
-    assert run(["--env-file", "missing", "plan", "show", "--json"]) == 2
+    assert run(["--env-file", "missing", "task", "show", "--json"]) == 2
     output = capsys.readouterr()
     assert json.loads(output.out)["error"]["code"] == "invalid_usage"
     assert output.err == ""
-    assert run(["plan", "show", "absent"]) == 1
+    assert run(["task", "show", "absent"]) == 1
     output = capsys.readouterr()
     assert output.out == ""
     assert "next:" in output.err
@@ -59,15 +59,15 @@ def test_settings_file_selects_the_store(capsys: pytest.CaptureFixture[str]) -> 
     capsys.readouterr()
     assert Path("chosen.db").exists()
     assert not Path(".orca-planner").exists()
-    assert run(["--store", "chosen.db", "plan", "show", "csv", "--json"]) == 0
+    assert run(["--store", "chosen.db", "task", "show", "csv", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["result"]["next_step"] == "decomposition"
 
 
 def test_plan_delete_is_listed_with_its_options(capsys: pytest.CaptureFixture[str]) -> None:
     """Kind: new. The command and its options are part of the CLI surface."""
-    assert run(["plan", "--help"]) == 0
+    assert run(["task", "--help"]) == 0
     assert "delete" in capsys.readouterr().out
-    assert run(["plan", "delete", "--help"]) == 0
+    assert run(["task", "delete", "--help"]) == 0
     help_text = capsys.readouterr().out
     for option in ("--force", "--yes", "-y", "--json"):
         assert option in help_text
@@ -78,7 +78,7 @@ def test_interrupted(monkeypatch: pytest.MonkeyPatch) -> None:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(CliState, "build", interrupted)
-    assert run(["plan", "show", "csv"]) == 130
+    assert run(["task", "show", "csv"]) == 130
 
 
 def test_guide_lookup(capsys: pytest.CaptureFixture[str]) -> None:
@@ -109,7 +109,7 @@ def test_guide_references(capsys: pytest.CaptureFixture[str]) -> None:
     assert "tasks" in json.loads(capsys.readouterr().out)["error"]["metadata"]["available"]
 
 
-@pytest.mark.parametrize("args", [["plan", "seal", "csv"], ["task", "put", "csv", "task.json"]])
+@pytest.mark.parametrize("args", [["task", "seal", "csv"], ["step", "put", "csv", "task.json"]])
 def test_unconfirmed_writes_skip_bootstrap(
     args: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -125,7 +125,7 @@ def test_unexpected_error_is_logged(
         raise RuntimeError("internal detail")
 
     monkeypatch.setattr(CliState, "build", fail)
-    assert run(["plan", "show", "csv", "--json"]) == 1
+    assert run(["task", "show", "csv", "--json"]) == 1
     output = capsys.readouterr()
     assert json.loads(output.out)["error"]["code"] == "CMN-500"
     assert "internal detail" not in output.out

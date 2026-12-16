@@ -89,7 +89,7 @@ def two_variants() -> None:
 
 
 def pinned(capsys: pytest.CaptureFixture[str], plan: str) -> str:
-    return str(call(capsys, "plan", "show", plan)["tasks"]["impl"]["definition"]["step"])
+    return str(call(capsys, "task", "show", plan)["steps"]["impl"]["spec"]["step_definition"])
 
 
 def show_text(capsys: pytest.CaptureFixture[str], *args: str) -> str:
@@ -128,7 +128,7 @@ def test_b_two_variants_with_one_interface_are_accepted(
     """B. Kind: new. AC1 (accepted half): variants are listed with role and variant."""
     two_variants()
     Path("go.yaml").write_text(step_text("implement-go", ROLE, "go"))
-    created = call(capsys, "step", "create", "implement-go", "--from", "go.yaml", "--yes")
+    created = call(capsys, "step-definition", "create", "implement-go", "--from", "go.yaml", "--yes")
     assert created["step"]["implements"] == ROLE
     assert created["step"]["variant"] == "go"
 
@@ -141,11 +141,11 @@ def test_b_a_variant_with_a_different_interface_is_refused(
     Path("extra.yaml").write_text(
         step_text("implement-rs", ROLE, "rust", outputs=("code", "bonus_report"))
     )
-    error = call(capsys, "step", "create", "implement-rs", "--from", "extra.yaml", "--yes", code=1)
+    error = call(capsys, "step-definition", "create", "implement-rs", "--from", "extra.yaml", "--yes", code=1)
     assert error["code"] == "invalid_step"
     assert ROLE in json.dumps(error)
     assert "bonus_report" in json.dumps(error)
-    call(capsys, "step", "show", "implement-rs", code=1)
+    call(capsys, "step-definition", "show", "implement-rs", code=1)
     assert not Path(".orca-planner/steps/implement-rs@1.yaml").exists()
 
 
@@ -154,7 +154,7 @@ def test_b_the_first_variant_of_a_role_is_accepted_alone(
 ) -> None:
     """B. Kind: new. No siblings means nothing to compare."""
     Path("py.yaml").write_text(step_text("implement-py", ROLE, "python"))
-    created = call(capsys, "step", "create", "implement-py", "--from", "py.yaml", "--yes")
+    created = call(capsys, "step-definition", "create", "implement-py", "--from", "py.yaml", "--yes")
     assert created["step"]["variant"] == "python"
 
 
@@ -173,7 +173,7 @@ def test_b_step_files_need_both_fields_valid_and_a_task_kind(
 ) -> None:
     """B. Kind: new. implements/variant: both or neither, key-shaped, only on tasks."""
     Path("s.yaml").write_text(step_text("odd", role, variant, kind=kind, outputs=()))
-    error = call(capsys, "step", "validate", "s.yaml", code=1)
+    error = call(capsys, "step-definition", "validate", "s.yaml", code=1)
     assert error["code"] == "invalid_step"
     assert "unknown fields" not in json.dumps(error)  # the fields exist; the combination is bad
 
@@ -181,7 +181,7 @@ def test_b_step_files_need_both_fields_valid_and_a_task_kind(
 def test_b_a_valid_role_step_file_validates(capsys: pytest.CaptureFixture[str]) -> None:
     """B. Kind: new. implements + variant on a task step is a known, valid pair."""
     Path("s.yaml").write_text(step_text("implement-py", ROLE, "python"))
-    call(capsys, "step", "validate", "s.yaml")
+    call(capsys, "step-definition", "validate", "s.yaml")
 
 
 def test_b_the_same_variant_under_another_id_in_one_layer_is_refused(
@@ -190,7 +190,7 @@ def test_b_the_same_variant_under_another_id_in_one_layer_is_refused(
     """B. Kind: new. Contract: same role+variant in a layer is one step id only."""
     two_variants()
     Path("dup.yaml").write_text(step_text("implement-py-2", ROLE, "python"))
-    error = call(capsys, "step", "create", "implement-py-2", "--from", "dup.yaml", "--yes", code=1)
+    error = call(capsys, "step-definition", "create", "implement-py-2", "--from", "dup.yaml", "--yes", code=1)
     assert error["code"] == "invalid_step"
     assert "unknown fields" not in json.dumps(error)
     assert "python" in json.dumps(error)
@@ -199,7 +199,7 @@ def test_b_the_same_variant_under_another_id_in_one_layer_is_refused(
 def test_b_steps_without_a_role_are_unaffected(capsys: pytest.CaptureFixture[str]) -> None:
     """F. Kind: guard. Plain steps create and show without role fields problems."""
     Path("p.yaml").write_text(step_text("plain"))
-    assert call(capsys, "step", "create", "plain", "--from", "p.yaml", "--yes")["outcome"]
+    assert call(capsys, "step-definition", "create", "plain", "--from", "p.yaml", "--yes")["outcome"]
 
 
 # ----------------------------------------------------------------------------- C / AC2 / AC4
@@ -244,7 +244,7 @@ def test_c_plan_create_with_an_unknown_variant_names_role_and_variant(
     error = create(capsys, "p", "wf@1", "--param", "code=rust", code=1)
     assert ROLE in json.dumps(error)
     assert "rust" in json.dumps(error)
-    call(capsys, "plan", "show", "p", code=1)
+    call(capsys, "task", "show", "p", code=1)
 
 
 def test_c_param_outside_declared_values_is_an_invalid_parameter(
@@ -360,7 +360,7 @@ def test_e_workflow_show_and_mermaid_name_role_and_variant(
     assert ROLE in diagram
     assert "typescript" in diagram
     create(capsys, "p", "wf@1")
-    plan_diagram = show_text(capsys, "plan", "show", "p", "--mermaid")
+    plan_diagram = show_text(capsys, "task", "show", "p", "--mermaid")
     assert ROLE in plan_diagram
     assert "typescript" in plan_diagram
 
@@ -370,7 +370,7 @@ def test_e_task_definition_carries_role_and_variant(capsys: pytest.CaptureFixtur
     two_variants()
     put_workflow("wf", PARAM_NODE, CODE_PARAM)
     create(capsys, "p", "wf@1", "--param", "code=typescript")
-    definition = call(capsys, "plan", "show", "p")["tasks"]["impl"]["definition"]
+    definition = call(capsys, "task", "show", "p")["steps"]["impl"]["spec"]
     assert definition["role"] == ROLE
     assert definition["variant"] == "typescript"
 
@@ -402,9 +402,9 @@ def test_f_old_plans_show_without_failures(capsys: pytest.CaptureFixture[str]) -
     put_step(step_text("plain"), "plain")
     put_workflow("plainwf", "{uses: plain@1}")
     create(capsys, "pp", "plainwf@1")
-    task = call(capsys, "plan", "show", "pp")["tasks"]["impl"]
-    assert task["definition"].get("role") in (None, "")
-    assert task["definition"].get("variant") in (None, "")
+    task = call(capsys, "task", "show", "pp")["steps"]["impl"]
+    assert task["spec"].get("role") in (None, "")
+    assert task["spec"].get("variant") in (None, "")
     assert task["attempts"] == []
 
 

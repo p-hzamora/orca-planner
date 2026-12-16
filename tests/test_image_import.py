@@ -191,7 +191,7 @@ def fail(capsys: pytest.CaptureFixture[str], *args: str, code: int = 1) -> Any:
 
 def listings(capsys: pytest.CaptureFixture[str]) -> tuple[Any, Any]:
     """Workflow and step listings of every layer; equal listings mean nothing was written."""
-    return ok(capsys, "workflow", "list"), ok(capsys, "step", "list")
+    return ok(capsys, "workflow", "list"), ok(capsys, "step-definition", "list")
 
 
 def text_run(capsys: pytest.CaptureFixture[str], *args: str, code: int = 0) -> str:
@@ -237,7 +237,7 @@ def test_import_linear_svg_saves_draft_workflow_with_steps_and_edges(
     assert validated["incomplete_steps"] == [
         {"node": k, "step": f"linear-{k}@1", "missing": ["prompt", "done_when"]} for k in "abc"
     ]
-    step = ok(capsys, "step", "show", "linear-a@1")
+    step = ok(capsys, "step-definition", "show", "linear-a@1")
     assert (step["step"]["prompt"], step["step"]["done_when"]) == ("", [])
     assert step["gaps"] == ["prompt", "done_when"]
 
@@ -516,7 +516,7 @@ def test_import_with_a_different_step_in_the_way_is_refused_and_writes_nothing(
         "id: linear-a\nkind: task\ndescription: Something else.\n"
         "prompt: Do the other thing.\ndone_when: [it is done]\n"
     )
-    ok(capsys, "step", "create", "linear-a", "--from", "other.yaml", "--user", "--yes")
+    ok(capsys, "step-definition", "create", "linear-a", "--from", "other.yaml", "--user", "--yes")
     place("linear.svg")
     before = listings(capsys)
 
@@ -714,12 +714,12 @@ def test_step_validate_of_an_incomplete_step_reports_gaps_not_an_error(
     """Kind: new. T-11, AC-C8, FR-C14: gaps are warnings; the step still validates."""
     Path("draft.yaml").write_text(f"id: draft\nkind: task\ndescription: A draft.\n{step}")
 
-    result = ok(capsys, "step", "validate", "draft.yaml")
+    result = ok(capsys, "step-definition", "validate", "draft.yaml")
 
     assert result["gaps"] == gaps
-    created = ok(capsys, "step", "create", "draft", "--from", "draft.yaml", "--yes")
+    created = ok(capsys, "step-definition", "create", "draft", "--from", "draft.yaml", "--yes")
     assert created["gaps"] == gaps
-    assert ok(capsys, "step", "show", "draft")["gaps"] == gaps
+    assert ok(capsys, "step-definition", "show", "draft")["gaps"] == gaps
 
 
 def test_step_validate_text_mode_prints_a_warning_line(
@@ -728,7 +728,7 @@ def test_step_validate_text_mode_prints_a_warning_line(
     """Kind: new. T-11, contract 2.8: text mode shows a `Warning:` line for an incomplete step."""
     Path("draft.yaml").write_text("id: draft\nkind: task\ndescription: A draft.\nprompt: ''\n")
 
-    out = text_run(capsys, "step", "validate", "draft.yaml")
+    out = text_run(capsys, "step-definition", "validate", "draft.yaml")
 
     assert "Warning:" in out
 
@@ -748,12 +748,12 @@ def test_plan_create_refuses_a_workflow_with_incomplete_steps(
         capsys, "plan", "create", "p", "request.md", "--workflow", "linear", "--no-hitl", "--yes"
     )
 
-    assert error["code"] == "incomplete_step"
+    assert error["code"] == "incomplete_step_definition"
     assert error["metadata"]["workflow"] == "linear"
     assert error["metadata"]["nodes"] == ["a", "b", "c"]
     assert error["metadata"]["steps"] == ["linear-a@1", "linear-b@1", "linear-c@1"]
     assert error["next_steps"]
-    assert fail(capsys, "plan", "show", "p")["code"] == "unknown_plan"
+    assert fail(capsys, "task", "show", "p")["code"] == "unknown_task"
 
 
 # --- T-15: privacy statement --------------------------------------------------------------------
@@ -778,7 +778,11 @@ EXISTING_CONTRACTS = (
     "Domain and application do not import the diagram parser",
     "Workflow dependencies point inward",
     "Workflow core is independent of frameworks, YAML and planning",
-    "The plan aggregate does not know programs",
+    "The task aggregate does not know plans",
+    "The plan aggregate does not know tasks",
+    "The step entity is a leaf",
+    "The plan diagram generator has narrow imports",
+    "Only the CLI app uses the legacy name table",
     "Drawing primitives are independent of yaml and the diagram parser",
     "Planning domain and application do not import the workflow context",
     "Only the planning workflow adapter imports workflow domain services",
@@ -867,7 +871,7 @@ def test_workflow_import_still_moves_a_bundle_between_projects(
     """Kind: guard. RC-10, NFR-4: export, then bundle import, behaves as before."""
     Path("build.yaml").write_text(BUILD)
     Path("flow.yaml").write_text(FLOW)
-    ok(capsys, "step", "create", "build", "--from", "build.yaml", "--user", "--yes")
+    ok(capsys, "step-definition", "create", "build", "--from", "build.yaml", "--user", "--yes")
     ok(capsys, "workflow", "create", "flow", "--from", "flow.yaml", "--user", "--yes")
     exported = ok(capsys, "workflow", "export", "flow", "--output", "flow.bundle", "--yes")
     assert exported["workflows"] == ["flow@1"]
@@ -893,7 +897,7 @@ def test_step_with_placeholder_syntax_in_its_prompt_is_still_invalid(
         "id: bad\nkind: task\ndescription: Bad.\nprompt: Run {{ tool }} now.\ndone_when: [it ran]\n"
     )
 
-    error = fail(capsys, "step", "validate", "bad.yaml")
+    error = fail(capsys, "step-definition", "validate", "bad.yaml")
 
     assert error["code"] == "invalid_step"
     assert any("prompt must be fixed text" in p for p in error["metadata"]["problems"])
@@ -906,11 +910,11 @@ def test_plan_create_still_accepts_a_workflow_whose_steps_are_complete(
     Path("build.yaml").write_text(BUILD)
     Path("flow.yaml").write_text(FLOW)
     Path("request.md").write_text("Build the thing.")
-    ok(capsys, "step", "create", "build", "--from", "build.yaml", "--user", "--yes")
+    ok(capsys, "step-definition", "create", "build", "--from", "build.yaml", "--user", "--yes")
     ok(capsys, "workflow", "create", "flow", "--from", "flow.yaml", "--user", "--yes")
 
     created = ok(
         capsys, "plan", "create", "p", "request.md", "--workflow", "flow", "--no-hitl", "--yes"
     )
 
-    assert created["workflow"] == "flow@1"
+    assert created["tasks"]["p"]["workflow"] == "flow@1"

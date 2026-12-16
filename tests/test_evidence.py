@@ -61,18 +61,18 @@ def test_outputs_outlive_the_worktree(capsys: pytest.CaptureFixture[str], tmp_pa
         },
     }
     Path("evidence.json").write_text(json.dumps(evidence))
-    call(capsys, "task", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
-    args = ("task", "complete", "csv", "intake", "a1", "evidence.json", "--yes")
+    call(capsys, "step", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
+    args = ("step", "complete", "csv", "intake", "a1", "evidence.json", "--yes")
     done = call(capsys, *args)
-    outputs = done["tasks"]["intake"]["attempts"][-1]["evidence"]["outputs"]
-    # Both backends keep the archive under .orca-planner/plans/<id>/evidence/.
-    archive = tmp_path / ".orca-planner/plans/csv/evidence/intake/a1"
+    outputs = done["steps"]["intake"]["attempts"][-1]["evidence"]["outputs"]
+    # Both backends keep the archive under .orca-planner/tasks/<id>/evidence/.
+    archive = tmp_path / ".orca-planner/tasks/csv/evidence/intake/a1"
     assert outputs["request"] == str(archive / "request.md")
     assert outputs["acceptance_criteria"] == str(archive / "acceptance_criteria/notes")
     assert outputs["requested_cases"] == "none requested"
     shutil.rmtree(worktree)
     assert call(capsys, *args)["outcome"] == "unchanged"
-    brief = call(capsys, "task", "brief", "csv", "specify")
+    brief = call(capsys, "step", "brief", "csv", "specify")
     assert brief["inputs"]["request"] == str(archive / "request.md")
     assert Path(brief["inputs"]["request"]).read_text() == "Add CSV import, verbatim."
 
@@ -83,14 +83,14 @@ def test_an_output_holding_the_store_is_refused(
     """kind: guard. A directory that contains the store would be copied into itself without end."""
     call(capsys, "plan", "create", "csv", "request.md", "--workflow", "feature-tdd",
          "--no-hitl", "--yes")  # fmt: skip
-    call(capsys, "task", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
-    args = ["task", "complete", "csv", "intake", "a1", "--output", f"request={tmp_path}"]
+    call(capsys, "step", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
+    args = ["step", "complete", "csv", "intake", "a1", "--output", f"request={tmp_path}"]
     args += ["--output", "acceptance_criteria=none", "--output", "requested_cases=none"]
     args += ["--check", "1=review", "--check", "2=review", "--check", "3=review", "--yes"]
     error = call(capsys, *args, code=1)
     assert error["code"] == "store_error"
     assert "contains the plan store" in error["message"]
-    assert not (tmp_path / ".orca-planner/plans/csv/evidence/intake").exists()
+    assert not (tmp_path / ".orca-planner/tasks/csv/evidence/intake").exists()
 
 
 def test_saved_workflows_validate_and_filter_by_status(
@@ -113,20 +113,20 @@ def test_e_old_layout_paths_still_resolve(
     """
     call(capsys, "plan", "create", "csv", "request.md", "--workflow", "feature-tdd",
          "--no-hitl", "--yes")  # fmt: skip
-    old = tmp_path / ".orca-planner/plans/csv/evidence/intake/a1/request"
+    old = tmp_path / ".orca-planner/tasks/csv/evidence/intake/a1/request"
     old.mkdir(parents=True)
     (old / "request.md").write_text("Old layout request.")
     live = tmp_path / "worktree" / "request.md"
     live.parent.mkdir()
     live.write_text("Old layout request.")
-    call(capsys, "task", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
-    args = ["task", "complete", "csv", "intake", "a1", "--output", f"request={live}"]
+    call(capsys, "step", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
+    args = ["step", "complete", "csv", "intake", "a1", "--output", f"request={live}"]
     args += ["--output", "acceptance_criteria=none", "--output", "requested_cases=none"]
     args += ["--check", "1=review", "--check", "2=review", "--check", "3=review", "--yes"]
     done = call(capsys, *args)
-    outputs = done["tasks"]["intake"]["attempts"][-1]["evidence"]["outputs"]
+    outputs = done["steps"]["intake"]["attempts"][-1]["evidence"]["outputs"]
     assert outputs["request"] == str(old / "request.md")
-    brief = call(capsys, "task", "brief", "csv", "specify")
+    brief = call(capsys, "step", "brief", "csv", "specify")
     assert brief["inputs"]["request"] == str(old / "request.md")
     assert Path(brief["inputs"]["request"]).read_text() == "Old layout request."
 
@@ -137,9 +137,9 @@ def test_a_brief_with_outputs_says_where_to_write_and_how_to_report(
     """kind: new. Task and step briefs with outputs carry the where/report bullets, nothing else."""
     call(capsys, "plan", "create", "csv", "request.md", "--workflow", "feature-tdd",
          "--no-hitl", "--yes")  # fmt: skip
-    first = call(capsys, "task", "brief", "csv", "intake")
-    second = call(capsys, "task", "brief", "csv", "intake")
-    assert run(["task", "brief", "csv", "intake"]) == 0
+    first = call(capsys, "step", "brief", "csv", "intake")
+    second = call(capsys, "step", "brief", "csv", "intake")
+    assert run(["step", "brief", "csv", "intake"]) == 0
     text = capsys.readouterr().out
     lines = first["content"].splitlines()
     hand_back = "- Hand back these outputs by name: request, acceptance_criteria, requested_cases"
@@ -152,7 +152,7 @@ def test_a_brief_with_outputs_says_where_to_write_and_how_to_report(
 
 
 def _complete_args(*outputs: str) -> list[str]:
-    args = ["task", "complete", "csv", "intake", "a1"]
+    args = ["step", "complete", "csv", "intake", "a1"]
     for output in outputs:
         args += ["--output", output]
     return [*args, "--check", "1=review", "--check", "2=review", "--check", "3=review", "--yes"]
@@ -160,7 +160,7 @@ def _complete_args(*outputs: str) -> list[str]:
 
 def _tree(root: Path) -> list[Path]:
     return sorted(
-        p.relative_to(root) for p in (root / ".orca-planner/plans/csv/evidence").rglob("*")
+        p.relative_to(root) for p in (root / ".orca-planner/tasks/csv/evidence").rglob("*")
     )
 
 
@@ -170,8 +170,8 @@ def test_c_an_output_inside_the_plan_store_is_refused(
     """kind: new. An in-store output is refused before anything is archived or recorded."""
     call(capsys, "plan", "create", "csv", "request.md", "--workflow", "feature-tdd",
          "--no-hitl", "--yes")  # fmt: skip
-    call(capsys, "task", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
-    inside = tmp_path / ".orca-planner/plans/csv/evidence/intake/a1/request.md"
+    call(capsys, "step", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
+    inside = tmp_path / ".orca-planner/tasks/csv/evidence/intake/a1/request.md"
     inside.parent.mkdir(parents=True, exist_ok=True)
     inside.write_text("Written into the store.")
     worktree = tmp_path / "worktree"
@@ -185,11 +185,11 @@ def test_c_an_output_inside_the_plan_store_is_refused(
     )
     error = call(capsys, *args, code=1)
     assert error["code"] == "output_in_plan_store"
-    plans = (tmp_path / ".orca-planner/plans").resolve()
+    plans = (tmp_path / ".orca-planner").resolve()
     assert error["message"] == (
         f"Output 'request' is {inside.resolve()}, inside the plan store {plans}. "
         "Move it out of the plan store (into your worktree or a temporary folder) "
-        "and run task complete again."
+        "and run step complete again."
     )
     assert error["metadata"] == {
         "output": "request",
@@ -197,11 +197,11 @@ def test_c_an_output_inside_the_plan_store_is_refused(
         "store": str(plans),
     }
     assert error["next_steps"] == [
-        "Move the output outside the plan store, then run task complete again."
+        "Move the output outside the plan store, then run step complete again."
     ]
     assert _tree(tmp_path) == before
     assert not (inside.parent / "criteria.md").exists()
-    task = call(capsys, "plan", "show", "csv")["tasks"]["intake"]
+    task = call(capsys, "task", "show", "csv")["steps"]["intake"]
     assert task["status"] == "claimed"
     assert task["attempts"][-1].get("evidence") is None
 
@@ -229,11 +229,11 @@ def test_d_an_output_outside_the_store_is_still_archived(
         },
     }
     Path("evidence.json").write_text(json.dumps(evidence))
-    call(capsys, "task", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
-    args = ("task", "complete", "csv", "intake", "a1", "evidence.json", "--yes")
+    call(capsys, "step", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
+    args = ("step", "complete", "csv", "intake", "a1", "evidence.json", "--yes")
     done = call(capsys, *args)
-    archive = tmp_path / ".orca-planner/plans/csv/evidence/intake/a1"
-    outputs = done["tasks"]["intake"]["attempts"][-1]["evidence"]["outputs"]
+    archive = tmp_path / ".orca-planner/tasks/csv/evidence/intake/a1"
+    outputs = done["steps"]["intake"]["attempts"][-1]["evidence"]["outputs"]
     assert outputs == {
         "request": str(archive / "request.md"),
         "acceptance_criteria": str(archive / "acceptance_criteria/notes"),
@@ -242,7 +242,7 @@ def test_d_an_output_outside_the_store_is_still_archived(
     assert (archive / "request.md").read_text() == "Add CSV import, verbatim."
     shutil.rmtree(worktree)
     assert call(capsys, *args)["outcome"] == "unchanged"
-    brief = call(capsys, "task", "brief", "csv", "specify")
+    brief = call(capsys, "step", "brief", "csv", "specify")
     assert brief["inputs"]["request"] == str(archive / "request.md")
 
 
@@ -252,14 +252,14 @@ def test_e_a_commit_output_is_shown_as_a_commit_in_the_dependent_brief(
     """kind: new. A branch@sha output is shown as a commit; free text and stored values stay."""
     call(capsys, "plan", "create", "csv", "request.md", "--workflow", "feature-tdd",
          "--no-hitl", "--yes")  # fmt: skip
-    call(capsys, "task", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
+    call(capsys, "step", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
     args = _complete_args(
         f"request=feat/x@{SHA}",
         "acceptance_criteria=feat/x@abc1234 (files)",
         "requested_cases=none",
     )
     call(capsys, *args)
-    brief = call(capsys, "task", "brief", "csv", "specify")
+    brief = call(capsys, "step", "brief", "csv", "specify")
     content = brief["content"]
     note = f"feat/x@{SHA} (commit {SHA} on branch feat/x)"
     assert brief.get("upstream_commits") == {

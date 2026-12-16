@@ -140,7 +140,7 @@ def test_start_help_has_no_program_option(capsys: pytest.CaptureFixture[str]) ->
     assert run(["orca", "start", "--help"]) == 0
     text = capsys.readouterr().out
     assert "--program" not in text
-    assert "PLAN_ID" in text
+    assert "plan_id" in text.lower()
 
 
 def test_a_failed_start_leaves_no_receipt(

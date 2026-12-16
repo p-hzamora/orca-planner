@@ -51,7 +51,7 @@ def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("VISUAL", "false")
     # Supplies every artifact the built-in steps below consume.
     Path("prepare.yaml").write_text(PREPARE)
-    assert run(["step", "create", "prepare", "--from", "prepare.yaml", "--yes", "--json"]) == 0
+    assert run(["step-definition", "create", "prepare", "--from", "prepare.yaml", "--yes", "--json"]) == 0
 
 
 def call(capsys: pytest.CaptureFixture[str], *args: str, code: int = 0) -> Any:
@@ -84,7 +84,7 @@ def test_example_feature_tdd_validates_and_renders(capsys: pytest.CaptureFixture
     assert '  deliver{"Delivery<br/>delivery-choice@1"}' in mermaid
     assert '  approve(("Approve<br/>approve@1"))' in mermaid
     assert "  deliver -->|mr| mr" in mermaid
-    assert call(capsys, "step", "show", "write-tests")["pinned_by"] == ["workflow:feature-tdd@1"]
+    assert call(capsys, "step-definition", "show", "write-tests")["pinned_by"] == ["workflow:feature-tdd@1"]
 
 
 @pytest.mark.parametrize(
@@ -144,7 +144,7 @@ def test_create_edit_and_freeze(capsys: pytest.CaptureFixture[str]) -> None:
     created = call(capsys, "workflow", "create", "review", "--from", write(WORKFLOW), "--yes")
     assert (created["outcome"], created["workflow"]["status"]) == ("created", "draft")
     assert Path(".orca-planner/workflows/review@1.yaml").is_file()
-    assert sorted(call(capsys, "step", "show", "merge")["pinned_by"]) == [
+    assert sorted(call(capsys, "step-definition", "show", "merge")["pinned_by"]) == [
         "workflow:feature-tdd@1",
         "workflow:review@1",
     ]
@@ -211,12 +211,12 @@ def test_user_workflow_pins_are_seen_from_every_project(
     Path("request.md").write_text("Capture it.")
     call(capsys, "workflow", "create", "shared", "--from", "shared.yaml", "--user", "--yes")
     call(capsys, "plan", "create", "p1", "request.md", "--workflow", "shared", "--no-hitl", "--yes")
-    assert call(capsys, "workflow", "show", "shared@1")["pinned_by"] == ["plan:p1"]
+    assert call(capsys, "workflow", "show", "shared@1")["pinned_by"] == ["task:p1"]
 
     # Project B sees the pin, so its edit writes version 2 and leaves version 1 intact.
     monkeypatch.chdir(second)
     origin = str((first / ".orca-planner").resolve())
-    assert call(capsys, "workflow", "show", "shared@1")["pinned_by"] == [f"plan:p1 ({origin})"]
+    assert call(capsys, "workflow", "show", "shared@1")["pinned_by"] == [f"task:p1 ({origin})"]
     Path("edit.yaml").write_text(SHARED.replace("Capture a request.", "Changed from B."))
     edited = call(capsys, "workflow", "edit", "shared", "--from", "edit.yaml", "--user", "--yes")
     assert (edited["outcome"], edited["workflow"]["version"]) == ("versioned", 2)
@@ -247,29 +247,29 @@ def test_delete_respects_what_uses_a_version(capsys: pytest.CaptureFixture[str])
     )
 
     # A step a workflow uses cannot go: the workflow would stop validating.
-    error = call(capsys, "step", "delete", "verify", "--user", "--yes", code=1)
+    error = call(capsys, "step-definition", "delete", "verify", "--user", "--yes", code=1)
     assert (error["code"], error["metadata"]["pinned_by"]) == (
         "in_use",
         {"verify@1": ["workflow:feature-tdd@1"]},
     )
     # A workflow a plan pins needs --force; the plan keeps its own tasks.
     error = call(capsys, "workflow", "delete", "feature-tdd", "--user", "--yes", code=1)
-    assert error["metadata"]["pinned_by"] == {"feature-tdd@1": ["plan:p1"]}
+    assert error["metadata"]["pinned_by"] == {"feature-tdd@1": ["task:p1"]}
     deleted = call(capsys, "workflow", "delete", "feature-tdd@1", "--user", "--force", "--yes")
-    assert (deleted["versions"], deleted["forgotten_pins"]) == ([1], ["plan:p1"])
+    assert (deleted["versions"], deleted["forgotten_pins"]) == ([1], ["task:p1"])
     assert not Path("home/workflows/feature-tdd").exists()
     assert call(capsys, "workflow", "show", "feature-tdd", code=1)["code"] == "unknown_workflow"
-    assert call(capsys, "task", "brief", "p1", "intake")["task"]["step"] == "intake@1"
-    assert call(capsys, "plan", "show", "p1")["workflow"] == "feature-tdd@1"
+    assert call(capsys, "step", "brief", "p1", "intake")["step"]["step_definition"] == "intake@1"
+    assert call(capsys, "task", "show", "p1")["workflow"] == "feature-tdd@1"
 
     # Nothing uses the step now, so it goes; deleting it again names what is missing.
-    assert call(capsys, "step", "delete", "verify", "--user", "--yes")["versions"] == [1]
-    assert call(capsys, "step", "delete", "verify", "--user", "--yes", code=1)["code"] == (
+    assert call(capsys, "step-definition", "delete", "verify", "--user", "--yes")["versions"] == [1]
+    assert call(capsys, "step-definition", "delete", "verify", "--user", "--yes", code=1)["code"] == (
         "unknown_step"
     )
     # A delete only touches the layer it names.
-    assert call(capsys, "step", "delete", "intake", "--yes", code=1)["code"] == "unknown_step"
-    assert run(["step", "delete", "intake", "--user", "--json"]) == 2  # needs --yes
+    assert call(capsys, "step-definition", "delete", "intake", "--yes", code=1)["code"] == "unknown_step"
+    assert run(["step-definition", "delete", "intake", "--user", "--json"]) == 2  # needs --yes
     capsys.readouterr()
 
 

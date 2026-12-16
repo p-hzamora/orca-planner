@@ -16,7 +16,7 @@ from test_worker import Orca, store_step, store_workflow, workflow_text
 from orca_planner.interfaces.cli.app import run
 
 STOP = "do not start the work"
-FAIL_COMMAND = 'task fail ID TASK ASSIGNMENT "missing: skill X, agent Y" --yes'
+FAIL_COMMAND = 'step fail TASK STEP ASSIGNMENT "missing: skill X, agent Y" --yes'
 
 
 @pytest.fixture(autouse=True)
@@ -77,7 +77,7 @@ def make_plan(capsys: pytest.CaptureFixture[str], extra: str = REQUIRES) -> None
 
 def claim(capsys: pytest.CaptureFixture[str], *extra: str, code: int = 0) -> Any:
     return call(
-        capsys, "task", "claim", "p", "t", "t-1", "--worker", "w", *extra, "--yes", code=code
+        capsys, "step", "claim", "p", "t", "t-1", "--worker", "w", *extra, "--yes", code=code
     )
 
 
@@ -89,11 +89,11 @@ def dispatch(capsys: pytest.CaptureFixture[str], *extra: str, code: int = 0) -> 
 
 
 def shown_task(capsys: pytest.CaptureFixture[str]) -> Any:
-    return call(capsys, "plan", "show", "p")["tasks"]["t"]
+    return call(capsys, "task", "show", "p")["steps"]["t"]
 
 
 def brief(capsys: pytest.CaptureFixture[str]) -> str:
-    return str(call(capsys, "task", "brief", "p", "t")["content"])
+    return str(call(capsys, "step", "brief", "p", "t")["content"])
 
 
 def section(content: str, title: str) -> str:
@@ -101,7 +101,7 @@ def section(content: str, title: str) -> str:
 
 
 def dispatch_step(capsys: pytest.CaptureFixture[str], *args: str) -> Any:
-    steps = call(capsys, "instructions", *(args or ("p",)))["steps"]
+    steps = call(capsys, "instructions", *(args or ("p",)))["actions"]
     return next(s for s in steps if s["kind"] == "dispatch")
 
 
@@ -179,19 +179,19 @@ def test_ac2_text_instructions_name_what_is_missing(capsys: pytest.CaptureFixtur
     assert "zz-skill" in out and "zz-agent" in out
 
 
-def test_ac2_program_instructions_report_what_is_missing(
+def test_ac2_plan_instructions_report_what_is_missing(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """[new] R2: program instructions carry the missing lists too."""
+    """[new] R2: plan instructions carry the missing lists too."""
     store_step("s", step_with("s", REQUIRES))
     store_workflow("one", workflow_text("one", "t[T]", "t: {uses: s@1}"))
-    Path("prog.yaml").write_text(
-        "version: 1\nid: svc\nhitl: false\ndiagram: |\n  flowchart TD\n    p[p]\n"
-        "plans:\n  p:\n    request: request.md\n    workflow: one@1\n"
+    Path("plan.yaml").write_text(
+        "version: 1\nid: svc\nhitl: false\n"
+        "tasks:\n  p:\n    request: request.md\n    workflow: one@1\nlinks: []\n"
     )
-    call(capsys, "program", "compile", "prog.yaml", "--yes")
+    call(capsys, "plan", "compile", "plan.yaml", "--yes")
     installed()
-    step = dispatch_step(capsys, "--program", "svc")
+    step = dispatch_step(capsys, "svc")
     assert (step["missing_skills"], step["missing_agents"]) == (["tdd"], ["rev"])
 
 
@@ -218,7 +218,7 @@ def test_ac3_claim_is_refused_and_nothing_is_written(
     before = shown_task(capsys)
     error = claim(capsys, code=1)
     assert error["code"] == "missing_requirements"
-    assert error["metadata"]["task_id"] == "t"
+    assert error["metadata"]["step_id"] == "t"
     assert error["metadata"]["missing_skills"] == missing_skills
     assert error["metadata"]["missing_agents"] == missing_agents
     assert "--allow-missing" in json.dumps(error["next_steps"])

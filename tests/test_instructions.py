@@ -33,43 +33,47 @@ def playbook(flow: Flow) -> dict[str, Any]:
 
 
 def steps(flow: Flow) -> dict[str, dict[str, Any]]:
-    return {s["node"]: s for s in playbook(flow)["steps"]}
+    return {s["node"]: s for s in playbook(flow)["actions"]}
 
 
 def test_ac001_roots_dispatch_and_join_blocked(csv: Flow) -> None:
     """Kind: new (was guard). T-5. The dispatch command carries `--model <model>`, not `--agent`."""
     result = playbook(csv)
     assert result["plan_id"] == "csv" and result["protocol"]
-    assert [(s["kind"], s["node"]) for s in result["steps"]] == [
+    assert [(s["kind"], s["node"]) for s in result["actions"]] == [
         ("dispatch", "parser"),
         ("dispatch", "fixtures"),
     ]
-    commands = result["steps"][0]["commands"]
+    commands = result["actions"][0]["commands"]
     assert commands[0] == (
         "orca-planner orca dispatch csv parser parser-1 --run <run-id> --model <model> --yes"
     )
-    assert "orca-planner task brief csv parser --json" in commands
-    assert any(c.startswith("orca-planner task complete csv parser parser-1 ") for c in commands)
-    assert any(c.startswith("orca-planner task fail csv parser parser-1 ") for c in commands)
+    assert "orca-planner step brief csv parser --json" in commands
+    assert any(c.startswith("orca-planner step complete csv parser parser-1 ") for c in commands)
+    assert any(c.startswith("orca-planner step fail csv parser parser-1 ") for c in commands)
     blocked = {b["node"]: b["waiting_for"] for b in result["blocked"]}
-    assert blocked["import"] == ["parser", "fixtures"]
-    assert blocked["size"] == ["import"]
+    assert blocked["import"] == ["csv:parser", "csv:fixtures"]
+    assert blocked["size"] == ["csv:import"]
 
 
 def test_ac002_join_then_decision(csv: Flow) -> None:
     csv.finish("parser")
-    assert [s["node"] for s in playbook(csv)["steps"]] == ["fixtures"]
+    assert [s["node"] for s in playbook(csv)["actions"]] == ["fixtures"]
     csv.finish("fixtures")
-    assert [(s["kind"], s["node"]) for s in playbook(csv)["steps"]] == [("dispatch", "import")]
+    assert [(s["kind"], s["node"]) for s in playbook(csv)["actions"]] == [("dispatch", "import")]
     csv.finish("import")
     result = playbook(csv)
-    (decide,) = result["steps"]
+    (decide,) = result["actions"]
     assert (decide["kind"], decide["node"]) == ("decide", "size")
     assert decide["title"] == "Large file?"
     assert decide["options"] == {"small": ["done"], "large": ["stream"]}
     assert decide["commands"] == ["orca-planner decision resolve csv size <option> --yes"]
     blocked = {b["node"]: b["waiting_for"] for b in result["blocked"]}
-    assert blocked == {"stream": ["size"], "done": ["size", "stream"], "ok": ["done"]}
+    assert blocked == {
+        "stream": ["csv:size"],
+        "done": ["csv:size", "csv:stream"],
+        "ok": ["csv:done"],
+    }
 
 
 def test_ac003_resolved_branch_skips_and_approval(csv: Flow) -> None:
@@ -77,17 +81,17 @@ def test_ac003_resolved_branch_skips_and_approval(csv: Flow) -> None:
         csv.finish(task)
     csv.call("decision", "resolve", "csv", "size", "small", "--yes")
     result = playbook(csv)
-    assert [(s["kind"], s["node"]) for s in result["steps"]] == [("dispatch", "done")]
-    assert "stream" not in {s["node"] for s in result["steps"]}
+    assert [(s["kind"], s["node"]) for s in result["actions"]] == [("dispatch", "done")]
+    assert "stream" not in {s["node"] for s in result["actions"]}
     assert "stream" not in {b["node"] for b in result["blocked"]}
     csv.finish("done")
-    (approve,) = playbook(csv)["steps"]
+    (approve,) = playbook(csv)["actions"]
     assert (approve["kind"], approve["node"]) == ("approve", "ok")
     assert approve["title"] == "Approve release"
     assert approve["commands"] == ["orca-planner decision resolve csv ok approved --yes"]
     csv.call("decision", "resolve", "csv", "ok", "approved", "--yes")
     final = playbook(csv)
-    assert [s["kind"] for s in final["steps"]] == ["done"] and final["blocked"] == []
+    assert [s["kind"] for s in final["actions"]] == ["done"] and final["blocked"] == []
 
 
 def test_ac004_dispatched_waits_and_failed_retries(csv: Flow, orca: Orca) -> None:
@@ -101,11 +105,11 @@ def test_ac004_dispatched_waits_and_failed_retries(csv: Flow, orca: Orca) -> Non
     wait = by_node["parser"]
     assert wait["kind"] == "wait" and "ctx_1" in wait["title"]
     assert wait["commands"][0] == "orca-planner orca reconcile csv parser parser-1 --yes"
-    csv.call("task", "fail", "csv", "parser", "parser-1", "boom", "--yes")
+    csv.call("step", "fail", "csv", "parser", "parser-1", "boom", "--yes")
     retry = steps(csv)["parser"]
     assert retry["kind"] == "retry"
-    assert retry["commands"] == ["orca-planner task retry csv parser parser-1 --yes"]
-    csv.call("task", "retry", "csv", "parser", "parser-1", "--yes")
+    assert retry["commands"] == ["orca-planner step retry csv parser parser-1 --yes"]
+    csv.call("step", "retry", "csv", "parser", "parser-1", "--yes")
     again = steps(csv)["parser"]
     assert again["kind"] == "dispatch" and "parser-2" in again["commands"][0]
 
@@ -128,9 +132,9 @@ def test_ac006_text_is_markdown_naming_json_commands(
     assert run(["--store", csv.db, "instructions", "csv"]) == 0
     text = capsys.readouterr().out
     assert text.startswith("# Coordinator instructions for plan csv")
-    assert "## Protocol" in text and "## Steps" in text
-    for s in data["steps"]:
-        assert f"{s['kind']}: {s['title']}" in text
+    assert "## Protocol" in text and "## Actions" in text
+    for s in data["actions"]:
+        assert f"{s['kind']}: [{s['task']}] {s['title']}" in text
         for command in s["commands"]:
             assert command in text
     assert "`small` leads to: done" in text
@@ -144,7 +148,7 @@ def test_protocol_tells_the_coordinator_to_fill_the_model(csv: Flow) -> None:
     """Kind: new. Contract 4.2. The protocol sentence for dispatch names `<model>` and `[orca]`."""
     protocol = playbook(csv)["protocol"]
     assert (
-        "orca-planner never starts workers itself: for a dispatch step run its "
+        "orca-planner never starts workers itself: for a dispatch action run its "
         "`orca-planner orca dispatch` command (replace <run-id> with your Orca run, and <repo> "
         "and <model>, when shown, with the repository and worker model; `[orca]` in "
         ".orca-planner/config.toml fills them in)."

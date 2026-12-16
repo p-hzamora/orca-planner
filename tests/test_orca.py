@@ -240,18 +240,18 @@ def dispatch_model(
 
 
 def edit_plan(flow: Workflow, backend: str, mutate: Callable[[dict[str, Any]], None]) -> None:
-    """Rewrite plan `csv` on disk through its JSON document, on either backend (test side only)."""
+    """Rewrite task `csv` on disk through its JSON document, on either backend (test side only)."""
     if backend == "file":
-        path = Path(flow.db) / "plans" / "csv" / "plan.json"
+        path = Path(flow.db) / "tasks" / "csv" / "task.json"
         document = json.loads(path.read_text())
         mutate(document)
         path.write_text(json.dumps(document, indent=2) + "\n")
         return
     with sqlite3.connect(flow.db) as conn:
-        (text,) = conn.execute("SELECT document FROM plans WHERE id = 'csv'").fetchone()
+        (text,) = conn.execute("SELECT document FROM tasks WHERE id = 'csv'").fetchone()
         document = json.loads(text)
         mutate(document)
-        conn.execute("UPDATE plans SET document = ? WHERE id = 'csv'", (json.dumps(document),))
+        conn.execute("UPDATE tasks SET document = ? WHERE id = 'csv'", (json.dumps(document),))
 
 
 def forget_dispatch_models(flow: Workflow, backend: str) -> None:
@@ -259,7 +259,7 @@ def forget_dispatch_models(flow: Workflow, backend: str) -> None:
     seen: list[dict[str, Any]] = []
 
     def strip(document: dict[str, Any]) -> None:
-        for task in document["tasks"].values():
+        for task in document["steps"].values():
             for saved in task.get("attempts", []):
                 if saved.get("dispatch"):
                     saved["dispatch"].pop("model", None)
@@ -270,7 +270,7 @@ def forget_dispatch_models(flow: Workflow, backend: str) -> None:
 
 
 def attempt(flow: Workflow, task: str) -> dict[str, Any]:
-    attempts: list[dict[str, Any]] = flow.call("plan", "show", "csv")["tasks"][task]["attempts"]
+    attempts: list[dict[str, Any]] = flow.call("task", "show", "csv")["steps"][task]["attempts"]
     return attempts[-1]
 
 
@@ -348,8 +348,8 @@ def test_conflicting_placement_for_one_assignment_is_refused(flow: Workflow, orc
 def test_failed_worker_is_retried_under_a_new_assignment(flow: Workflow, orca: Orca) -> None:
     """Kind: new (was guard). A failed worker is retried under a new assignment."""
     dispatch(flow, "parser", "p-1")
-    flow.call("task", "fail", "csv", "parser", "p-1", "worker crashed", "--yes")
-    flow.call("task", "retry", "csv", "parser", "p-1", "--yes")
+    flow.call("step", "fail", "csv", "parser", "p-1", "worker crashed", "--yes")
+    flow.call("step", "retry", "csv", "parser", "p-1", "--yes")
     assert dispatch(flow, "parser", "p-2")["outcome"] == "saved"
     assert len(orca.workers) == 2
     assert orca.workers[0]["title"] != orca.workers[1]["title"]
@@ -454,7 +454,7 @@ def test_top_level_without_repo_is_missing_orca_repo(
     assert error["code"] == "invalid_usage"
     assert error.get("metadata", {}).get("domain_code") == "missing_orca_repo"
     assert orca.calls == []
-    assert flow.call("plan", "show", "csv")["tasks"]["parser"]["attempts"] == []
+    assert flow.call("task", "show", "csv")["steps"]["parser"]["attempts"] == []
 
 
 @pytest.mark.parametrize("source", ["config", "flag"])
@@ -473,7 +473,7 @@ def test_invalid_placement_is_invalid_settings(
     assert orca.workers == []
     assert orca.calls == []
     Path(".orca-planner/config.toml").unlink(missing_ok=True)
-    assert flow.call("plan", "show", "csv")["tasks"]["parser"]["attempts"] == []
+    assert flow.call("task", "show", "csv")["steps"]["parser"]["attempts"] == []
 
 
 def test_bad_config_placement_names_the_allowed_values_on_any_command(
@@ -481,7 +481,7 @@ def test_bad_config_placement_names_the_allowed_values_on_any_command(
 ) -> None:
     """Kind: new. Contract 5.2. A bad `[orca] placement` is `invalid_settings`, never CMN-500."""
     config('[orca]\nplacement = "sibling"\n')
-    error = flow.call("plan", "list", code=2)
+    error = flow.call("task", "list", code=2)
     assert error["code"] == "invalid_settings"
     assert "child, current, top-level" in error["message"]
     assert "got 'sibling'" in error["message"]
@@ -545,7 +545,7 @@ def test_agent_flag_is_replaced_by_model(
     )
     assert any("--model" in step for step in error["next_steps"])
     assert orca.calls == []
-    assert flow.call("plan", "show", "csv")["tasks"]["parser"]["attempts"] == []
+    assert flow.call("task", "show", "csv")["steps"]["parser"]["attempts"] == []
 
 
 @pytest.mark.parametrize(
@@ -593,7 +593,7 @@ def test_unknown_model_is_refused_before_anything_is_reserved(
         "such as claude-sonnet-5-5."
     ]
     assert orca.calls == []
-    assert flow.call("plan", "show", "csv")["tasks"]["parser"]["attempts"] == []
+    assert flow.call("task", "show", "csv")["steps"]["parser"]["attempts"] == []
 
 
 def test_a_model_flag_is_matched_case_sensitively(flow: Workflow, orca: Orca) -> None:

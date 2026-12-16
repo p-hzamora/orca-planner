@@ -23,7 +23,7 @@ from orca_planner.bounded_context.planning.domain.services.coordinator_prompt im
 from orca_planner.interfaces.cli.app import run
 
 RECEIPT_FIELDS = [
-    "kind", "subject", "name", "worktree", "terminal", "store", "project", "backend",
+    "plan_id", "name", "worktree", "terminal", "store", "project", "backend",
     "agent", "effort", "model", "repo", "launched", "template", "created_at",
 ]  # fmt: skip
 BASE = '[orca]\nrepo = "id:r1"\nbase = "main"\nmodel = "claude-sonnet-5-5"\n'
@@ -78,8 +78,7 @@ def test_start_launches_once_and_saves_receipt(started: Started) -> None:
     assert w["no_parent"] is True
     assert list(receipt) == RECEIPT_FIELDS
     assert receipt | {"created_at": None} == {
-        "kind": "plan",
-        "subject": "csv",
+        "plan_id": "csv",
         "name": "plan-csv",
         "worktree": "wt_1",
         "terminal": "term_1",
@@ -91,7 +90,7 @@ def test_start_launches_once_and_saves_receipt(started: Started) -> None:
         "model": "claude-sonnet-5-5",
         "repo": "id:r1",
         "launched": True,
-        "template": "coordinator_prompt@1",
+        "template": "coordinator_prompt@2",
         "created_at": None,
     }
     stamp = datetime.fromisoformat(receipt["created_at"])
@@ -130,14 +129,14 @@ def test_start_prints_a_text_receipt(started: Started, capsys: pytest.CaptureFix
     assert "  launched: yes" in lines
     assert not any("no agent was launched" in line for line in lines)
     assert f"  store: {Path(started.flow.db).resolve()}" in lines
-    assert "  template: coordinator_prompt@1" in lines
+    assert "  template: coordinator_prompt@2" in lines
 
 
 def test_prompt_sent_to_orca_is_the_rendered_template(started: Started) -> None:
     """Kind: new. TC5b, AC6. Orca receives exactly the rendered prompt with absolute paths."""
     receipt = start(started.flow, "csv")
     expected = render_coordinator_prompt(
-        "plan", "csv", receipt["store"], str(started.project), started.backend
+        "csv", receipt["store"], str(started.project), started.backend
     )
     assert started.orca.worktrees[0]["prompt"] == expected
     assert Path(receipt["store"]).is_absolute() and Path(receipt["project"]).is_absolute()
@@ -149,7 +148,7 @@ def test_coordinator_elsewhere_sees_same_plan(
     capsys: pytest.CaptureFixture[str],
 ) -> None:  # fmt: skip
     """Kind: new. TC6, AC8. From another folder, the receipt's store and project find the plan."""
-    before = started.flow.call("plan", "show", "csv")
+    before = started.flow.call("task", "show", "csv")
     receipt = start(started.flow, "csv")
     elsewhere = tmp_path / "coordinator-wt"
     elsewhere.mkdir()
@@ -160,7 +159,7 @@ def test_coordinator_elsewhere_sees_same_plan(
         globals_ = ["--backend", "sqlite", *globals_]
     capsys.readouterr()
 
-    assert run([*globals_, "--json", "plan", "show", "csv"]) == 0
+    assert run([*globals_, "--json", "task", "show", "csv"]) == 0
     assert json.loads(capsys.readouterr().out)["result"] == before
 
     dispatch = ["orca", "dispatch", "csv", "parser", "p-1", "--run", "run_1", "--yes"]
@@ -177,7 +176,7 @@ def test_orca_unavailable_saves_nothing_and_reconciles(
     started: Started, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
     """Kind: new. TC7, AC9. `orca_unavailable`, no receipt, plan untouched; a retry then works."""
-    plan_before = started.flow.call("plan", "show", "csv")
+    plan_before = started.flow.call("task", "show", "csv")
     if failure == "down":
         started.orca.fail()
     elif failure == "show-error":
@@ -189,7 +188,7 @@ def test_orca_unavailable_saves_nothing_and_reconciles(
     assert error["code"] == "orca_unavailable"
     assert no_receipt(started)
     assert started.orca.worktrees == []
-    assert started.flow.call("plan", "show", "csv") == plan_before
+    assert started.flow.call("task", "show", "csv") == plan_before
 
     if failure == "down":
         started.orca.fail(False)
@@ -238,18 +237,25 @@ def test_start_requires_confirmation(started: Started) -> None:
     assert started.orca.calls == []
 
 
-@pytest.mark.parametrize("args", [(), ("csv", "--program", "svc")], ids=["neither", "both"])
-def test_start_needs_exactly_one_of_plan_or_program(
-    started: Started, args: tuple[str, ...]
-) -> None:
-    """Kind: new. TC10, contract 3.3. Both or neither is `invalid_usage` (exit 2)."""
-    error = start(started.flow, *args, code=2)
+def test_start_needs_a_plan_id(started: Started) -> None:
+    """Kind: new. TC10, contract 3. `orca start` takes one PLAN_ID: none is `invalid_usage` (exit 2)."""
+    error = start(started.flow, code=2)
     assert error["code"] == "invalid_usage"
-    assert "exactly one" in error["message"].lower()
+    assert "plan_id" in error["message"].lower()
     assert started.orca.calls == []
 
 
-def test_start_of_an_unknown_plan_calls_nothing(started: Started) -> None:
+def test_start_refuses_the_dropped_program_option_naming_the_replacement(
+    started: Started,
+) -> None:
+    """Kind: new. Contract 2.7. `--program` is gone: the error names `orca start PLAN_ID`."""
+    error = start(started.flow, "csv", "--program", "svc", code=2)
+    assert error["code"] == "renamed_name"
+    assert "orca start PLAN_ID" in error["message"]
+    assert started.orca.calls == []
+
+
+def test_start_of_an_unknown_task_calls_nothing(started: Started) -> None:
     """Kind: new. Contract 3.3 step 1. The plan is looked up before any Orca call."""
     error = start(started.flow, "nope", code=1)
     assert error["code"] == "unknown_plan"
@@ -325,10 +331,10 @@ def test_no_model_anywhere_is_missing_worker_model(started: Started, command: st
     assert error["metadata"]["domain_code"] == "missing_worker_model"
     if command == "dispatch":
         assert error["message"] == (
-            "Task 'parser' has no model: pass --model, or declare worker.model on its step "
-            "or workflow node."
+            "Step 'parser' has no model: pass --model, or declare worker.model on its step "
+            "definition or workflow node."
         )
-        assert error["metadata"]["task_id"] == "parser"
+        assert error["metadata"]["step_id"] == "parser"
         assert error["next_steps"] == [
             "Pass --model MODEL (such as claude-sonnet-5-5), declare worker.model on the step "
             "or the workflow node, or set model under [orca] in .orca-planner/config.toml."
@@ -342,7 +348,7 @@ def test_no_model_anywhere_is_missing_worker_model(started: Started, command: st
             "Set coordinator_model or model under [orca] in .orca-planner/config.toml."
         ]
     assert started.orca.calls == [] and no_receipt(started)
-    assert started.flow.call("plan", "show", "csv")["tasks"]["parser"]["attempts"] == []
+    assert started.flow.call("task", "show", "csv")["steps"]["parser"]["attempts"] == []
 
 
 def test_orca_start_does_not_take_agent_or_model(started: Started) -> None:
@@ -371,8 +377,7 @@ def test_old_receipt_loads_and_new_receipt_has_agent_and_model(
     call; a new receipt carries the derived agent and the model. (The legacy-load half is guard
     behaviour; the new-receipt half fails today.)"""
     legacy = {
-        "kind": "plan",
-        "subject": "csv",
+        "plan_id": "csv",
         "name": "plan-csv",
         "worktree": "wt_old",
         "terminal": "term_old",
@@ -384,7 +389,7 @@ def test_old_receipt_loads_and_new_receipt_has_agent_and_model(
         "model": None,
         "repo": "id:r1",
         "launched": True,
-        "template": "coordinator_prompt@1",
+        "template": "coordinator_prompt@2",
         "created_at": "2026-12-01T00:00:00+00:00",
     }
     assert list(legacy) == RECEIPT_FIELDS

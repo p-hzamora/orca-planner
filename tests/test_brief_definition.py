@@ -14,7 +14,7 @@ from orca_planner.interfaces.cli.app import app, run
 
 DEFINITION = (
     "The brief is the full message an executor receives, not a summary: the step's "
-    "instructions plus the plan's request, inputs, parameters and checks."
+    "instructions plus the task's request, inputs, parameters and checks."
 )
 ROOT = Path(__file__).parents[1]
 SNAPSHOTS = Path(__file__).parent / "snapshots"
@@ -25,7 +25,7 @@ GUIDES = [
     "skill_guides/orca-planner/references/instructions.md",
     "docs/cheatsheet.md",
 ]
-HELP_COMMANDS = [["step", "brief"], ["task", "brief"], ["decision", "brief"]]
+HELP_COMMANDS = [["step-definition", "brief"], ["step", "brief"], ["decision", "brief"]]
 
 
 def normalise(text: str) -> str:
@@ -94,7 +94,7 @@ def test_task_brief_json_keys(
     args = ["plan", "create", "csv", "request.md", "--workflow", "feature-tdd", "--no-hitl"]
     assert run([*args, "--yes", "--json"]) == 0
     capsys.readouterr()
-    assert run(["task", "brief", "csv", "intake", "--json"]) == 0
+    assert run(["step", "brief", "csv", "intake", "--json"]) == 0
     result = json.loads(capsys.readouterr().out)["result"]
     stored = json.loads((SNAPSHOTS / "task_brief_keys.json").read_text())
     assert sorted(result) == stored

@@ -76,7 +76,7 @@ def test_after_task_link_without_outputs_compiles(
     capsys: pytest.CaptureFixture[str], isolated: Path
 ) -> None:
     """Kind: new. D5 (Q1). `after-task` may have no `outputs`."""
-    name = plan_file("ok", TWO, [link("a", "b", mode="after-task")])
+    name = plan_file("ok", {"a": "producer", "b": "standalone"}, [link("a", "b", mode="after-task")])
     outcome = call(capsys, "plan", "compile", name, "--yes")
     assert outcome["links"][0]["mode"] == "after-task"
     assert outcome["links"][0]["outputs"] == []
@@ -86,7 +86,9 @@ def test_after_task_link_without_outputs_compiles(
     ("mutation", "needle"),
     [
         pytest.param(
-            {"links": [{"from": "a", "to": "b", "outputs": ["x"], "foo": 1}]}, "foo", id="link"
+            {"links": [{"from": "a", "to": "b", "outputs": ["x"], "foo": 1}]},
+            "a link must be a map",
+            id="link",
         ),
         pytest.param({"links": [{"from": "a", "outputs": ["x"]}]}, "to", id="missing-to"),
         pytest.param({"links": [{"from": "a", "to": "b", "outputs": "x"}]}, "outputs", id="str"),
@@ -129,7 +131,7 @@ def test_parser_adapter_builds_links_with_the_default_mode(isolated: Path) -> No
     name = plan_file("pp", TWO, [link("a", "b", ["contract"], metadata={"k": "v"})])
     spec = adapter.parse(Path(name).read_text(), Path.cwd())
     assert spec.id == "pp"
-    assert sorted(spec.tasks) == ["a", "b"]
+    assert sorted(task.id for task in spec.tasks) == ["a", "b"]
     [parsed] = spec.links
     assert (parsed.from_task, parsed.to_task, parsed.outputs) == ("a", "b", ("contract",))
     assert parsed.mode == "after-output"

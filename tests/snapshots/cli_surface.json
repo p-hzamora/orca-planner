@@ -13,7 +13,7 @@
   "decision brief": [
     "--json",
     "node",
-    "plan_id"
+    "task_id"
   ],
   "decision resolve": [
     "--json",
@@ -22,7 +22,7 @@
     "-y",
     "branch",
     "node",
-    "plan_id"
+    "task_id"
   ],
   "diagram": [],
   "diagram compile": [
@@ -30,7 +30,7 @@
     "--yes",
     "-y",
     "file",
-    "plan_id"
+    "task_id"
   ],
   "diagram validate": [
     "--json",
@@ -53,7 +53,6 @@
   ],
   "instructions": [
     "--json",
-    "--program",
     "plan_id"
   ],
   "orca": [],
@@ -69,7 +68,7 @@
     "--yes",
     "-y",
     "assignment",
-    "plan_id",
+    "step_id",
     "task_id"
   ],
   "orca reconcile": [
@@ -77,17 +76,29 @@
     "--yes",
     "-y",
     "assignment",
-    "plan_id",
+    "step_id",
     "task_id"
   ],
   "orca start": [
     "--json",
-    "--program",
     "--yes",
     "-y",
     "plan_id"
   ],
   "plan": [],
+  "plan bind": [
+    "--json",
+    "--workspace",
+    "--yes",
+    "-y",
+    "plan_id"
+  ],
+  "plan compile": [
+    "--json",
+    "--yes",
+    "-y",
+    "file"
+  ],
   "plan create": [
     "--hitl",
     "--json",
@@ -99,68 +110,10 @@
     "plan_id",
     "request_file"
   ],
-  "plan delete": [
-    "--force",
-    "--json",
-    "--yes",
-    "-y",
-    "plan_id"
-  ],
-  "plan events": [
-    "--json",
-    "plan_id"
-  ],
-  "plan list": [
-    "--json"
-  ],
-  "plan seal": [
-    "--json",
-    "--yes",
-    "-y",
-    "plan_id"
-  ],
   "plan show": [
-    "--expand",
     "--json",
     "--mermaid",
     "plan_id"
-  ],
-  "program": [],
-  "program add": [
-    "--json",
-    "--param",
-    "--takes",
-    "--workflow",
-    "--yes",
-    "-y",
-    "plan_id",
-    "program_id",
-    "request_file"
-  ],
-  "program bind": [
-    "--json",
-    "--workspace",
-    "--yes",
-    "-y",
-    "program_id"
-  ],
-  "program compile": [
-    "--json",
-    "--yes",
-    "-y",
-    "file"
-  ],
-  "program create": [
-    "--hitl",
-    "--json",
-    "--no-hitl",
-    "--yes",
-    "-y",
-    "program_id"
-  ],
-  "program show": [
-    "--json",
-    "program_id"
   ],
   "skills": [],
   "skills get": [
@@ -186,75 +139,21 @@
   ],
   "step": [],
   "step brief": [
-    "--input",
     "--json",
-    "--param",
-    "--prior",
-    "--request",
-    "ref"
-  ],
-  "step create": [
-    "--from",
-    "--json",
-    "--user",
-    "--yes",
-    "-y",
-    "step_id"
-  ],
-  "step delete": [
-    "--json",
-    "--user",
-    "--yes",
-    "-y",
-    "ref"
-  ],
-  "step edit": [
-    "--from",
-    "--json",
-    "--user",
-    "--yes",
-    "-y",
-    "step_id"
-  ],
-  "step latest": [
-    "--json",
-    "ref"
-  ],
-  "step list": [
-    "--json"
-  ],
-  "step prune": [
-    "--json",
-    "--user",
-    "--yes",
-    "-y",
-    "step_id"
-  ],
-  "step show": [
-    "--json",
-    "ref"
-  ],
-  "step validate": [
-    "--json",
-    "file"
-  ],
-  "task": [],
-  "task brief": [
-    "--json",
-    "plan_id",
+    "step_id",
     "task_id"
   ],
-  "task claim": [
+  "step claim": [
     "--allow-missing",
     "--json",
     "--worker",
     "--yes",
     "-y",
     "assignment",
-    "plan_id",
+    "step_id",
     "task_id"
   ],
-  "task complete": [
+  "step complete": [
     "--check",
     "--gui",
     "--json",
@@ -263,40 +162,132 @@
     "-y",
     "assignment",
     "file",
-    "plan_id",
+    "step_id",
     "task_id"
   ],
-  "task fail": [
+  "step fail": [
     "--json",
     "--yes",
     "-y",
     "assignment",
-    "plan_id",
     "reason",
+    "step_id",
     "task_id"
   ],
-  "task put": [
+  "step put": [
     "--json",
     "--yes",
     "-y",
     "file",
-    "plan_id"
+    "task_id"
   ],
-  "task retry": [
+  "step retry": [
     "--json",
     "--yes",
     "-y",
     "assignment",
-    "plan_id",
+    "step_id",
     "task_id"
   ],
-  "task split": [
+  "step split": [
     "--json",
     "--reason",
     "--yes",
     "-y",
     "file",
-    "plan_id",
+    "step_id",
+    "task_id"
+  ],
+  "step-definition": [],
+  "step-definition brief": [
+    "--input",
+    "--json",
+    "--param",
+    "--prior",
+    "--request",
+    "ref"
+  ],
+  "step-definition create": [
+    "--from",
+    "--json",
+    "--user",
+    "--yes",
+    "-y",
+    "step_id"
+  ],
+  "step-definition delete": [
+    "--json",
+    "--user",
+    "--yes",
+    "-y",
+    "ref"
+  ],
+  "step-definition edit": [
+    "--from",
+    "--json",
+    "--user",
+    "--yes",
+    "-y",
+    "step_id"
+  ],
+  "step-definition latest": [
+    "--json",
+    "ref"
+  ],
+  "step-definition list": [
+    "--json"
+  ],
+  "step-definition prune": [
+    "--json",
+    "--user",
+    "--yes",
+    "-y",
+    "step_id"
+  ],
+  "step-definition show": [
+    "--json",
+    "ref"
+  ],
+  "step-definition validate": [
+    "--json",
+    "file"
+  ],
+  "task": [],
+  "task create": [
+    "--json",
+    "--param",
+    "--plan",
+    "--takes",
+    "--workflow",
+    "--yes",
+    "-y",
+    "request_file",
+    "task_id"
+  ],
+  "task delete": [
+    "--force",
+    "--json",
+    "--yes",
+    "-y",
+    "task_id"
+  ],
+  "task events": [
+    "--json",
+    "task_id"
+  ],
+  "task list": [
+    "--json"
+  ],
+  "task seal": [
+    "--json",
+    "--yes",
+    "-y",
+    "task_id"
+  ],
+  "task show": [
+    "--expand",
+    "--json",
+    "--mermaid",
     "task_id"
   ],
   "workflow": [],

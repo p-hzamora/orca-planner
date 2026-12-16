@@ -127,7 +127,7 @@ def dispatch(
 
 
 def dispatch_command(capsys: pytest.CaptureFixture[str], plan: str = "p") -> str:
-    (entry,) = [s for s in call(capsys, "instructions", plan)["steps"] if s["node"] == "t"]
+    (entry,) = [s for s in call(capsys, "instructions", plan)["actions"] if s["node"] == "t"]
     assert entry["kind"] == "dispatch"
     return str(entry["commands"][0])
 
@@ -141,9 +141,9 @@ def test_a_step_worker_reaches_brief_instructions_and_step_show(
     """[new] A: a step's worker is the effective worker when the node declares none."""
     single(step_worker="{model: gpt-6-luna, effort: high}")
     expected = {"model": "gpt-6-luna", "effort": "high"}
-    assert call(capsys, "step", "show", "s")["step"]["worker"] == expected
+    assert call(capsys, "step-definition", "show", "s")["step"]["worker"] == expected
     make_plan(capsys)
-    assert call(capsys, "task", "brief", "p", "t")["task"]["worker"] == expected
+    assert call(capsys, "step", "brief", "p", "t")["step"]["worker"] == expected
     command = dispatch_command(capsys)
     assert "--model gpt-6-luna --effort high" in command and "<model>" not in command
 
@@ -156,7 +156,7 @@ def test_a_step_worker_without_effort_omits_the_effort_flag(
     Tagged new rather than guard: a `worker` key is rejected today, so it cannot pass yet."""
     single(step_worker="{model: gpt-6-luna}")
     make_plan(capsys)
-    worker = call(capsys, "task", "brief", "p", "t")["task"]["worker"]
+    worker = call(capsys, "step", "brief", "p", "t")["step"]["worker"]
     assert (worker["model"], worker["effort"]) == ("gpt-6-luna", None)
     command = dispatch_command(capsys)
     assert "--model gpt-6-luna" in command and "--effort" not in command
@@ -171,7 +171,7 @@ def test_b_node_worker_replaces_the_step_worker_wholesale(
     """[new] B: node {model: claude-opus-5-5} wins over step {gpt-6-luna, high}; effort is not inherited."""
     single(step_worker="{model: gpt-6-luna, effort: high}", node_worker="{model: claude-opus-5-5}")
     make_plan(capsys)
-    worker = call(capsys, "task", "brief", "p", "t")["task"]["worker"]
+    worker = call(capsys, "step", "brief", "p", "t")["step"]["worker"]
     assert (worker["model"], worker["effort"]) == ("claude-opus-5-5", None)
     command = dispatch_command(capsys)
     assert "--model claude-opus-5-5" in command and "--effort" not in command
@@ -182,7 +182,7 @@ def test_b_empty_node_worker_clears_the_step_worker(capsys: pytest.CaptureFixtur
     """[new] B (D-001): node `worker: {}` clears the step worker; the placeholder returns."""
     single(step_worker="{model: gpt-6-luna, effort: high}", node_worker="{}")
     make_plan(capsys)
-    assert call(capsys, "task", "brief", "p", "t")["task"].get("worker") in (None, {})
+    assert call(capsys, "step", "brief", "p", "t")["step"].get("worker") in (None, {})
     assert "--model <model> --yes" in dispatch_command(capsys)
 
 
@@ -280,7 +280,7 @@ def test_d_no_worker_and_no_flag_is_invalid_usage_and_changes_nothing(
     assert error["code"] == "invalid_usage"
     assert error["metadata"]["domain_code"] == "missing_worker_model"
     assert "--model" in error["message"] and "worker" in error["message"]
-    assert call(capsys, "plan", "show", "p")["tasks"]["t"]["attempts"] == []
+    assert call(capsys, "task", "show", "p")["steps"]["t"]["attempts"] == []
     assert orca.calls == []
 
 
@@ -292,7 +292,7 @@ def test_d_worker_without_model_and_no_flag_is_invalid_usage(
     make_plan(capsys)
     error = dispatch(capsys, code=2)
     assert error["code"] == "invalid_usage" and "--model" in error["message"]
-    assert call(capsys, "plan", "show", "p")["tasks"]["t"]["attempts"] == []
+    assert call(capsys, "task", "show", "p")["steps"]["t"]["attempts"] == []
     assert orca.calls == []
 
 
@@ -317,14 +317,14 @@ def test_e_decision_by_agent_carries_its_worker(capsys: pytest.CaptureFixture[st
     assert node["by"] == "agent" and node["worker"] == expected
 
     make_plan(capsys, "p", "dec@1")
-    call(capsys, "task", "claim", "p", "t", "t-1", "--worker", "w", "--yes")
+    call(capsys, "step", "claim", "p", "t", "t-1", "--worker", "w", "--yes")
     output = Path("out.md")
     output.write_text("done")
     Path("evidence.json").write_text(
         json.dumps({"outputs": {"s1_out": str(output)}, "criteria": {"done": "ok"}})
     )
-    call(capsys, "task", "complete", "p", "t", "t-1", "evidence.json", "--yes")
-    (decide,) = [s for s in call(capsys, "instructions", "p")["steps"] if s["node"] == "d"]
+    call(capsys, "step", "complete", "p", "t", "t-1", "evidence.json", "--yes")
+    (decide,) = [s for s in call(capsys, "instructions", "p")["actions"] if s["node"] == "d"]
     assert decide["kind"] == "decide"
     assert "decision brief" in decide["commands"][0]
     assert decide["worker"] == expected
@@ -339,14 +339,14 @@ def test_f_worker_only_edit_versions_a_pinned_step(capsys: pytest.CaptureFixture
     first = Path(".orca-planner/steps/s@1.yaml").read_text()
     edited = Path("edited.yaml")
     edited.write_text(first.replace("kind: task\n", "kind: task\nworker: {model: gpt-6-luna}\n"))
-    result = call(capsys, "step", "edit", "s", "--from", str(edited), "--yes")
+    result = call(capsys, "step-definition", "edit", "s", "--from", str(edited), "--yes")
     assert (result["outcome"], result["step"]["version"]) == ("versioned", 2)
     assert Path(".orca-planner/steps/s@1.yaml").read_text() == first
     assert "worker" in Path(".orca-planner/steps/s@2.yaml").read_text()
-    assert call(capsys, "step", "show", "s@2")["step"]["worker"]["model"] == "gpt-6-luna"
+    assert call(capsys, "step-definition", "show", "s@2")["step"]["worker"]["model"] == "gpt-6-luna"
     saved = Path("saved.yaml")
     saved.write_text(Path(".orca-planner/steps/s@2.yaml").read_text())
-    again = call(capsys, "step", "edit", "s", "--from", str(saved), "--yes")
+    again = call(capsys, "step-definition", "edit", "s", "--from", str(saved), "--yes")
     assert again["outcome"] == "unchanged"
 
 
@@ -356,9 +356,9 @@ def test_f_worker_only_edit_versions_a_pinned_step(capsys: pytest.CaptureFixture
 def test_g_old_files_and_plans_load_unchanged(capsys: pytest.CaptureFixture[str]) -> None:
     """[new] G (now --model): files without a worker validate; show keeps every old key; plans still work."""
     single()
-    step = call(capsys, "step", "validate", ".orca-planner/steps/s@1.yaml")
+    step = call(capsys, "step-definition", "validate", ".orca-planner/steps/s@1.yaml")
     call(capsys, "workflow", "validate", "one@1")
-    shown = call(capsys, "step", "show", "s")["step"]
+    shown = call(capsys, "step-definition", "show", "s")["step"]
     assert shown.get("worker") is None and step["step"].get("worker") is None
     old = {k: v for k, v in shown.items() if k != "worker"}
     assert old["id"] == "s" and old["version"] == 1 and old["kind"] == "task"
@@ -367,7 +367,7 @@ def test_g_old_files_and_plans_load_unchanged(capsys: pytest.CaptureFixture[str]
     node = call(capsys, "workflow", "show", "one@1")["workflow"]["nodes"]["t"]
     assert node["uses"] == "s@1" and node.get("worker") is None
     make_plan(capsys)
-    assert call(capsys, "task", "brief", "p", "t")["task"].get("worker") is None
+    assert call(capsys, "step", "brief", "p", "t")["step"].get("worker") is None
     assert dispatch_command(capsys) == (
         "orca-planner orca dispatch p t t-1 --run <run-id> --model <model> --yes"
     )
@@ -379,7 +379,7 @@ def test_g_old_files_and_plans_load_unchanged(capsys: pytest.CaptureFixture[str]
 def validate_text(capsys: pytest.CaptureFixture[str], kind: str, worker: str, code: int) -> Any:
     if kind == "step":
         Path("v.yaml").write_text(step_text("v", worker=worker))
-        return call(capsys, "step", "validate", "v.yaml", code=code)
+        return call(capsys, "step-definition", "validate", "v.yaml", code=code)
     store_step("s", step_text("s"))
     Path("v.yaml").write_text(workflow_text("v", "t[T]", f"t: {{uses: s@1, worker: {worker}}}"))
     return call(capsys, "workflow", "validate", "v.yaml", code=code)

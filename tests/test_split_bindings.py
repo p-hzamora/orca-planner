@@ -65,12 +65,12 @@ GATED_MIDDLE = "contract --> ok((Sign off))\n    ok --> impl[[Impl]]"
 PLAIN_MIDDLE = "contract --> impl[[Impl]]"
 GATE_NODE = "  ok: {uses: sign-off@1}\n"
 
-PARENT_CONTRACT = {"contract": {"task": "contract", "output": "contract"}}
+PARENT_CONTRACT = {"contract": {"step": "contract", "output": "contract"}}
 
 
 def bind(task: str, output: str) -> Json:
     """The stored binding JSON shape."""
-    return {"task": task, "output": output}
+    return {"step": task, "output": output}
 
 
 def write_yaml(path: str, text: str) -> None:
@@ -126,10 +126,10 @@ def create(capsys: pytest.CaptureFixture[str], plan: str, workflow: str, *extra:
 
 
 def finish(capsys: pytest.CaptureFixture[str], plan: str, key: str) -> Any:
-    shown = call(capsys, "plan", "show", plan)["tasks"][key]
+    shown = call(capsys, "task", "show", plan)["steps"][key]
     attempt = f"{key}-{len(shown['attempts']) + 1}"
-    definition = shown["definition"]
-    call(capsys, "task", "claim", plan, key, attempt, "--worker", "w", "--yes")
+    definition = shown["spec"]
+    call(capsys, "step", "claim", plan, key, attempt, "--worker", "w", "--yes")
     outputs: dict[str, str] = {}
     for name in definition["outputs"]:
         path = Path(f"artifacts/{plan}/{key}/{name}.md")
@@ -139,11 +139,11 @@ def finish(capsys: pytest.CaptureFixture[str], plan: str, key: str) -> Any:
     Path("evidence.json").write_text(
         json.dumps({"outputs": outputs, "criteria": dict.fromkeys(definition["criteria"], "ok")})
     )
-    return call(capsys, "task", "complete", plan, key, attempt, "evidence.json", "--yes")
+    return call(capsys, "step", "complete", plan, key, attempt, "evidence.json", "--yes")
 
 
 def archived(plan_result: Json, key: str, output: str) -> str:
-    return str(plan_result["tasks"][key]["attempts"][-1]["evidence"]["outputs"][output])
+    return str(plan_result["steps"][key]["attempts"][-1]["evidence"]["outputs"][output])
 
 
 def child(
@@ -180,16 +180,16 @@ def split(
     code: int = 0,
 ) -> Any:
     return call(
-        capsys, "task", "split", plan, "impl.impl", file, "--reason", reason, "--yes", code=code
+        capsys, "step", "split", plan, "impl.impl", file, "--reason", reason, "--yes", code=code
     )
 
 
 def event_count(capsys: pytest.CaptureFixture[str], plan: str) -> int:
-    return len(call(capsys, "plan", "events", plan)["events"])
+    return len(call(capsys, "task", "events", plan)["events"])
 
 
 def parent_bindings(capsys: pytest.CaptureFixture[str], plan: str) -> Any:
-    return call(capsys, "plan", "show", plan)["tasks"]["impl.impl"]["definition"]["bindings"]
+    return call(capsys, "task", "show", plan)["steps"]["impl.impl"]["spec"]["bindings"]
 
 
 def a_file() -> list[Json]:
@@ -234,15 +234,15 @@ def test_a_child_takes_a_required_siblings_output_without_bindings(
     assert parent_bindings(capsys, "p") == {}
     write_children("a.json", a_file())
     result = split(capsys, "p", "a.json")
-    assert result["tasks"]["impl.impl"]["status"] == "split"
-    assert result["tasks"]["impl.impl"]["children"] == ["x", "y"]
-    assert result["tasks"]["y"]["definition"]["bindings"] == {"x_out": bind("x", "x_out")}
-    assert result["tasks"]["x"]["definition"]["bindings"] == {}
-    assert result["tasks"]["y"]["definition"]["requires"] == ["contract", "x"]
+    assert result["steps"]["impl.impl"]["status"] == "split"
+    assert result["steps"]["impl.impl"]["children"] == ["x", "y"]
+    assert result["steps"]["y"]["spec"]["bindings"] == {"x_out": bind("x", "x_out")}
+    assert result["steps"]["x"]["spec"]["bindings"] == {}
+    assert result["steps"]["y"]["spec"]["requires"] == ["contract", "x"]
     finish(capsys, "p", "intake")
     finish(capsys, "p", "contract")
     done_x = finish(capsys, "p", "x")
-    brief = call(capsys, "task", "brief", "p", "y")
+    brief = call(capsys, "step", "brief", "p", "y")
     assert brief["inputs"]["x_out"] == archived(done_x, "x", "x_out")
 
 
@@ -293,13 +293,13 @@ def test_b_child_input_resolves_as_the_parents(
     finish(capsys, "p", "intake")
     done_contract = finish(capsys, "p", "contract")
     finish(capsys, "p", "x")
-    shown = call(capsys, "plan", "show", "p")
-    brief = call(capsys, "task", "brief", "p", "y")
+    shown = call(capsys, "task", "show", "p")
+    brief = call(capsys, "step", "brief", "p", "y")
     if name == "request":
         assert brief["inputs"]["request"] == shown["request"]
     else:
         assert brief["inputs"]["contract"] == archived(done_contract, "contract", "contract")
-    assert shown["tasks"]["y"]["definition"]["bindings"] == expected
+    assert shown["steps"]["y"]["spec"]["bindings"] == expected
 
 
 def test_b_child_receives_contract_from_the_parents_prerequisite(
@@ -312,12 +312,12 @@ def test_b_child_receives_contract_from_the_parents_prerequisite(
         "b.json", [child("x", inputs=["request", "contract"], outputs=["implementation"])]
     )
     result = split(capsys, "p", "b.json")
-    assert result["tasks"]["x"]["definition"]["bindings"] == {
+    assert result["steps"]["x"]["spec"]["bindings"] == {
         "contract": bind("contract", "contract")
     }
     finish(capsys, "p", "intake")
     done_contract = finish(capsys, "p", "contract")
-    brief = call(capsys, "task", "brief", "p", "x")
+    brief = call(capsys, "step", "brief", "p", "x")
     assert brief["inputs"]["contract"] == archived(done_contract, "contract", "contract")
 
 
@@ -332,7 +332,7 @@ def test_b_child_receives_contract_from_the_parents_prerequisite(
                 child("x", inputs=["request"], outputs=["implementation"]),
                 child("z", "x", inputs=["request", "ghost"], outputs=["z_out"]),
             ],
-            "z needs ['ghost'], which no earlier task produces",
+            "z needs ['ghost'], which no earlier step produces",
             {"z": ["ghost"]},
             id="ghost",
         ),
@@ -341,7 +341,7 @@ def test_b_child_receives_contract_from_the_parents_prerequisite(
                 child("x", inputs=["request"], outputs=["x_out"]),
                 child("y", inputs=["request", "x_out"], outputs=["implementation"]),
             ],
-            "y needs ['x_out'], which no earlier task produces",
+            "y needs ['x_out'], which no earlier step produces",
             {"y": ["x_out"]},
             id="sibling_not_required",
         ),
@@ -355,14 +355,14 @@ def test_c_input_no_one_provides_is_refused(
 ) -> None:
     """Kind: guard. An input no required task produces refuses the split and changes nothing."""
     create(capsys, "p", "host@1")
-    before = call(capsys, "plan", "show", "p")
+    before = call(capsys, "task", "show", "p")
     events = event_count(capsys, "p")
     write_children("c.json", children)
     error = split(capsys, "p", "c.json", code=1)
     assert error["code"] == "workflow_gate"
     assert error["message"] == f"Cannot split impl.impl: {fragment}."
     assert error["metadata"] == {"conflicts": [], "missing_inputs": missing}
-    assert call(capsys, "plan", "show", "p") == before
+    assert call(capsys, "task", "show", "p") == before
     assert event_count(capsys, "p") == events
 
 
@@ -379,14 +379,14 @@ def test_d_explicit_bindings_store_exactly_what_they_say(
     write_children("d.json", file)
     result = split(capsys, "p", "d.json")
     for entry in file:
-        stored = result["tasks"][entry["id"]]["definition"]
+        stored = result["steps"][entry["id"]]["spec"]
         assert stored["bindings"] == entry["bindings"]
         assert stored["requires"] == ["contract", *entry["requires"]]
     done_intake = finish(capsys, "p", "intake")
     done_contract = finish(capsys, "p", "contract")
     done_d1 = finish(capsys, "p", "d1")
     finish(capsys, "p", "d2")
-    brief = call(capsys, "task", "brief", "p", "d2")
+    brief = call(capsys, "step", "brief", "p", "d2")
     assert brief["inputs"] == {
         "request": archived(done_intake, "intake", "request"),
         "contract": archived(done_contract, "contract", "contract"),
@@ -411,18 +411,18 @@ def test_e_chain_resolves_nearest_first_through_siblings(
         ],
     )
     result = split(capsys, "p", "e.json")
-    tasks = result["tasks"]
-    assert tasks["b"]["definition"]["bindings"] == {"a_out": bind("a", "a_out")}
-    assert tasks["c"]["definition"]["bindings"] == {
+    tasks = result["steps"]
+    assert tasks["b"]["spec"]["bindings"] == {"a_out": bind("a", "a_out")}
+    assert tasks["c"]["spec"]["bindings"] == {
         "b_out": bind("b", "b_out"),
         "a_out": bind("a", "a_out"),
     }
-    assert tasks["c"]["definition"]["requires"] == ["contract", "b"]
+    assert tasks["c"]["spec"]["requires"] == ["contract", "b"]
     finish(capsys, "p", "intake")
     finish(capsys, "p", "contract")
     done_a = finish(capsys, "p", "a")
     done_b = finish(capsys, "p", "b")
-    brief = call(capsys, "task", "brief", "p", "c")
+    brief = call(capsys, "step", "brief", "p", "c")
     assert brief["inputs"] == {
         "b_out": archived(done_b, "b", "b_out"),
         "a_out": archived(done_a, "a", "a_out"),
@@ -444,12 +444,12 @@ def test_f_same_children_file_twice_is_unchanged(
     write_children("a.json", a_file())
     write_children("d.json", d_file())
     first = split(capsys, "p", file, reason="same")
-    assert first["tasks"]["impl.impl"]["status"] == "split"
-    shown = call(capsys, "plan", "show", "p")
+    assert first["steps"]["impl.impl"]["status"] == "split"
+    shown = call(capsys, "task", "show", "p")
     events = event_count(capsys, "p")
     second = split(capsys, "p", file, reason="same")
     assert second["outcome"] == "unchanged"
-    assert call(capsys, "plan", "show", "p") == shown
+    assert call(capsys, "task", "show", "p") == shown
     assert event_count(capsys, "p") == events
 
 
@@ -478,12 +478,12 @@ def test_g_parent_binding_beats_a_derived_one_and_open_inputs_are_derived(
         ],
     )
     result = split(capsys, "p", "g.json")
-    assert result["tasks"]["y"]["definition"]["bindings"] == {
+    assert result["steps"]["y"]["spec"]["bindings"] == {
         **PARENT_CONTRACT,
         "x_out": bind("x", "x_out"),
     }
     done_contract, done_x = finish_upstream(capsys)
-    brief = call(capsys, "task", "brief", "p", "y")
+    brief = call(capsys, "step", "brief", "p", "y")
     assert brief["inputs"] == {
         "contract": archived(done_contract, "contract", "contract"),
         "x_out": archived(done_x, "x", "x_out"),
@@ -510,9 +510,9 @@ def test_g_explicit_child_binding_beats_the_parents(
         ],
     )
     result = split(capsys, "p", "g.json")
-    assert result["tasks"]["y"]["definition"]["bindings"] == {"contract": bind("x", "contract")}
+    assert result["steps"]["y"]["spec"]["bindings"] == {"contract": bind("x", "contract")}
     _, done_x = finish_upstream(capsys)
-    brief = call(capsys, "task", "brief", "p", "y")
+    brief = call(capsys, "step", "brief", "p", "y")
     assert brief["inputs"] == {"contract": archived(done_x, "x", "contract")}
 
 
@@ -536,12 +536,12 @@ def test_g_parent_map_is_copied_whole_including_undeclared_names(
         ],
     )
     result = split(capsys, "p", "g.json")
-    assert result["tasks"]["y"]["definition"]["bindings"] == {
+    assert result["steps"]["y"]["spec"]["bindings"] == {
         **PARENT_CONTRACT,
         "x_out": bind("x", "x_out"),
     }
     _, done_x = finish_upstream(capsys)
-    brief = call(capsys, "task", "brief", "p", "y")
+    brief = call(capsys, "step", "brief", "p", "y")
     assert brief["inputs"] == {"x_out": archived(done_x, "x", "x_out")}
 
 
@@ -553,17 +553,17 @@ def test_h_a_gate_in_front_of_the_parent_is_transparent_to_the_search(
 ) -> None:
     """Kind: new. D-010: `impl.impl` requires the gate; `contract` behind it is still found."""
     create(capsys, "p", "host-gated@1", "--hitl")
-    shown = call(capsys, "plan", "show", "p")
+    shown = call(capsys, "task", "show", "p")
     assert "ok" in shown["gates"]
-    assert "ok" in shown["tasks"]["impl.impl"]["definition"]["requires"]
-    assert "contract" not in shown["tasks"]["impl.impl"]["definition"]["requires"]
+    assert "ok" in shown["steps"]["impl.impl"]["spec"]["requires"]
+    assert "contract" not in shown["steps"]["impl.impl"]["spec"]["requires"]
     write_children("h.json", [child("x", inputs=["contract"], outputs=["implementation"])])
     result = split(capsys, "p", "h.json")
-    assert result["tasks"]["x"]["definition"]["bindings"] == {
+    assert result["steps"]["x"]["spec"]["bindings"] == {
         "contract": bind("contract", "contract")
     }
     finish(capsys, "p", "intake")
     done_contract = finish(capsys, "p", "contract")
     call(capsys, "decision", "resolve", "p", "ok", "approved", "--yes")
-    brief = call(capsys, "task", "brief", "p", "x")
+    brief = call(capsys, "step", "brief", "p", "x")
     assert brief["inputs"]["contract"] == archived(done_contract, "contract", "contract")

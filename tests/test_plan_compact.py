@@ -14,7 +14,7 @@ import pytest
 from conftest import install_feature_tdd
 from pydantic import TypeAdapter
 
-from orca_planner.bounded_context.planning.domain.entities.plan import Plan
+from orca_planner.bounded_context.planning.domain.entities.task import Task
 from orca_planner.interfaces.cli.app import run
 from orca_planner.interfaces.cli.bootstrap import make_storage
 
@@ -69,7 +69,7 @@ nodes:
 """
 
 PLAN_ID = "csv"
-_ADAPTER: TypeAdapter[Plan] = TypeAdapter(Plan)
+_ADAPTER: TypeAdapter[Task] = TypeAdapter(Task)
 
 
 @pytest.fixture(autouse=True)
@@ -89,7 +89,7 @@ def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Path("request.md").write_text("Add CSV import. Empty files import 0 rows.")
     for name, text in (("build", BUILD), ("check", CHECK), ("ship", SHIP)):
         Path(f"{name}.yaml").write_text(text)
-        assert run(["step", "create", name, "--from", f"{name}.yaml", "--yes", "--json"]) == 0
+        assert run(["step-definition", "create", name, "--from", f"{name}.yaml", "--yes", "--json"]) == 0
     Path("w.yaml").write_text(LOOP)
     assert run(["workflow", "create", "fix-loop", "--from", "w.yaml", "--yes", "--json"]) == 0
 
@@ -110,46 +110,46 @@ def create_plan(capsys: pytest.CaptureFixture[str], hitl: str, *store: str) -> A
 
 def attempt(capsys: pytest.CaptureFixture[str], key: str, n: int, *options: str) -> None:
     plan = call(
-        capsys, *options, "task", "claim", PLAN_ID, key, f"{key}-{n}", "--worker", "w", "--yes"
+        capsys, *options, "step", "claim", PLAN_ID, key, f"{key}-{n}", "--worker", "w", "--yes"
     )
-    definition = plan["tasks"][key]["definition"]
+    definition = plan["steps"][key]["spec"]
     payload = {
         "outputs": {name: f"artifacts/{key}/{name}" for name in definition["outputs"]},
         "criteria": {check: f"logs/{key}.txt" for check in definition["criteria"]},
     }
     path = Path(f"{key}.{n}.evidence.json")
     path.write_text(json.dumps(payload))
-    call(capsys, *options, "task", "complete", PLAN_ID, key, f"{key}-{n}", str(path), "--yes")
+    call(capsys, *options, "step", "complete", PLAN_ID, key, f"{key}-{n}", str(path), "--yes")
 
 
 def plan_file(store: Path | None = None) -> Path:
     root = store if store is not None else Path(".orca-planner")
-    return root / "plans" / PLAN_ID / "plan.json"
+    return root / "tasks" / PLAN_ID / "task.json"
 
 
-def load(store: Path | None = None) -> Plan:
+def load(store: Path | None = None) -> Task:
     storage = make_storage("file", store if store is not None else Path(".orca-planner"))
 
-    async def find() -> Plan:
+    async def find() -> Task:
         async with storage.write() as repository:
-            plan = await repository.find(PLAN_ID)
+            plan = await repository.find_task(PLAN_ID)
             assert plan is not None
             return plan
 
     return asyncio.run(find())
 
 
-def save(plan: Plan, store: Path | None = None) -> None:
+def save(plan: Task, store: Path | None = None) -> None:
     storage = make_storage("file", store if store is not None else Path(".orca-planner"))
 
     async def put() -> None:
         async with storage.write() as repository:
-            await repository.save(plan)
+            await repository.save_task(plan)
 
     asyncio.run(put())
 
 
-def full_dump(plan: Plan) -> str:
+def full_dump(plan: Task) -> str:
     return _ADAPTER.dump_json(plan, indent=2).decode()
 
 
@@ -260,9 +260,9 @@ def test_non_default_values_are_kept(capsys: pytest.CaptureFixture[str]) -> None
     looped_plan(capsys)
     plan = load()
     raw = json.loads(plan_file().read_text())
-    assert len(raw["tasks"]["impl"]["attempts"]) == 2
-    assert raw["tasks"]["impl"]["definition"]["outputs"] == ["integration_branch"]
-    assert raw["tasks"]["verify"]["definition"]["requires"] == ["impl"]
+    assert len(raw["steps"]["impl"]["attempts"]) == 2
+    assert raw["steps"]["impl"]["spec"]["outputs"] == ["integration_branch"]
+    assert raw["steps"]["verify"]["spec"]["requires"] == ["impl"]
     assert raw["gates"]["pass"]["loops"] == {"fail": ["impl"]}
     assert raw["gates"]["pass"]["branches"] == {"pass": ["ship"], "fail": []}
     assert load() == plan
@@ -279,9 +279,9 @@ def test_show_json_is_identical_for_full_and_compact_files(
     plan_file(compact_store).write_text(plan_file(full_store).read_text())
     save(load(compact_store), compact_store)
     plan_file(full_store).write_text(full_dump(plan))
-    run(["--store", str(full_store), "plan", "show", PLAN_ID, "--json"])
+    run(["--store", str(full_store), "task", "show", PLAN_ID, "--json"])
     full_out = capsys.readouterr().out
-    run(["--store", str(compact_store), "plan", "show", PLAN_ID, "--json"])
+    run(["--store", str(compact_store), "task", "show", PLAN_ID, "--json"])
     compact_out = capsys.readouterr().out
     assert full_out == compact_out
     assert json.loads(full_out)["result"]["id"] == PLAN_ID
@@ -309,15 +309,15 @@ def test_explicit_empty_exports_and_bindings_round_trip(
     create_plan(capsys, "--no-hitl")
     plan = load()
     plan.exports = {}
-    first = next(iter(plan.tasks.values()))
-    first.definition = dataclasses.replace(first.definition, bindings={})
+    first = next(iter(plan.steps.values()))
+    first.spec = dataclasses.replace(first.spec, bindings={})
     save(plan)
     raw = json.loads(plan_file().read_text())
     assert raw["exports"] == {}
-    assert raw["tasks"][first.definition.id]["definition"]["bindings"] == {}
+    assert raw["steps"][first.spec.id]["spec"]["bindings"] == {}
     reloaded = load()
     assert reloaded.exports == {}
-    assert reloaded.tasks[first.definition.id].definition.bindings == {}
+    assert reloaded.steps[first.spec.id].spec.bindings == {}
     assert reloaded == plan
 
 
@@ -332,6 +332,6 @@ def test_split_tasks_and_gate_with_loops_round_trip_equal(
     assert reloaded == plan
     assert reloaded.gates["pass"].loops == plan.gates["pass"].loops
     assert plan.gates["pass"].loops
-    assert {k: t.attempts for k, t in reloaded.tasks.items()} == {
-        k: t.attempts for k, t in plan.tasks.items()
+    assert {k: t.attempts for k, t in reloaded.steps.items()} == {
+        k: t.attempts for k, t in plan.steps.items()
     }

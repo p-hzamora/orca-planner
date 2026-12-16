@@ -36,14 +36,14 @@ class Workflow:
             "requires": deps,
         }
         return self.call(
-            "task", "put", "csv", self.file(task + ".json", content), "--yes", code=code
+            "step", "put", "csv", self.file(task + ".json", content), "--yes", code=code
         )
 
     def seal(self) -> dict[str, Any]:
         self.put("parser")
         self.put("fixtures")
         self.put("import", "parser", "fixtures")
-        return self.call("plan", "seal", "csv", "--yes")
+        return self.call("task", "seal", "csv", "--yes")
 
 
 @pytest.fixture
@@ -55,27 +55,27 @@ def flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Workflow:
 
 def test_seal_validate_and_resume(flow: Workflow) -> None:
     flow.put("import", "missing")
-    assert "missing" in flow.call("plan", "seal", "csv", "--yes", code=1)["message"]
+    assert "missing" in flow.call("task", "seal", "csv", "--yes", code=1)["message"]
     flow.put("import", "parser")
     flow.put("parser", "import")
-    assert "parser" in flow.call("plan", "seal", "csv", "--yes", code=1)["message"]
+    assert "parser" in flow.call("task", "seal", "csv", "--yes", code=1)["message"]
     result = flow.seal()
     assert result["ready"] == ["parser", "fixtures"]
-    result = flow.call("plan", "show", "csv")
-    assert result["tasks"]["import"]["blockers"] == ["parser", "fixtures"]
+    result = flow.call("task", "show", "csv")
+    assert result["steps"]["import"]["blockers"] == ["parser", "fixtures"]
     assert flow.put("other", code=1)["code"] == "workflow_gate"
 
 
 def test_executor_brief_contains_full_context(flow: Workflow) -> None:
     flow.put("parser")
-    assert flow.call("task", "brief", "csv", "parser", code=1)["code"] == "workflow_gate"
+    assert flow.call("step", "brief", "csv", "parser", code=1)["code"] == "workflow_gate"
     flow.seal()
-    brief = flow.call("task", "brief", "csv", "parser")
+    brief = flow.call("step", "brief", "csv", "parser")
     assert brief["request"] == "Add CSV import"
     assert brief["content"].startswith("# parser: Implement parser")
-    assert brief["task"]["outputs"] == ["parser.py"]
+    assert brief["step"]["outputs"] == ["parser.py"]
     assert brief["upstream_outputs"] == {}
-    assert flow.call("task", "brief", "csv", "import", code=1)["code"] == "workflow_gate"
+    assert flow.call("step", "brief", "csv", "import", code=1)["code"] == "workflow_gate"
 
 
 def finish(flow: Workflow, task: str, assignment: str) -> dict[str, Any]:
@@ -84,23 +84,23 @@ def finish(flow: Workflow, task: str, assignment: str) -> dict[str, Any]:
         "criteria": {"passes smoke test": "log/ok"},
     }
     return flow.call(
-        "task", "complete", "csv", task, assignment, flow.file("evidence.json", payload), "--yes"
+        "step", "complete", "csv", task, assignment, flow.file("evidence.json", payload), "--yes"
     )
 
 
 def test_lifecycle_and_upstream_evidence(flow: Workflow) -> None:
     flow.seal()
-    flow.call("task", "claim", "csv", "parser", "one", "--worker", "worker A", "--yes")
-    flow.call("task", "claim", "csv", "parser", "two", "--worker", "worker B", "--yes", code=1)
-    flow.call("task", "fail", "csv", "parser", "one", "parser crashed", "--yes")
-    assert flow.call("plan", "show", "csv")["ready"] == ["fixtures"]
-    flow.call("task", "retry", "csv", "parser", "one", "--yes")
-    flow.call("task", "claim", "csv", "parser", "retry", "--worker", "worker C", "--yes")
-    flow.call("task", "fail", "csv", "parser", "one", "stale report", "--yes", code=1)
+    flow.call("step", "claim", "csv", "parser", "one", "--worker", "worker A", "--yes")
+    flow.call("step", "claim", "csv", "parser", "two", "--worker", "worker B", "--yes", code=1)
+    flow.call("step", "fail", "csv", "parser", "one", "parser crashed", "--yes")
+    assert flow.call("task", "show", "csv")["ready"] == ["fixtures"]
+    flow.call("step", "retry", "csv", "parser", "one", "--yes")
+    flow.call("step", "claim", "csv", "parser", "retry", "--worker", "worker C", "--yes")
+    flow.call("step", "fail", "csv", "parser", "one", "stale report", "--yes", code=1)
     finish(flow, "parser", "retry")
-    flow.call("task", "claim", "csv", "fixtures", "fx", "--worker", "worker B", "--yes")
+    flow.call("step", "claim", "csv", "fixtures", "fx", "--worker", "worker B", "--yes")
     assert finish(flow, "fixtures", "fx")["ready"] == ["import"]
-    brief = flow.call("task", "brief", "csv", "import")
+    brief = flow.call("step", "brief", "csv", "import")
     assert brief["upstream_outputs"] == {
         key: {key + ".py": f"artifact/{key}.py"} for key in ["fixtures", "parser"]
     }
@@ -121,7 +121,7 @@ def test_two_processes_race_for_one_assignment(flow: Workflow) -> None:
                 "orca_planner",
                 "--store",
                 flow.db,
-                "task",
+                "step",
                 "claim",
                 "csv",
                 "parser",
@@ -137,4 +137,4 @@ def test_two_processes_race_for_one_assignment(flow: Workflow) -> None:
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(claim, ("left", "right"))) == [0, 1]
-    assert len(flow.call("plan", "show", "csv")["tasks"]["parser"]["attempts"]) == 1
+    assert len(flow.call("task", "show", "csv")["steps"]["parser"]["attempts"]) == 1

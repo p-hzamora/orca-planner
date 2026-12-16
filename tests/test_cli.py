@@ -62,7 +62,7 @@ def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     Path("request.md").write_text("Add CSV import in src/importer.py. Empty files import 0 rows.")
     for name, text in (("build", BUILD), ("check", CHECK)):
         Path(f"{name}.yaml").write_text(text)
-        assert run(["step", "create", name, "--from", f"{name}.yaml", "--yes", "--json"]) == 0
+        assert run(["step-definition", "create", name, "--from", f"{name}.yaml", "--yes", "--json"]) == 0
 
 
 def call(capsys: pytest.CaptureFixture[str], *args: str, code: int = 0) -> Any:
@@ -73,11 +73,12 @@ def call(capsys: pytest.CaptureFixture[str], *args: str, code: int = 0) -> Any:
 
 
 def create(capsys: pytest.CaptureFixture[str], *options: str, code: int = 0) -> Any:
-    return call(capsys, "plan", "create", "csv", "request.md", *options, "--yes", code=code)
+    made = call(capsys, "plan", "create", "csv", "request.md", *options, "--yes", code=code)
+    return call(capsys, "task", "show", "csv") if code == 0 else made
 
 
 def evidence(plan: dict[str, Any], key: str, **values: str) -> str:
-    definition = plan["tasks"][key]["definition"]
+    definition = plan["steps"][key]["spec"]
     payload = {
         "outputs": {
             name: values.get(name, f"artifacts/{key}/{name}") for name in definition["outputs"]
@@ -90,9 +91,9 @@ def evidence(plan: dict[str, Any], key: str, **values: str) -> str:
 
 
 def finish(capsys: pytest.CaptureFixture[str], key: str, **values: str) -> Any:
-    plan = call(capsys, "task", "claim", "csv", key, f"{key}-1", "--worker", "w", "--yes")
+    plan = call(capsys, "step", "claim", "csv", key, f"{key}-1", "--worker", "w", "--yes")
     return call(
-        capsys, "task", "complete", "csv", key, f"{key}-1", evidence(plan, key, **values), "--yes"
+        capsys, "step", "complete", "csv", key, f"{key}-1", evidence(plan, key, **values), "--yes"
     )
 
 
@@ -105,7 +106,7 @@ def test_the_human_in_the_loop_choice_is_required() -> None:
     assert process.returncode == 2
     assert json.loads(process.stdout)["error"]["code"] == "invalid_usage"
     assert "--hitl" in json.loads(process.stdout)["error"]["message"]
-    assert not Path(".orca-planner/plans").exists()
+    assert not Path(".orca-planner/tasks").exists()
 
 
 def test_feature_tdd_runs_to_review_without_a_human(capsys: pytest.CaptureFixture[str]) -> None:
@@ -114,15 +115,15 @@ def test_feature_tdd_runs_to_review_without_a_human(capsys: pytest.CaptureFixtur
     assert plan["params"] == {"merge_request": "true"}
     assert plan["ready"] == ["intake"]
     assert plan["gates"]["deliver"]["resolution"] == "mr"
-    assert plan["tasks"]["merge"]["status"] == "skipped"
+    assert plan["steps"]["merge"]["status"] == "skipped"
     finish(capsys, "intake", acceptance_criteria="Empty files import 0 rows.")
     for key in ("specify", "design", "plan", "contract"):
         finish(capsys, key)
-    assert call(capsys, "plan", "show", "csv")["ready"] == ["tests", "impl"]
+    assert call(capsys, "task", "show", "csv")["ready"] == ["tests", "impl"]
     finish(capsys, "tests")
     finish(capsys, "impl")
     finish(capsys, "integrate")
-    brief = call(capsys, "task", "brief", "csv", "verify")
+    brief = call(capsys, "step", "brief", "csv", "verify")
     assert brief["inputs"] == {
         "integration_branch": "artifacts/integrate/integration_branch",
         "acceptance_criteria": "Empty files import 0 rows.",
@@ -136,39 +137,39 @@ def test_feature_tdd_runs_to_review_without_a_human(capsys: pytest.CaptureFixtur
     assert after["gates"]["approve"]["resolution"] == "approved"
     assert sorted(after["ready"]) == ["conclude", "docs"]
     finish(capsys, "docs")
-    assert call(capsys, "plan", "show", "csv")["ready"] == ["conclude"]
+    assert call(capsys, "task", "show", "csv")["ready"] == ["conclude"]
     finish(capsys, "conclude")
     done = finish(capsys, "mr")
     assert done["next_step"] == "review"
-    assert call(capsys, "instructions", "csv")["steps"][0]["kind"] == "done"
+    assert call(capsys, "instructions", "csv")["actions"][0]["kind"] == "done"
 
 
 def test_completion_needs_every_declared_output(capsys: pytest.CaptureFixture[str]) -> None:
     create(capsys, "--workflow", "feature-tdd", "--no-hitl")
-    plan = call(capsys, "task", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
+    plan = call(capsys, "step", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
     payload = json.loads(Path(evidence(plan, "intake")).read_text())
     del payload["outputs"]["requested_cases"]
     Path("partial.json").write_text(json.dumps(payload))
-    error = call(capsys, "task", "complete", "csv", "intake", "a1", "partial.json", "--yes", code=1)
+    error = call(capsys, "step", "complete", "csv", "intake", "a1", "partial.json", "--yes", code=1)
     assert error["code"] == "workflow_gate"
     assert "requested_cases" in error["message"]
 
 
 def test_evidence_can_be_given_as_options(capsys: pytest.CaptureFixture[str]) -> None:
     create(capsys, "--workflow", "feature-tdd", "--no-hitl")
-    call(capsys, "task", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
-    brief = call(capsys, "task", "brief", "csv", "intake")["content"]
+    call(capsys, "step", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
+    brief = call(capsys, "step", "brief", "csv", "intake")["content"]
     assert "1. every acceptance criterion is observable" in brief
     outputs = [f"--output={name}=docs/{name}.md" for name in ("request", "acceptance_criteria")]
     checks = ["--check", "1=AC1-AC3 name a command", "--check", "2=cases.md lists 3 cases"]
     error = call(
-        capsys, "task", "complete", "csv", "intake", "a1", *outputs, *checks, "--yes", code=1
+        capsys, "step", "complete", "csv", "intake", "a1", *outputs, *checks, "--yes", code=1
     )
     assert error["code"] == "workflow_gate"
     assert error["metadata"] == {"missing": ["requested_cases"], "unexpected": []}
     plan = call(
         capsys,
-        "task",
+        "step",
         "complete",
         "csv",
         "intake",
@@ -181,7 +182,7 @@ def test_evidence_can_be_given_as_options(capsys: pytest.CaptureFixture[str]) ->
         "the paths in scope are named=src/importer.py",
         "--yes",
     )
-    evidence = plan["tasks"]["intake"]["attempts"][-1]["evidence"]
+    evidence = plan["steps"]["intake"]["attempts"][-1]["evidence"]
     assert evidence["outputs"]["requested_cases"] == "docs/cases.md"
     assert evidence["criteria"] == {
         "every acceptance criterion is observable": "AC1-AC3 name a command",
@@ -192,11 +193,11 @@ def test_evidence_can_be_given_as_options(capsys: pytest.CaptureFixture[str]) ->
 
 def test_options_are_laid_over_the_evidence_file(capsys: pytest.CaptureFixture[str]) -> None:
     plan = create(capsys, "--workflow", "feature-tdd", "--no-hitl")
-    call(capsys, "task", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
+    call(capsys, "step", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
     path = evidence(plan, "intake")
     done = call(
         capsys,
-        "task",
+        "step",
         "complete",
         "csv",
         "intake",
@@ -206,7 +207,7 @@ def test_options_are_laid_over_the_evidence_file(capsys: pytest.CaptureFixture[s
         "3=src/importer.py",
         "--yes",
     )
-    criteria = done["tasks"]["intake"]["attempts"][-1]["evidence"]["criteria"]
+    criteria = done["steps"]["intake"]["attempts"][-1]["evidence"]["criteria"]
     assert criteria["the paths in scope are named"] == "src/importer.py"
     assert criteria["every requested test case is listed"] == "logs/intake.txt"
 
@@ -216,7 +217,7 @@ def test_options_are_laid_over_the_evidence_file(capsys: pytest.CaptureFixture[s
     [
         ("--check=4=x", "not a check"),
         ("--check=no such check=x", "not a check"),
-        ("--output=report=x", "this task has"),
+        ("--output=report=x", "this step has"),
         ("--output", "KEY=VALUE"),
     ],
 )
@@ -224,17 +225,17 @@ def test_unknown_evidence_options_are_refused(
     capsys: pytest.CaptureFixture[str], option: str, fragment: str
 ) -> None:
     create(capsys, "--workflow", "feature-tdd", "--no-hitl")
-    call(capsys, "task", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
+    call(capsys, "step", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
     args = [option, "no-equals"] if option == "--output" else [option]
-    error = call(capsys, "task", "complete", "csv", "intake", "a1", *args, "--yes", code=2)
+    error = call(capsys, "step", "complete", "csv", "intake", "a1", *args, "--yes", code=2)
     assert error["code"] == "invalid_usage"
     assert fragment in error["message"]
 
 
 def test_completion_needs_a_file_or_options(capsys: pytest.CaptureFixture[str]) -> None:
     create(capsys, "--workflow", "feature-tdd", "--no-hitl")
-    call(capsys, "task", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
-    error = call(capsys, "task", "complete", "csv", "intake", "a1", "--yes", code=2)
+    call(capsys, "step", "claim", "csv", "intake", "a1", "--worker", "w", "--yes")
+    error = call(capsys, "step", "complete", "csv", "intake", "a1", "--yes", code=2)
     assert error["code"] == "invalid_usage"
 
 
@@ -250,28 +251,28 @@ def test_a_person_approves_and_settles_open_decisions(capsys: pytest.CaptureFixt
     finish(capsys, "impl")
     after = finish(capsys, "verify")
     assert after["gates"]["ok"]["resolution"] is None
-    steps = {s["node"]: s for s in call(capsys, "instructions", "csv")["steps"]}
+    steps = {s["node"]: s for s in call(capsys, "instructions", "csv")["actions"]}
     assert steps["ok"]["kind"] == "approve"
     call(capsys, "decision", "resolve", "csv", "ok", "approved", "--yes")
-    steps = {s["node"]: s for s in call(capsys, "instructions", "csv")["steps"]}
+    steps = {s["node"]: s for s in call(capsys, "instructions", "csv")["actions"]}
     assert steps["deliver"]["options"] == {"mr": ["mr"], "direct": ["merge"]}
     resolved = call(capsys, "decision", "resolve", "csv", "deliver", "direct", "--yes")
     assert resolved["ready"] == ["merge"]
 
 
 def test_plan_list_shows_progress_and_waiting_gates(capsys: pytest.CaptureFixture[str]) -> None:
-    assert call(capsys, "plan", "list") == {"plans": []}
+    assert call(capsys, "task", "list") == {"tasks": []}
     Path("w.yaml").write_text(REVIEW)
     call(capsys, "workflow", "create", "review", "--from", "w.yaml", "--yes")
     create(capsys, "--workflow", "review", "--hitl")
     finish(capsys, "impl")
     finish(capsys, "verify")
-    [plan] = call(capsys, "plan", "list")["plans"]
+    [plan] = call(capsys, "task", "list")["tasks"]
     assert (plan["id"], plan["workflow"], plan["hitl"]) == ("csv", "review@1", True)
     assert plan["statuses"] == {"completed": 2, "pending": 1, "skipped": 1}
     assert (plan["ready"], plan["waiting"]) == ([], ["ok"])
     call(capsys, "decision", "resolve", "csv", "ok", "approved", "--yes")
-    [plan] = call(capsys, "plan", "list")["plans"]
+    [plan] = call(capsys, "task", "list")["tasks"]
     assert (plan["ready"], plan["waiting"]) == (["mr"], [])
 
 
@@ -289,7 +290,7 @@ def test_parameters_choose_the_branch(capsys: pytest.CaptureFixture[str]) -> Non
         capsys, "--workflow", "feature-tdd", "--no-hitl", "--param", "merge_request=false"
     )
     assert plan["gates"]["deliver"]["resolution"] == "direct"
-    assert plan["tasks"]["mr"]["status"] == "skipped"
+    assert plan["steps"]["mr"]["status"] == "skipped"
     unknown = call(
         capsys, "plan", "create", "x", "request.md", "--workflow", "feature-tdd", "--no-hitl",
         "--param", "speed=fast", "--yes", code=1,
@@ -306,13 +307,16 @@ def test_plans_pin_their_workflow_version(capsys: pytest.CaptureFixture[str]) ->
     Path("w.yaml").write_text(REVIEW)
     call(capsys, "workflow", "create", "review", "--from", "w.yaml", "--yes")
     create(capsys, "--workflow", "review", "--no-hitl")
-    assert create(capsys, "--workflow", "review", "--no-hitl")["outcome"] == "unchanged"
+    again = call(
+        capsys, "plan", "create", "csv", "request.md", "--workflow", "review", "--no-hitl", "--yes"
+    )
+    assert again["outcome"] == "unchanged"
     assert create(capsys, "--workflow", "review", "--hitl", code=1)["code"] == "plan_exists"
-    assert call(capsys, "workflow", "show", "review")["pinned_by"] == ["plan:csv"]
+    assert call(capsys, "workflow", "show", "review")["pinned_by"] == ["task:csv"]
     Path("w.yaml").write_text(REVIEW.replace("Build, check", "Build, then check"))
     edited = call(capsys, "workflow", "edit", "review", "--from", "w.yaml", "--yes")
     assert (edited["outcome"], edited["workflow"]["version"]) == ("versioned", 2)
-    assert call(capsys, "plan", "show", "csv")["workflow"] == "review@1"
+    assert call(capsys, "task", "show", "csv")["workflow"] == "review@1"
 
 
 def test_manual_plans_still_decompose_by_hand(capsys: pytest.CaptureFixture[str]) -> None:
@@ -331,7 +335,7 @@ def test_an_agent_decides_from_the_decision_brief(capsys: pytest.CaptureFixture[
     assert "waiting on" in early["message"]
     finish(capsys, "impl", integration_branch="feat/csv")
     finish(capsys, "verify", conclusion="all green")
-    steps = {s["node"]: s for s in call(capsys, "instructions", "csv")["steps"]}
+    steps = {s["node"]: s for s in call(capsys, "instructions", "csv")["actions"]}
     assert steps["deliver"]["commands"][0] == "orca-planner decision brief csv deliver --json"
     brief = call(capsys, "decision", "brief", "csv", "deliver")
     assert brief["branches"] == {"mr": ["mr"], "direct": ["merge"]}
@@ -348,7 +352,7 @@ def test_an_agent_decides_from_the_decision_brief(capsys: pytest.CaptureFixture[
     )  # fmt: skip
     assert done["gates"]["deliver"]["reason"] == "The project merges straight to main."
     assert done["ready"] == ["merge"]
-    [event] = [e for e in call(capsys, "plan", "events", "csv")["events"] if e["kind"] == "decided"]
+    [event] = [e for e in call(capsys, "task", "events", "csv")["events"] if e["kind"] == "decided"]
     assert event["detail"]["by"] == "agent"
 
 
@@ -391,13 +395,13 @@ nodes:
 
 
 def attempt(capsys: pytest.CaptureFixture[str], key: str, n: int) -> Any:
-    plan = call(capsys, "task", "claim", "csv", key, f"{key}-{n}", "--worker", "w", "--yes")
-    return call(capsys, "task", "complete", "csv", key, f"{key}-{n}", evidence(plan, key), "--yes")
+    plan = call(capsys, "step", "claim", "csv", key, f"{key}-{n}", "--worker", "w", "--yes")
+    return call(capsys, "step", "complete", "csv", key, f"{key}-{n}", evidence(plan, key), "--yes")
 
 
 def test_a_failing_check_loops_back_to_the_build(capsys: pytest.CaptureFixture[str]) -> None:
     Path("ship.yaml").write_text(SHIP)
-    call(capsys, "step", "create", "ship", "--from", "ship.yaml", "--yes")
+    call(capsys, "step-definition", "create", "ship", "--from", "ship.yaml", "--yes")
     Path("w.yaml").write_text(LOOP)
     shown = call(capsys, "workflow", "create", "fix-loop", "--from", "w.yaml", "--yes")
     assert shown["workflow"]["nodes"]["pass"]["max_loops"] == 2
@@ -410,7 +414,7 @@ def test_a_failing_check_loops_back_to_the_build(capsys: pytest.CaptureFixture[s
     )
     attempt(capsys, "impl", 1)
     attempt(capsys, "verify", 1)
-    steps = {s["node"]: s for s in call(capsys, "instructions", "csv")["steps"]}
+    steps = {s["node"]: s for s in call(capsys, "instructions", "csv")["actions"]}
     assert steps["pass"]["options"] == {"pass": ["ship"], "fail": ["impl"]}
     content = call(capsys, "decision", "brief", "csv", "pass")["content"]
     assert "- `fail` when a test fails and the build needs a fix. Goes back to impl" in content
@@ -420,10 +424,10 @@ def test_a_failing_check_loops_back_to_the_build(capsys: pytest.CaptureFixture[s
     assert looped["ready"] == ["impl"]
     assert looped["gates"]["pass"]["resolution"] is None
     assert looped["gates"]["pass"]["rounds"] == 1
-    assert looped["tasks"]["verify"]["status"] == "pending"
+    assert looped["steps"]["verify"]["status"] == "pending"
     again = call(capsys, "decision", "resolve", "csv", "pass", "fail", "--reason", why, "--yes")
     assert again["gates"]["pass"]["rounds"] == 1  # the same call twice loops once
-    events = call(capsys, "plan", "events", "csv")["events"]
+    events = call(capsys, "task", "events", "csv")["events"]
     [loop] = [e for e in events if e["kind"] == "looped"]
     assert loop["detail"] == {
         "branch": "fail",
@@ -450,7 +454,7 @@ def test_a_failing_check_loops_back_to_the_build(capsys: pytest.CaptureFixture[s
 
 def test_only_labelled_gate_branches_may_loop(capsys: pytest.CaptureFixture[str]) -> None:
     Path("ship.yaml").write_text(SHIP)
-    call(capsys, "step", "create", "ship", "--from", "ship.yaml", "--yes")
+    call(capsys, "step-definition", "create", "ship", "--from", "ship.yaml", "--yes")
     bad = LOOP.replace(
         "    pass -->|fail| impl\n", "    pass -->|fail| ship\n    verify --> impl\n"
     )
@@ -477,7 +481,7 @@ def test_a_person_can_reject_an_approval(capsys: pytest.CaptureFixture[str]) -> 
     create(capsys, "--workflow", "review", "--hitl")
     finish(capsys, "impl")
     finish(capsys, "verify")
-    steps = {s["node"]: s for s in call(capsys, "instructions", "csv")["steps"]}
+    steps = {s["node"]: s for s in call(capsys, "instructions", "csv")["actions"]}
     assert steps["ok"]["options"] == {"approved": ["deliver"], "rejected": ["impl"]}
     rejected = call(capsys, "decision", "resolve", "csv", "ok", "rejected", "--yes")
     assert rejected["ready"] == ["impl"]

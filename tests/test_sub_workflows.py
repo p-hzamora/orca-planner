@@ -197,16 +197,17 @@ def has(found: list[tuple[str | None, str]], node: str, message: str) -> bool:
 
 def create(capsys: pytest.CaptureFixture[str], plan: str, workflow: str, *extra: str) -> Any:
     mode = () if "--hitl" in extra else ("--no-hitl",)
-    return call(
+    call(
         capsys, "plan", "create", plan, "request.md", "--workflow", workflow, *mode, *extra, "--yes"
     )
+    return call(capsys, "task", "show", plan)
 
 
 def finish(capsys: pytest.CaptureFixture[str], plan: str, key: str) -> Any:
-    shown = call(capsys, "plan", "show", plan)["tasks"][key]
+    shown = call(capsys, "task", "show", plan)["steps"][key]
     attempt = f"{key}-{len(shown['attempts']) + 1}"
-    definition = shown["definition"]
-    call(capsys, "task", "claim", plan, key, attempt, "--worker", "w", "--yes")
+    definition = shown["spec"]
+    call(capsys, "step", "claim", plan, key, attempt, "--worker", "w", "--yes")
     outputs: dict[str, str] = {}
     for name in definition["outputs"]:
         path = Path(f"artifacts/{plan}/{key}/{name}.md")
@@ -216,11 +217,11 @@ def finish(capsys: pytest.CaptureFixture[str], plan: str, key: str) -> Any:
     Path("evidence.json").write_text(
         json.dumps({"outputs": outputs, "criteria": dict.fromkeys(definition["criteria"], "ok")})
     )
-    return call(capsys, "task", "complete", plan, key, attempt, "evidence.json", "--yes")
+    return call(capsys, "step", "complete", plan, key, attempt, "evidence.json", "--yes")
 
 
 def archived(plan_result: dict[str, Any], key: str, output: str) -> str:
-    return str(plan_result["tasks"][key]["attempts"][-1]["evidence"]["outputs"][output])
+    return str(plan_result["steps"][key]["attempts"][-1]["evidence"]["outputs"][output])
 
 
 def lines(mermaid: str) -> set[str]:
@@ -250,26 +251,26 @@ def test_t1_sub_workflow_node_expands_into_prefixed_wired_tasks(
     call(capsys, "workflow", "validate", "inner@1")
 
     plan = create(capsys, "p", "outer@1")
-    tasks = plan["tasks"]
+    tasks = plan["steps"]
     assert set(tasks) == {
         "intake", "build.spec", "build.mk", "build.use", "build.check", "build.side", "close",
     }  # fmt: skip
     assert set(plan["gates"]) == {"build.ok"}
-    assert tasks["build.spec"]["definition"]["requires"] == ["intake"]
-    assert tasks["build.mk"]["definition"]["requires"] == ["build.spec"]
-    assert tasks["build.side"]["definition"]["requires"] == ["build.spec"]
+    assert tasks["build.spec"]["spec"]["requires"] == ["intake"]
+    assert tasks["build.mk"]["spec"]["requires"] == ["build.spec"]
+    assert tasks["build.side"]["spec"]["requires"] == ["build.spec"]
     assert plan["gates"]["build.ok"]["requires"] == ["build.check"]
-    assert sorted(tasks["close"]["definition"]["requires"]) == ["build.ok", "build.side"]
-    assert tasks["close"]["definition"]["bindings"] == {"y": {"task": "build.use", "output": "y"}}
+    assert sorted(tasks["close"]["spec"]["requires"]) == ["build.ok", "build.side"]
+    assert tasks["close"]["spec"]["bindings"] == {"y": {"step": "build.use", "output": "y"}}
     assert plan["ready"] == ["intake"]
     assert finish(capsys, "p", "intake")["ready"] == ["build.spec"]
     assert sorted(finish(capsys, "p", "build.spec")["ready"]) == ["build.mk", "build.side"]
     finish_all(capsys, "p", ["build.mk", "build.use", "build.check"])
-    shown = call(capsys, "plan", "show", "p")
+    shown = call(capsys, "task", "show", "p")
     assert shown["gates"]["build.ok"]["resolution"] == "approved"
     after = finish(capsys, "p", "build.side")
     assert after["ready"] == ["close"]
-    assert call(capsys, "plan", "show", "p")["workflow"] == "outer@1"
+    assert call(capsys, "task", "show", "p")["workflow"] == "outer@1"
 
 
 # --------------------------------------------------------------------------------------- T2
@@ -278,17 +279,17 @@ def test_t1_sub_workflow_node_expands_into_prefixed_wired_tasks(
 def test_t2a_nested_sub_workflows_two_levels_deep(capsys: pytest.CaptureFixture[str]) -> None:
     """T2a. Kind: new."""
     plan = create(capsys, "d", "deep@1")
-    tasks = plan["tasks"]
+    tasks = plan["steps"]
     assert set(tasks) == {
         "start", "wrap.review.spec", "wrap.review.mk", "wrap.review.use", "wrap.review.check",
         "wrap.review.side",
     }  # fmt: skip
     assert set(plan["gates"]) == {"wrap.review.ok"}
-    assert tasks["wrap.review.spec"]["definition"]["requires"] == ["start"]
-    assert tasks["wrap.review.use"]["definition"]["bindings"] == {
-        "x": {"task": "wrap.review.mk", "output": "x"}
+    assert tasks["wrap.review.spec"]["spec"]["requires"] == ["start"]
+    assert tasks["wrap.review.use"]["spec"]["bindings"] == {
+        "x": {"step": "wrap.review.mk", "output": "x"}
     }
-    shown = call(capsys, "plan", "show", "d")
+    shown = call(capsys, "task", "show", "d")
     assert shown["pins"] == ["deep@1", "mid@1", "inner@1"]
     assert shown["instances"] == {"": "deep@1", "wrap": "mid@1", "wrap.review": "inner@1"}
     assert shown["paths"] == ["wrap", "wrap.review"]
@@ -306,11 +307,11 @@ def test_t2b_pass_through_binds_ticket_to_outer_producer(
     entry = call(capsys, "workflow", "validate", "deep@1")
     assert entry["needs_human"] == []
     plan = create(capsys, "d", "deep@1")
-    assert plan["tasks"]["wrap.review.spec"]["definition"]["bindings"] == {
-        "ticket": {"task": "start", "output": "ticket"}
+    assert plan["steps"]["wrap.review.spec"]["spec"]["bindings"] == {
+        "ticket": {"step": "start", "output": "ticket"}
     }
     done = finish(capsys, "d", "start")
-    brief = call(capsys, "task", "brief", "d", "wrap.review.spec")
+    brief = call(capsys, "step", "brief", "d", "wrap.review.spec")
     assert brief["inputs"] == {"ticket": archived(done, "start", "ticket")}
     assert Path(brief["inputs"]["ticket"]).read_text() == "ticket of d:start"
     assert brief["instance"] == "inner@1"
@@ -349,7 +350,7 @@ def test_t3a_workflow_cycle_is_refused_by_validate_and_create(
     )  # fmt: skip
     assert error["code"] == "invalid_workflow"
     assert "workflow cycle: a@1 -> b@1 -> a@1" in json.dumps(error)
-    assert call(capsys, "plan", "show", "c", code=1)["code"] == "unknown_plan"
+    assert call(capsys, "task", "show", "c", code=1)["code"] == "unknown_task"
 
 
 @pytest.mark.parametrize(
@@ -389,11 +390,11 @@ def test_t3b_bad_workflow_references_name_the_node(
 def test_t4a_input_resolves_from_the_enclosing_context(capsys: pytest.CaptureFixture[str]) -> None:
     """T4a. Kind: new. AC5."""
     plan = create(capsys, "p", "outer@1")
-    assert plan["tasks"]["build.spec"]["definition"]["bindings"] == {
-        "ticket": {"task": "intake", "output": "ticket"}
+    assert plan["steps"]["build.spec"]["spec"]["bindings"] == {
+        "ticket": {"step": "intake", "output": "ticket"}
     }
     done = finish(capsys, "p", "intake")
-    brief = call(capsys, "task", "brief", "p", "build.spec")
+    brief = call(capsys, "step", "brief", "p", "build.spec")
     assert brief["inputs"] == {"ticket": archived(done, "intake", "ticket")}
     assert brief["instance"] == "inner@1"
     assert "build.spec (use-ticket@1, in inner@1)" in brief["content"]
@@ -421,12 +422,12 @@ def test_t4b_inner_producer_shadows_the_outer_one(capsys: pytest.CaptureFixture[
         ),
     )
     plan = create(capsys, "s", "outer-shadow@1")
-    assert plan["tasks"]["build.spec"]["definition"]["bindings"] == {
-        "ticket": {"task": "build.tk", "output": "ticket"}
+    assert plan["steps"]["build.spec"]["spec"]["bindings"] == {
+        "ticket": {"step": "build.tk", "output": "ticket"}
     }
     finish(capsys, "s", "intake")
     done = finish(capsys, "s", "build.tk")
-    brief = call(capsys, "task", "brief", "s", "build.spec")
+    brief = call(capsys, "step", "brief", "s", "build.spec")
     assert brief["inputs"] == {"ticket": archived(done, "build.tk", "ticket")}
     assert Path(brief["inputs"]["ticket"]).read_text() == "ticket of s:build.tk"
 
@@ -505,10 +506,10 @@ def test_t6b_renamed_outputs_validate_and_bind_to_the_renamed_producer(
     assert entry["workflow"]["nodes"]["a"]["outputs"] == {"y": "y_a"}
     assert entry["paths"] == ["a", "b"]
     plan = create(capsys, "t", "twice-ok@1")
-    assert {"a.use", "b.use", "a.spec", "b.spec"} <= set(plan["tasks"])
+    assert {"a.use", "b.use", "a.spec", "b.spec"} <= set(plan["steps"])
     assert set(plan["gates"]) == {"a.ok", "b.ok"}
-    fin = plan["tasks"]["fin"]["definition"]
-    assert fin["bindings"] == {"y_a": {"task": "a.use", "output": "y"}}
+    fin = plan["steps"]["fin"]["spec"]
+    assert fin["bindings"] == {"y_a": {"step": "a.use", "output": "y"}}
     assert sorted(fin["requires"]) == ["a.ok", "a.side", "b.ok", "b.side"]
 
 
@@ -604,10 +605,10 @@ def test_t8a_inner_approval_is_resolved_by_its_node_path(
     """T8a. Kind: new. AC9."""
     create(capsys, "h", "outer@1", "--hitl")
     finish_all(capsys, "h", ["intake", *INNER_ORDER])
-    shown = call(capsys, "plan", "show", "h")
+    shown = call(capsys, "task", "show", "h")
     assert shown["ready"] == []
     assert shown["gates"]["build.ok"]["resolution"] is None
-    assert "build.ok" in shown["tasks"]["close"]["blockers"]
+    assert "build.ok" in shown["steps"]["close"]["blockers"]
     # An approval has no decision brief (main refuses one: "is not a decision"); it is
     # resolved by its node path.
     result = call(capsys, "decision", "resolve", "h", "build.ok", "approved", "--yes")
@@ -643,7 +644,7 @@ def test_t8b_inner_open_decision_under_no_hitl_is_refused(
     )  # fmt: skip
     assert error["code"] == "workflow_gate"
     assert error["metadata"] == {"decisions": ["build.choose"]}
-    assert call(capsys, "plan", "show", "o", code=1)["code"] == "unknown_plan"
+    assert call(capsys, "task", "show", "o", code=1)["code"] == "unknown_task"
     hitl = create(capsys, "o2", "outer-open@1", "--hitl")
     assert hitl["gates"]["build.choose"]["resolution"] is None
 
@@ -706,7 +707,7 @@ def test_t9c_plan_show_draws_inner_statuses(capsys: pytest.CaptureFixture[str]) 
     """T9c. Kind: new."""
     create(capsys, "p", "outer@1")
     finish_all(capsys, "p", ["intake", "build.spec"])
-    shown = call(capsys, "plan", "show", "p")
+    shown = call(capsys, "task", "show", "p")
     assert shown["pins"] == ["outer@1", "inner@1"]
     assert shown["instances"] == {"": "outer@1", "build": "inner@1"}
     assert shown["paths"] == ["build"]
@@ -714,17 +715,17 @@ def test_t9c_plan_show_draws_inner_statuses(capsys: pytest.CaptureFixture[str]) 
         'build[["build<br/>inner@1<br/>1/5 completed"]]', 'intake["intake<br/>completed"]',
         'close["close<br/>pending"]', "intake --> build", "build --> close",
     }  # fmt: skip
-    expanded = call(capsys, "plan", "show", "p", "--expand", "build")["mermaid"]
+    expanded = call(capsys, "task", "show", "p", "--expand", "build")["mermaid"]
     assert lines(expanded) >= {
         'subgraph build ["inner@1"]', 'build__spec["build.spec<br/>completed"]',
         'build__mk["build.mk<br/>pending"]', 'build__side["build.side<br/>pending"]',
     }  # fmt: skip
-    error = call(capsys, "plan", "show", "p", "--expand", "nope", code=2)
+    error = call(capsys, "task", "show", "p", "--expand", "nope", code=2)
     assert error["code"] == "invalid_usage"
     assert error["metadata"] == {"valid": ["build"]}
-    call(capsys, "task", "claim", "p", "build.mk", "m1", "--worker", "w", "--yes")
-    call(capsys, "task", "fail", "p", "build.mk", "m1", "broken", "--yes")
-    failed = call(capsys, "plan", "show", "p")["mermaid"]
+    call(capsys, "step", "claim", "p", "build.mk", "m1", "--worker", "w", "--yes")
+    call(capsys, "step", "fail", "p", "build.mk", "m1", "broken", "--yes")
+    failed = call(capsys, "task", "show", "p")["mermaid"]
     assert 'build[["build<br/>inner@1<br/>1/5 completed, 1 failed"]]' in lines(failed)
 
 
@@ -735,12 +736,12 @@ def test_t9d_flat_plan_and_workflow_have_nothing_to_expand(
     store_workflow("flat", wf("flat", "t[Ticket] --> s[Spec]",
                               "t: {uses: make-ticket@1}\ns: {uses: use-ticket@1}"))  # fmt: skip
     create(capsys, "f", "flat@1")
-    shown = call(capsys, "plan", "show", "f")
+    shown = call(capsys, "task", "show", "f")
     assert shown["mermaid"] == ""
     assert shown["pins"] == []
     assert shown["instances"] == {}
     assert shown["paths"] == []
-    for args in (("plan", "show", "f"), ("workflow", "show", "flat@1")):
+    for args in (("task", "show", "f"), ("workflow", "show", "flat@1")):
         error = call(capsys, *args, "--expand", "x", code=2)
         assert error["code"] == "invalid_usage"
         assert error["metadata"] == {"valid": []}
@@ -858,13 +859,13 @@ def test_t10d_delete_of_a_used_version_is_refused_with_in_use(
     ]
 
     create(capsys, "p", "outer@1")
-    assert "plan:p" in call(capsys, "workflow", "show", "inner@1")["pinned_by"]
+    assert "task:p" in call(capsys, "workflow", "show", "inner@1")["pinned_by"]
     for flags in ((), ("--force",)):
         error = call(capsys, "workflow", "delete", "inner@1", *flags, "--yes", code=1)
         assert error["code"] == "in_use"
         pinned = error["metadata"]["pinned_by"]["inner@1"]
-        assert pinned[0] == "plan:p"
-        assert sorted(pinned) == ["plan:p", "workflow:mid@1", "workflow:outer@1"]
+        assert pinned[0] == "task:p"
+        assert sorted(pinned) == ["task:p", "workflow:mid@1", "workflow:outer@1"]
     assert inner_file.exists()
     error = call(capsys, "workflow", "delete", "mid@1", "--force", "--yes", code=1)
     assert error["code"] == "in_use"
@@ -873,7 +874,7 @@ def test_t10d_delete_of_a_used_version_is_refused_with_in_use(
     assert call(capsys, "workflow", "delete", "mid@1", "--yes")["versions"] == [1]
     forced = call(capsys, "workflow", "delete", "outer@1", "--force", "--yes")
     assert forced["versions"] == [1]
-    assert forced["forgotten_pins"] == ["plan:p"]
+    assert forced["forgotten_pins"] == ["task:p"]
 
 
 # -------------------------------------------------------------------------------------- T11
@@ -882,7 +883,7 @@ REOPENED_OUTER = ["intake", "build.spec", "build.mk", "build.use", "build.check"
 
 
 def reopened(capsys: pytest.CaptureFixture[str], plan: str) -> dict[str, Any]:
-    events = call(capsys, "plan", "events", plan)
+    events = call(capsys, "task", "events", plan)
     events = events["events"] if isinstance(events, dict) else events
     return {e["node"]: e["detail"] for e in events if e["kind"] == "reopened"}
 
@@ -901,18 +902,18 @@ def test_t11a_outer_loop_reopens_every_inner_node(capsys: pytest.CaptureFixture[
     )
     create(capsys, "l", "outer-loop@1")
     finish_all(capsys, "l", REOPENED_OUTER)
-    before = call(capsys, "plan", "show", "l")
+    before = call(capsys, "task", "show", "l")
     assert before["gates"]["build.ok"]["resolution"] == "approved"
-    assert all(before["tasks"][k]["attempts"][-1]["generation"] == 1 for k in REOPENED_OUTER)
+    assert all(before["steps"][k]["attempts"][-1]["generation"] == 1 for k in REOPENED_OUTER)
     result = call(capsys, "decision", "resolve", "l", "more", "again", "--reason", "r", "--yes")
-    assert all(result["tasks"][k]["status"] == "pending" for k in REOPENED_OUTER)
+    assert all(result["steps"][k]["status"] == "pending" for k in REOPENED_OUTER)
     assert result["gates"]["build.ok"]["resolution"] is None
     assert result["gates"]["more"]["rounds"] == 1
     assert result["ready"] == ["intake"]
-    assert result["tasks"]["close"]["status"] == "pending"
+    assert result["steps"]["close"]["status"] == "pending"
     assert reopened(capsys, "l") == {k: {"generation": "2"} for k in REOPENED_OUTER}
     again = finish(capsys, "l", "intake")
-    assert again["tasks"]["intake"]["attempts"][-1]["generation"] == 2
+    assert again["steps"]["intake"]["attempts"][-1]["generation"] == 2
 
 
 def test_t11b_inner_loop_stays_inside_its_sub_workflow(capsys: pytest.CaptureFixture[str]) -> None:
@@ -940,16 +941,16 @@ def test_t11b_inner_loop_stays_inside_its_sub_workflow(capsys: pytest.CaptureFix
     )
     assert result["ready"] == ["build.mk"]
     for key in ("build.mk", "build.use", "build.check"):
-        assert result["tasks"][key]["status"] == "pending"
+        assert result["steps"][key]["status"] == "pending"
     for key in ("intake", "build.spec", "build.side"):
-        assert result["tasks"][key]["status"] == "completed"
+        assert result["steps"][key]["status"] == "completed"
     assert reopened(capsys, "i") == {
         k: {"generation": "2"} for k in ("build.mk", "build.use", "build.check")
     }
     for key in ("intake", "build.spec", "build.side"):
-        assert result["tasks"][key]["attempts"][-1]["generation"] == 1
+        assert result["steps"][key]["attempts"][-1]["generation"] == 1
     again = finish(capsys, "i", "build.mk")
-    assert again["tasks"]["build.mk"]["attempts"][-1]["generation"] == 2
+    assert again["steps"]["build.mk"]["attempts"][-1]["generation"] == 2
 
 
 # -------------------------------------------------------------------------------------- T12
@@ -958,23 +959,23 @@ FLAT = wf("flat", "t[Ticket] --> s[Spec]", "t: {uses: make-ticket@1}\ns: {uses: 
 
 
 def edit_record(backend: str) -> None:
-    """Rewrite the stored plan the way an older version wrote it."""
+    """Rewrite the stored task the way an older version wrote it."""
 
     def strip(doc: dict[str, Any]) -> dict[str, Any]:
-        for task in doc["tasks"].values():
-            task["definition"].pop("bindings", None)
+        for task in doc["steps"].values():
+            task["spec"].pop("bindings", None)
         doc.pop("exports", None)
         doc["workflow"].pop("instances", None)
         return doc
 
     if backend == "file":
-        path = Path(".orca-planner/plans/old/plan.json")
+        path = Path(".orca-planner/tasks/old/task.json")
         path.write_text(json.dumps(strip(json.loads(path.read_text()))))
         return
     with sqlite3.connect(Path(".orca-planner/plans.sqlite3")) as conn:
-        row = conn.execute("SELECT document FROM plans WHERE id = 'old'").fetchone()
+        row = conn.execute("SELECT document FROM tasks WHERE id = 'old'").fetchone()
         conn.execute(
-            "UPDATE plans SET document = ? WHERE id = 'old'",
+            "UPDATE tasks SET document = ? WHERE id = 'old'",
             (json.dumps(strip(json.loads(row[0]))),),
         )
 
@@ -986,13 +987,13 @@ def test_t12a_old_plan_record_without_bindings_loads_and_resolves(
     store_workflow("flat", FLAT)
     create(capsys, "old", "flat@1")
     done = finish(capsys, "old", "t")
-    before = call(capsys, "plan", "show", "old")
+    before = call(capsys, "task", "show", "old")
     edit_record(backend)
-    after = call(capsys, "plan", "show", "old")
-    assert after["tasks"] == before["tasks"]
-    assert after["tasks"]["s"]["definition"].get("bindings") is None
-    assert after["tasks"]["s"]["definition"]["requires"] == ["t"]
-    brief = call(capsys, "task", "brief", "old", "s")
+    after = call(capsys, "task", "show", "old")
+    assert after["steps"] == before["steps"]
+    assert after["steps"]["s"]["spec"].get("bindings") is None
+    assert after["steps"]["s"]["spec"]["requires"] == ["t"]
+    brief = call(capsys, "step", "brief", "old", "s")
     assert brief["inputs"] == {"ticket": archived(done, "t", "ticket")}
     assert finish(capsys, "old", "s")["next_step"] == "review"
 
@@ -1003,9 +1004,9 @@ def test_t12b_flat_workflows_behave_as_before(capsys: pytest.CaptureFixture[str]
     store_workflow("flat", FLAT)
     assert call(capsys, "workflow", "validate", "flat@1")["needs_human"] == []
     plan = create(capsys, "f", "flat@1")
-    assert set(plan["tasks"]) == {"t", "s"}
+    assert set(plan["steps"]) == {"t", "s"}
     assert plan["ready"] == ["t"]
     done = finish(capsys, "f", "t")
-    brief = call(capsys, "task", "brief", "f", "s")
+    brief = call(capsys, "step", "brief", "f", "s")
     assert brief["inputs"] == {"ticket": archived(done, "t", "ticket")}
     assert finish(capsys, "f", "s")["next_step"] == "review"

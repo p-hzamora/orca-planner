@@ -82,7 +82,7 @@ def test_ac1_dispatch_passes_agent_model_and_effort(
         "--agent", "claude", "--model", "claude-sonnet-5-5", "--effort", "medium",
     ]  # fmt: skip
     assert argv.count("--agent") == 1 and argv.count("--model") == 1
-    record = call(capsys, "plan", "show", "p")["tasks"]["t"]["attempts"][-1]["dispatch"]
+    record = call(capsys, "task", "show", "p")["steps"]["t"]["attempts"][-1]["dispatch"]
     assert (record["agent"], record["model"]) == ("claude", "claude-sonnet-5-5")
 
 
@@ -116,7 +116,7 @@ def test_legacy_worker_agent_is_rejected_with_the_rename(
     assert "unknown key" not in text.lower()
     if kind == "step":
         store_step("s", step_text("s", worker="{agent: claude}"))
-        shown = call(capsys, "step", "show", "s", code=1)
+        shown = call(capsys, "step-definition", "show", "s", code=1)
         assert shown["code"] == "invalid_step" and "worker.agent was replaced" in json.dumps(shown)
 
 

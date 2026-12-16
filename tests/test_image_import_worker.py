@@ -32,7 +32,7 @@ def config(text: str) -> None:
 
 def listings(cli: Cli) -> tuple[Any, Any]:
     """Workflow and step listings; equal listings mean nothing was written."""
-    return cli.ok("workflow", "list"), cli.ok("step", "list")
+    return cli.ok("workflow", "list"), cli.ok("step-definition", "list")
 
 
 @pytest.fixture(autouse=True)

@@ -45,19 +45,19 @@ def manual(capsys: pytest.CaptureFixture[str], *tasks: dict[str, Any]) -> Any:
     call(capsys, "plan", "create", "csv", "request.md", "--hitl", "--yes")
     for task in tasks:
         Path(f"{task['id']}.json").write_text(json.dumps(task))
-        call(capsys, "task", "put", "csv", f"{task['id']}.json", "--yes")
-    return call(capsys, "plan", "seal", "csv", "--yes")
+        call(capsys, "step", "put", "csv", f"{task['id']}.json", "--yes")
+    return call(capsys, "task", "seal", "csv", "--yes")
 
 
 def finish(capsys: pytest.CaptureFixture[str], key: str) -> Any:
-    task = call(capsys, "plan", "show", "csv")["tasks"][key]["definition"]
-    call(capsys, "task", "claim", "csv", key, f"{key}-1", "--worker", "w", "--yes")
+    task = call(capsys, "task", "show", "csv")["steps"][key]["spec"]
+    call(capsys, "step", "claim", "csv", key, f"{key}-1", "--worker", "w", "--yes")
     evidence = {
         "outputs": {name: f"artifacts/{key}/{name}" for name in task["outputs"]},
         "criteria": dict.fromkeys(task["criteria"], f"logs/{key}"),
     }
     Path("evidence.json").write_text(json.dumps(evidence))
-    return call(capsys, "task", "complete", "csv", key, f"{key}-1", "evidence.json", "--yes")
+    return call(capsys, "step", "complete", "csv", key, f"{key}-1", "evidence.json", "--yes")
 
 
 @pytest.mark.parametrize(
@@ -103,7 +103,7 @@ def test_overlapping_writes_run_one_after_the_other(capsys: pytest.CaptureFixtur
         definition("fixtures", writes=["tests/fixtures/**"]),
     )
     assert plan["ready"] == ["parser", "fixtures"]
-    assert plan["tasks"]["cli"]["blockers"] == ["parser"]
+    assert plan["steps"]["cli"]["blockers"] == ["parser"]
     assert finish(capsys, "parser")["ready"] == ["cli", "fixtures"]
 
 
@@ -115,7 +115,7 @@ def test_ordered_tasks_never_wait_on_each_other_twice(capsys: pytest.CaptureFixt
         definition("other", writes=["src/a.py"]),
     )
     assert plan["ready"] == ["early"]
-    assert plan["tasks"]["other"]["blockers"] == ["early", "late"]
+    assert plan["steps"]["other"]["blockers"] == ["early", "late"]
     finish(capsys, "early")
     assert finish(capsys, "late")["ready"] == ["other"]
 
@@ -134,32 +134,32 @@ def test_split_children_run_in_parallel_and_complete_the_parent(
     ]
     Path("split.json").write_text(json.dumps(children))
     reason = "parser and CLI are independent"
-    args = ("task", "split", "csv", "impl", "split.json", "--reason", reason, "--yes")
+    args = ("step", "split", "csv", "impl", "split.json", "--reason", reason, "--yes")
     plan = call(capsys, *args)
-    assert plan["tasks"]["impl"]["status"] == "split"
-    assert plan["tasks"]["impl"]["children"] == ["parser", "command"]
-    assert plan["tasks"]["parser"]["definition"]["split_from"] == "impl"
+    assert plan["steps"]["impl"]["status"] == "split"
+    assert plan["steps"]["impl"]["children"] == ["parser", "command"]
+    assert plan["steps"]["parser"]["spec"]["split_from"] == "impl"
     assert plan["ready"] == ["parser", "command"]
-    steps = call(capsys, "instructions", "csv")["steps"]
+    steps = call(capsys, "instructions", "csv")["actions"]
     assert [(s["kind"], s["node"]) for s in steps] == [
         ("dispatch", "parser"),
         ("dispatch", "command"),
     ]
     assert call(capsys, *args)["outcome"] == "unchanged"
-    error = call(capsys, "task", "claim", "csv", "impl", "x", "--worker", "w", "--yes", code=1)
+    error = call(capsys, "step", "claim", "csv", "impl", "x", "--worker", "w", "--yes", code=1)
     assert "not ready" in error["message"]
     finish(capsys, "parser")
-    shown = call(capsys, "plan", "show", "csv")
-    assert shown["tasks"]["impl"]["status"] == "split"
-    assert shown["tasks"]["docs"]["blockers"] == ["impl"]
+    shown = call(capsys, "task", "show", "csv")
+    assert shown["steps"]["impl"]["status"] == "split"
+    assert shown["steps"]["docs"]["blockers"] == ["impl"]
     done = finish(capsys, "command")
-    assert done["tasks"]["impl"]["status"] == "completed"
+    assert done["steps"]["impl"]["status"] == "completed"
     assert done["ready"] == ["docs"]
-    brief = call(capsys, "task", "brief", "csv", "docs")
+    brief = call(capsys, "step", "brief", "csv", "docs")
     assert brief["upstream_outputs"] == {
         "impl": {"parser": "artifacts/parser/parser", "command": "artifacts/command/command"}
     }
-    assert run(["plan", "show", "csv"]) == 0
+    assert run(["task", "show", "csv"]) == 0
     text = capsys.readouterr().out
     assert "  split: parser and CLI are independent\n  parser: Do parser (completed)" in text
 
@@ -173,7 +173,7 @@ def test_a_split_must_cover_the_parent_and_keep_siblings_apart(
         definition("command", writes=["src/importer/cli.py", "tests/x.py"], outputs=["cmd"]),
     ]
     Path("split.json").write_text(json.dumps(bad))
-    args = ("task", "split", "csv", "impl", "split.json", "--reason", "r", "--yes")
+    args = ("step", "split", "csv", "impl", "split.json", "--reason", "r", "--yes")
     error = call(capsys, *args, code=1)
     assert "command writes ['tests/x.py'] outside ['src/**']" in error["message"]
     assert "no child covers the parent's outputs ['command']" in error["message"]
@@ -181,8 +181,8 @@ def test_a_split_must_cover_the_parent_and_keep_siblings_apart(
     Path("split.json").write_text(json.dumps(bad))
     error = call(capsys, *args, code=1)
     assert error["metadata"]["conflicts"] == ["parser and command both write ['src/importer/**']"]
-    shown = call(capsys, "plan", "show", "csv")
-    assert list(shown["tasks"]) == ["impl"] and shown["ready"] == ["impl"]
+    shown = call(capsys, "task", "show", "csv")
+    assert list(shown["steps"]) == ["impl"] and shown["ready"] == ["impl"]
     bad[1] = definition("command", "parser", writes=["src/importer/cli.py"], outputs=["command"])
     Path("split.json").write_text(json.dumps(bad))
     assert call(capsys, *args)["ready"] == ["parser"]
@@ -190,18 +190,18 @@ def test_a_split_must_cover_the_parent_and_keep_siblings_apart(
 
 def test_only_pending_tasks_split(capsys: pytest.CaptureFixture[str]) -> None:
     manual(capsys, definition("impl"))
-    call(capsys, "task", "claim", "csv", "impl", "a1", "--worker", "w", "--yes")
+    call(capsys, "step", "claim", "csv", "impl", "a1", "--worker", "w", "--yes")
     Path("split.json").write_text(json.dumps([definition("x", outputs=["impl_out"])]))
-    args = ("task", "split", "csv", "impl", "split.json", "--reason", "r", "--yes")
-    assert "Only a pending task" in call(capsys, *args, code=1)["message"]
+    args = ("step", "split", "csv", "impl", "split.json", "--reason", "r", "--yes")
+    assert "Only a pending step" in call(capsys, *args, code=1)["message"]
 
 
 def test_step_inputs_need_an_upstream_producer(capsys: pytest.CaptureFixture[str]) -> None:
     call(capsys, "plan", "create", "csv", "request.md", "--hitl", "--yes")
-    task = definition("verify", step="verify@1", inputs=["request", "integration_branch"])
+    task = definition("verify", step_definition="verify@1", inputs=["request", "integration_branch"])
     Path("t.json").write_text(json.dumps(task))
-    call(capsys, "task", "put", "csv", "t.json", "--yes")
-    error = call(capsys, "plan", "seal", "csv", "--yes", code=1)
+    call(capsys, "step", "put", "csv", "t.json", "--yes")
+    error = call(capsys, "task", "seal", "csv", "--yes", code=1)
     assert error["metadata"]["missing_inputs"] == {"verify": ["integration_branch"]}
 
 
@@ -219,7 +219,7 @@ def test_validate_reports_unnecessary_serialization(capsys: pytest.CaptureFixtur
     Path("serial.yaml").write_text(text)
     warnings = call(capsys, "workflow", "validate", "serial.yaml")["warnings"]
     assert [w for w in warnings if "serializes" in w] == [
-        "docs --> conclude serializes two tasks that share no data and no write paths; "
+        "docs --> conclude serializes two steps that share no data and no write paths; "
         "drop the edge to run them in parallel"
     ]
     missing = text.replace("    intake[Intake] --> specify[Specify]\n", "    specify[Specify]\n")

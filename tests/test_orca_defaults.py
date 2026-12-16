@@ -137,7 +137,7 @@ def test_dispatch_without_any_repo_is_a_usage_error(
     assert error["code"] == "invalid_usage"  # type: ignore[index]
     assert error["metadata"]["domain_code"] == "missing_orca_repo"  # type: ignore[index]
     assert orca.starts == []
-    assert call(capsys, "plan", "show", "p")["tasks"]["t"]["status"] == "pending"
+    assert call(capsys, "task", "show", "p")["steps"]["t"]["status"] == "pending"
     dispatch_bare(capsys)
     (start,) = orca.starts
     assert orca.option(start, "--worktree") == "new-child"

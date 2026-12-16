@@ -57,7 +57,7 @@ def test_step_brief_uses_task_id_step_and_spec_keys(
     compile_service(capsys)
     brief = call(capsys, "step", "brief", "api", "contract")
     assert brief["task_id"] == "api"
-    assert brief["step"] == "contract"
+    assert brief["step"]["id"] == "contract"
     assert "plan_id" not in brief and "task" not in brief
 
 
@@ -88,7 +88,7 @@ def test_step_definition_group_lists_authored_definitions(
     """Kind: new. D-005. The old `step` authoring group is now `step-definition`."""
     listed = call(capsys, "step-definition", "list")
     assert "pcontract" in json.dumps(listed)
-    assert call(capsys, "step-definition", "show", "pcontract@1")["id"] == "pcontract"
+    assert call(capsys, "step-definition", "show", "pcontract@1")["step"]["id"] == "pcontract"
 
 
 def test_decision_and_diagram_commands_take_a_task_id(capsys: pytest.CaptureFixture[str]) -> None:
@@ -97,4 +97,4 @@ def test_decision_and_diagram_commands_take_a_task_id(capsys: pytest.CaptureFixt
 
     for argv in (["decision", "resolve"], ["decision", "brief"], ["diagram", "compile"]):
         assert run([*argv, "--help"]) == 0
-        assert "TASK_ID" in capsys.readouterr().out, argv
+        assert "task_id" in capsys.readouterr().out.lower(), argv

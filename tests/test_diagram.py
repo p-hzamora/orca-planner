@@ -47,10 +47,10 @@ class Flow:
         return self.call("diagram", "compile", "csv", self.file("h.yaml", text), "--yes", code=code)
 
     def finish(self, task: str) -> None:
-        self.call("task", "claim", "csv", task, "a-" + task, "--worker", "w", "--yes")
+        self.call("step", "claim", "csv", task, "a-" + task, "--worker", "w", "--yes")
         evidence = {"outputs": {"out": "x"}, "criteria": {"smoke": "ok"}}
         self.call(
-            "task", "complete", "csv", task, "a-" + task, self.file("e.json", json.dumps(evidence)),
+            "step", "complete", "csv", task, "a-" + task, self.file("e.json", json.dumps(evidence)),
             "--yes",
         )  # fmt: skip
 
@@ -75,9 +75,9 @@ def test_ac001_compile_csv_harness(flow: Flow) -> None:
     result = flow.compile(text)
     assert result["outcome"] == "saved" and result["sealed"] is True
     assert result["ready"] == ["parser", "fixtures"]
-    shown = flow.call("plan", "show", "csv")
-    assert shown["tasks"]["import"]["blockers"] == ["parser", "fixtures"]
-    assert shown["tasks"]["import"]["definition"]["requires"] == ["parser", "fixtures"]
+    shown = flow.call("task", "show", "csv")
+    assert shown["steps"]["import"]["blockers"] == ["parser", "fixtures"]
+    assert shown["steps"]["import"]["spec"]["requires"] == ["parser", "fixtures"]
 
 
 def test_ac002_cycle_names_every_node(flow: Flow) -> None:
@@ -118,15 +118,15 @@ def test_ac005_decision_skips_other_branch_and_join_waits(flow: Flow) -> None:
     )
     flow.compile(text)
     flow.finish("build")
-    assert flow.call("plan", "show", "csv")["ready"] == []
+    assert flow.call("task", "show", "csv")["ready"] == []
     assert flow.call("decision", "resolve", "csv", "size", "bogus", "--yes", code=1)["code"] == (
         "workflow_gate"
     )
     flow.call("decision", "resolve", "csv", "size", "small", "--yes")
-    shown = flow.call("plan", "show", "csv")
-    assert shown["tasks"]["stream"]["status"] == "skipped"
+    shown = flow.call("task", "show", "csv")
+    assert shown["steps"]["stream"]["status"] == "skipped"
     assert shown["ready"] == ["quick"]
-    assert shown["tasks"]["done"]["blockers"] == ["quick"]
+    assert shown["steps"]["done"]["blockers"] == ["quick"]
     assert flow.call("decision", "resolve", "csv", "size", "small", "--yes")["outcome"] == (
         "unchanged"
     )
@@ -134,21 +134,21 @@ def test_ac005_decision_skips_other_branch_and_join_waits(flow: Flow) -> None:
         "workflow_gate"
     )
     flow.finish("quick")
-    assert flow.call("plan", "show", "csv")["ready"] == ["done"]
+    assert flow.call("task", "show", "csv")["ready"] == ["done"]
     flow.finish("done")
-    assert flow.call("plan", "show", "csv")["next_step"] == "review"
+    assert flow.call("task", "show", "csv")["next_step"] == "review"
 
 
 def test_ac006_approval_blocks_successor(flow: Flow) -> None:
     text = harness("flowchart TD\n a[A] --> ok((Approve)) --> b[B]", ["a", "b"])
     flow.compile(text)
     flow.finish("a")
-    shown = flow.call("plan", "show", "csv")
-    assert shown["ready"] == [] and shown["tasks"]["b"]["blockers"] == ["ok"]
+    shown = flow.call("task", "show", "csv")
+    assert shown["ready"] == [] and shown["steps"]["b"]["blockers"] == ["ok"]
     assert flow.call("decision", "resolve", "csv", "ok", "nope", "--yes", code=1)
     assert flow.call("decision", "resolve", "csv", "a", "approved", "--yes", code=1)
     flow.call("decision", "resolve", "csv", "ok", "approved", "--yes")
-    assert flow.call("plan", "show", "csv")["ready"] == ["b"]
+    assert flow.call("task", "show", "csv")["ready"] == ["b"]
 
 
 def test_ac008_resolve_waits_for_predecessors(flow: Flow) -> None:
@@ -156,7 +156,7 @@ def test_ac008_resolve_waits_for_predecessors(flow: Flow) -> None:
     flow.compile(text)
     error = flow.call("decision", "resolve", "csv", "ok", "approved", "--yes", code=1)
     assert error["code"] == "workflow_gate" and "a" in error["message"]
-    assert flow.call("plan", "show", "csv")["gates"]["ok"]["resolution"] is None
+    assert flow.call("task", "show", "csv")["gates"]["ok"]["resolution"] is None
     flow.finish("a")
     assert flow.call("decision", "resolve", "csv", "ok", "approved", "--yes")["ready"] == ["b"]
 
@@ -191,4 +191,4 @@ def test_compile_needs_confirmation_and_plan(flow: Flow) -> None:
     path = flow.file("h.yaml", harness("flowchart TD\n a[A]", ["a"]))
     assert run(["--store", flow.db, "--json", "diagram", "compile", "csv", path]) == 2
     flow.capture.readouterr()
-    assert flow.call("diagram", "compile", "nope", path, "--yes", code=1)["code"] == "unknown_plan"
+    assert flow.call("diagram", "compile", "nope", path, "--yes", code=1)["code"] == "unknown_task"

@@ -62,24 +62,24 @@ def save(capsys: pytest.CaptureFixture[str], kind: str, name: str, text: str) ->
 
 
 def stock(capsys: pytest.CaptureFixture[str]) -> None:
-    save(capsys, "step", "prepare", PREPARE)
+    save(capsys, "step-definition", "prepare", PREPARE)
     save(capsys, "workflow", "checked", CHECKED)
     save(capsys, "workflow", "unchecked", UNCHECKED)
 
 
 def finish(capsys: pytest.CaptureFixture[str], plan: str, key: str, fail: bool = False) -> Any:
-    task = call(capsys, "plan", "show", plan)["tasks"][key]["definition"]
+    task = call(capsys, "task", "show", plan)["steps"][key]["spec"]
     attempt = f"{key}-{os.urandom(3).hex()}"
-    call(capsys, "task", "claim", plan, key, attempt, "--worker", "w", "--yes")
+    call(capsys, "step", "claim", plan, key, attempt, "--worker", "w", "--yes")
     if fail:
-        call(capsys, "task", "fail", plan, key, attempt, "tests failed", "--yes")
-        return call(capsys, "task", "retry", plan, key, attempt, "--yes")
+        call(capsys, "step", "fail", plan, key, attempt, "tests failed", "--yes")
+        return call(capsys, "step", "retry", plan, key, attempt, "--yes")
     evidence = {
         "outputs": {name: f"artifacts/{key}/{name}" for name in task["outputs"]},
         "criteria": dict.fromkeys(task["criteria"], f"logs/{key}"),
     }
     Path("evidence.json").write_text(json.dumps(evidence))
-    return call(capsys, "task", "complete", plan, key, attempt, "evidence.json", "--yes")
+    return call(capsys, "step", "complete", plan, key, attempt, "evidence.json", "--yes")
 
 
 def create(capsys: pytest.CaptureFixture[str], plan: str, workflow: str) -> Any:
@@ -163,7 +163,7 @@ def test_bundles_move_workflows_between_projects(
     third.mkdir()
     monkeypatch.chdir(third)
     monkeypatch.setenv("ORCA_PLANNER_HOME", str(third / "home"))
-    save(capsys, "step", "prepare", PREPARE.replace("Gather them.", "Gather them carefully."))
+    save(capsys, "step-definition", "prepare", PREPARE.replace("Gather them.", "Gather them carefully."))
     Path("in.bundle").write_text(bundle)
     error = call(capsys, "workflow", "import", "in.bundle", "--yes", code=1)
     assert (error["code"], error["metadata"]) == (

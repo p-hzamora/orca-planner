@@ -3,10 +3,10 @@
   "imports",
   "inputs",
   "instance",
-  "plan_id",
   "prior_conclusions",
   "request",
-  "task",
+  "step",
+  "task_id",
   "upstream_commits",
   "upstream_outputs",
   "warnings"

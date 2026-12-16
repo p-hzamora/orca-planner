@@ -99,5 +99,7 @@ def test_task_ids_are_unique_across_plans(
     call(capsys, "plan", "compile", plan_file("one", {"a": "standalone"}), "--yes")
     other = plan_file("two", {"a": "standalone"}, name="two.yaml")
     error = call(capsys, "plan", "compile", other, "--yes", code=1)
-    assert error["code"] == "task_exists"
+    # Compile validates the whole file first: the clash is an `invalid_plan` issue naming the owner.
+    assert error["code"] == "invalid_plan"
+    assert "already belongs to plan 'one'" in error["metadata"]["errors"][0]["message"]
     assert call(capsys, "plan", "show", "two", code=1)["code"] == "unknown_plan"

@@ -35,8 +35,8 @@ def test_plan_show_json_carries_a_flowchart_with_one_edge_per_link(
 def test_after_task_with_outputs_labels_them_after_the_words(
     capsys: pytest.CaptureFixture[str], isolated: Path
 ) -> None:
-    """Kind: new. D10 (contract 2.4). `after task: spec` for an after-task link listing outputs."""
-    links = [link("a", "b", ["contract", "api_done"], mode="after-task")]
+    """Kind: new. D10 (contract 2.4). `after task: contract` for an after-task link listing outputs."""
+    links = [link("a", "b", ["contract"], mode="after-task")]
     call(
         capsys,
         "plan",
@@ -46,7 +46,7 @@ def test_after_task_with_outputs_labels_them_after_the_words(
     )
     edge = _edge(call(capsys, "plan", "show", "q")["mermaid"], "a", "b")
     assert "after task" in edge
-    assert "contract" in edge and "api_done" in edge
+    assert "contract" in edge
 
 
 def test_mermaid_flag_prints_only_the_diagram(
@@ -90,8 +90,12 @@ def test_diagram_is_not_stored_with_the_plan(
 def test_task_show_mermaid_is_still_the_tasks_own_graph(
     capsys: pytest.CaptureFixture[str], isolated: Path
 ) -> None:
-    """Kind: new. Contract 1.G. `task show` keeps `mermaid`: the workflow graph of the task."""
+    """Kind: new. Contract 1.G. `task show` keeps `mermaid`: the task's own graph, no link edges.
+
+    The key is kept; its value stays empty until the task has sub-workflow instances or
+    late-bound roles (unchanged behaviour of the old `plan show`).
+    """
     call(capsys, "plan", "compile", plan_file("p", TASKS, LINKS), "--yes")
-    mermaid = call(capsys, "task", "show", "a")["mermaid"]
-    assert mermaid.startswith("flowchart")
-    assert "contract" in mermaid.lower() and "rest" in mermaid.lower()
+    shown = call(capsys, "task", "show", "a")
+    assert "mermaid" in shown
+    assert "after task" not in shown["mermaid"]

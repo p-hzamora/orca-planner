@@ -4,6 +4,8 @@ Docstrings start with the design kind (`new` fails before the rename, `guard` pa
 and after) and the design id (D2..D5, AC4..AC6). Black-box through the CLI, both backends.
 """
 
+import shutil
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -26,7 +28,7 @@ def test_compile_creates_every_task_of_the_plan(
     name = plan_file(
         "chain",
         {"a": "producer", "b": "consumer", "c": "consumer"},
-        [link("a", "b", ["contract"]), link("b", "c", ["client"])],
+        [link("a", "b", ["contract"]), link("a", "c", ["contract"])],
     )
     outcome = call(capsys, "plan", "compile", name, "--yes")
     assert outcome["id"] == "chain"
@@ -206,7 +208,7 @@ def test_failed_producer_step_blocks_after_task_consumers_and_names_the_failed_s
     """Kind: new. D3 variant (contract 2.2 case 5). A failed producer step is a blocker."""
     name = plan_file(
         "fail",
-        {"api": "producer", "site": "standalone", "other": "standalone"},
+        {"api": "producer", "site": "standalone", "other": "exclusive"},
         [link("api", "site", mode="after-task")],
     )
     call(capsys, "plan", "compile", name, "--yes")
@@ -214,7 +216,7 @@ def test_failed_producer_step_blocks_after_task_consumers_and_names_the_failed_s
     call(capsys, "step", "fail", "api", "contract", "c-1", "broke", "--yes")
     shown = call(capsys, "plan", "show", "fail")
     assert "api:contract" in shown["blocked"]["site:page"]
-    assert "other:page" in shown["ready"]
+    assert "other:only" in shown["ready"]
 
 
 def test_failed_producer_blocks_consumers_but_not_unrelated_tasks(
@@ -285,3 +287,41 @@ def test_instructions_for_a_plan_list_actions_not_steps(
     assert result["actions"]
     assert "steps" not in result
     assert "program_id" not in result
+
+
+def test_brief_shows_the_archived_output_of_the_producing_step(
+    capsys: pytest.CaptureFixture[str], isolated: Path
+) -> None:
+    """Kind: guard (ported from the old program suite). Imports resolve to archived evidence."""
+    compile_service(capsys)
+    complete_step(capsys, "api", "contract", "contract-1")
+    brief = call(capsys, "step", "brief", "backend", "use")
+    path = brief["inputs"]["contract"]
+    assert path.endswith("tasks/api/evidence/contract/contract-1/contract.md")
+    assert Path(path).is_file() or Path(".orca-planner", path).is_file()
+    assert brief["imports"]["contract"] == "api:contract"
+
+
+def _drop_plan_record(backend: str, plan_id: str) -> None:
+    if backend == "file":
+        shutil.rmtree(Path(".orca-planner/plans") / plan_id)
+        return
+    with sqlite3.connect(Path(".orca-planner/plans.sqlite3")) as conn:
+        conn.execute("DELETE FROM plan_tasks WHERE plan_id = ?", (plan_id,))
+        conn.execute("DELETE FROM plans WHERE id = ?", (plan_id,))
+
+
+def test_compile_adopts_tasks_left_without_their_plan(
+    capsys: pytest.CaptureFixture[str], isolated: Path, backend: str
+) -> None:
+    """Kind: guard (ported). The plan record is gone after a crash: the same compile repairs it."""
+    compile_service(capsys)
+    complete_step(capsys, "api", "contract", "contract-1")
+    before = call(capsys, "task", "show", "api")["steps"]["contract"]
+    _drop_plan_record(backend, "svc")
+    assert call(capsys, "plan", "show", "svc", code=1)["code"] == "unknown_plan"
+    assert compile_service(capsys)["outcome"] == "saved"
+    shown = call(capsys, "plan", "show", "svc")
+    assert set(shown["tasks"]) == set(SERVICE_TASKS)
+    assert shown["tasks"]["api"]["steps"]["contract"]["status"] == "completed"
+    assert call(capsys, "task", "show", "api")["steps"]["contract"] == before

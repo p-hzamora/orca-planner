@@ -29,7 +29,7 @@ def archive(root: Path) -> EvidenceArchive:
 
 @pytest.fixture
 def base(root: Path) -> Path:
-    return root / "plans" / PLAN / "evidence" / TASK / ASSIGNMENT
+    return root / "tasks" / PLAN / "evidence" / TASK / ASSIGNMENT
 
 
 def make_file(tmp_path: Path, folder: str, name: str, text: str) -> Path:
@@ -200,7 +200,7 @@ def test_c_keep_refuses_an_output_in_the_store_before_copying(
     assert caught.value.metadata == {
         "output": "spec",
         "path": str(inside.resolve()),
-        "store": str((root / "plans").resolve()),
+        "store": str(root.resolve()),
     }
     assert not (base / "notes.md").exists()
 
