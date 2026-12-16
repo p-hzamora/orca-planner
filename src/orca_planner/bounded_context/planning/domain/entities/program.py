@@ -106,7 +106,7 @@ class Program:
     @classmethod
     def create(
         cls, program_id: str, *, hitl: bool, plans: Sequence[str], links: Sequence[Link]
-    ) -> Program:
+    ) -> "Program":
         """Validate the ID, then `check`; raise InvalidProgram listing every issue."""
         require_text(program_id, "Program ID")
         if not PROGRAM_ID.fullmatch(program_id):
@@ -121,14 +121,14 @@ class Program:
         )
 
     @classmethod
-    def empty(cls, program_id: str, *, hitl: bool) -> Program:
+    def empty(cls, program_id: str, *, hitl: bool) -> "Program":
         """An open program with no plans; only the ID is checked."""
         require_text(program_id, "Program ID")
         if not PROGRAM_ID.fullmatch(program_id):
             raise InvalidIdentifier("Program ID", program_id)
         return cls(id=program_id, hitl=hitl, plans=(), links=(), open=True)
 
-    def with_plan(self, plan_id: str, links: Sequence[Link]) -> Program:
+    def with_plan(self, plan_id: str, links: Sequence[Link]) -> "Program":
         """The program plus one plan and the links into it; raise InvalidProgram on any issue.
 
         Links may only point into the new plan from plans already here, so a cycle cannot
@@ -221,7 +221,7 @@ class Program:
     def links_into(self, plan: str) -> tuple[Link, ...]:
         return tuple(link for link in self.links if link.consumer == plan)
 
-    def same_as(self, other: Program) -> bool:
+    def same_as(self, other: "Program") -> bool:
         """Same id, hitl and plans in the same order, and the same set of links."""
         return (self.id, self.hitl, self.plans, self.open) == (
             other.id,

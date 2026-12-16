@@ -66,7 +66,7 @@ class Plan:
     @classmethod
     def create(
         cls, plan_id: str, request: str, *, hitl: bool, workflow: WorkflowPin | None = None
-    ) -> Plan:
+    ) -> "Plan":
         require_text(plan_id, "Plan ID")
         if not PLAN_ID.fullmatch(plan_id):
             raise InvalidIdentifier("Plan ID", plan_id)

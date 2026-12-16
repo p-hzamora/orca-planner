@@ -93,7 +93,7 @@ class DiagramImage:
     data: bytes
 
     @classmethod
-    def detect(cls, name: str, data: bytes) -> DiagramImage:
+    def detect(cls, name: str, data: bytes) -> "DiagramImage":
         """Recognise the format from the content; raises UnsupportedImageFormat."""
         supported = [image_format.value for image_format in ImageFormat]
         if not data:

@@ -420,7 +420,7 @@ class ProjectRegistry:
                 os.replace(temp, self._file)
             finally:
                 Path(temp).unlink(missing_ok=True)
-        except OSError, UnicodeError:
+        except (OSError, UnicodeError):
             return
 
     def others(self) -> tuple[Path, ...]:
@@ -432,7 +432,7 @@ class ProjectRegistry:
         for file in files:
             try:
                 text = file.read_text(encoding="utf-8").strip()
-            except OSError, UnicodeError:
+            except (OSError, UnicodeError):
                 continue
             if not text:
                 continue
@@ -504,7 +504,7 @@ def _workflow_files(project: Path, user: Path) -> Iterator[tuple[str, str]]:
         for path in paths:
             try:
                 text = path.read_text(encoding="utf-8")
-            except OSError, UnicodeError:
+            except (OSError, UnicodeError):
                 continue
             yield f"workflow:{path.stem}{suffix}", text
 

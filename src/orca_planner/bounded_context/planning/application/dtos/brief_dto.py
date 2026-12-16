@@ -58,7 +58,7 @@ class BriefDto(FrozenObject):
     upstream_commits: dict[str, dict[str, CommitDto]] = {}
 
     @classmethod
-    def from_plan(cls, plan: Plan, key: str) -> BriefDto:
+    def from_plan(cls, plan: Plan, key: str) -> "BriefDto":
         upstream = plan.brief_inputs(key)
         return cls(
             plan_id=plan.id,
@@ -94,7 +94,7 @@ class DecisionBriefDto(FrozenObject):
     worker: WorkerPreferenceDto | None = None
 
     @classmethod
-    def from_plan(cls, plan: Plan, key: str) -> DecisionBriefDto:
+    def from_plan(cls, plan: Plan, key: str) -> "DecisionBriefDto":
         upstream = plan.decision_inputs(key)
         gate = plan.gates[key]
         return cls(

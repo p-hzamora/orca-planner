@@ -77,7 +77,7 @@ class StepRef:
     version: int | None = None
 
     @classmethod
-    def parse(cls, text: str) -> StepRef:
+    def parse(cls, text: str) -> "StepRef":
         match = REF.fullmatch(text.strip())
         if match is None:
             raise InvalidStep(
@@ -96,7 +96,7 @@ class RoleRef:
     role: str
 
     @classmethod
-    def parse(cls, text: str) -> RoleRef:
+    def parse(cls, text: str) -> "RoleRef":
         stripped = text.strip()
         if ROLE_KEY.fullmatch(stripped) is None:
             raise InvalidStep(
@@ -268,11 +268,11 @@ class Step:
                 {"problems": problems},
             )
 
-    def same_content(self, other: Step) -> bool:
+    def same_content(self, other: "Step") -> bool:
         """Equal apart from the version number."""
         return self == replace(other, version=self.version)
 
-    def with_version(self, version: int) -> Step:
+    def with_version(self, version: int) -> "Step":
         return replace(self, version=version)
 
 

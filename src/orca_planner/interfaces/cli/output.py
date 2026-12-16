@@ -16,8 +16,11 @@ _json_mode = ContextVar("json_mode", default=False)
 
 @contextmanager
 def output_scope(machine: bool) -> Iterator[None]:
-    with _json_mode.set(machine):
+    token = _json_mode.set(machine)
+    try:
         yield
+    finally:
+        _json_mode.reset(token)
 
 
 def emit[T: Response](response: T, formatter: Callable[[T], str]) -> None:

@@ -94,7 +94,7 @@ class InvalidProgram(DomainException):
     next_steps = ("Fix the listed plans and outputs and run the command again; nothing changed.",)
 
     @classmethod
-    def of(cls, errors: Sequence[Mapping[str, object]]) -> InvalidProgram:
+    def of(cls, errors: Sequence[Mapping[str, object]]) -> "InvalidProgram":
         """One error carrying every problem; each has plan, node, output, line and message."""
         parts: list[str] = []
         for error in errors:

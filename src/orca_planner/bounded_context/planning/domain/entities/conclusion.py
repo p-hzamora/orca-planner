@@ -18,7 +18,7 @@ class Conclusion:
     sections: dict[str, str]
 
     @classmethod
-    def parse(cls, text: str, *, plan_id: str, workflow: str | None) -> Conclusion:
+    def parse(cls, text: str, *, plan_id: str, workflow: str | None) -> "Conclusion":
         """Read the Markdown an executor wrote; the plan supplies missing front matter.
 
         Front matter may set `outcome` (default `delivered`); the plan and workflow always

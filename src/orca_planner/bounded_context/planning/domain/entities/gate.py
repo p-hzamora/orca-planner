@@ -42,7 +42,7 @@ class Gate:
             return ("approved", "rejected") if "rejected" in self.branches else ("approved",)
         return tuple(self.branches)
 
-    def same_shape(self, other: Gate) -> bool:
+    def same_shape(self, other: "Gate") -> bool:
         return (self.kind, self.requires, self.branches, self.loops) == (
             other.kind,
             other.requires,

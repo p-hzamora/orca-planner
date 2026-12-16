@@ -36,21 +36,21 @@ class Instance:
     workflow: Workflow
     using: WorkflowNode | None  # the node in the parent; None for the top
     steps: Mapping[str, Step]  # node key -> resolved step (step nodes only)
-    children: Mapping[str, Instance]  # node key -> nested instance
+    children: Mapping[str, "Instance"]  # node key -> nested instance
     parent: str | None = None  # parent path; None for the top
 
     @property
     def ref(self) -> str:
         return f"{self.workflow.id}@{self.workflow.version}"
 
-    def walk(self) -> Iterator[Instance]:
+    def walk(self) -> Iterator["Instance"]:
         """This instance first, then each nested one depth first, in node order."""
         yield self
         for key in self.workflow.nodes:
             if key in self.children:
                 yield from self.children[key].walk()
 
-    def at(self, path: str) -> Instance:
+    def at(self, path: str) -> "Instance":
         """The instance at `path`, counted from this one (call it on the root)."""
         found = self
         for key in path.split(".") if path else ():

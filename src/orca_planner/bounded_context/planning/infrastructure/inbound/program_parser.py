@@ -161,7 +161,7 @@ class ProgramParser:
         path = base / request
         try:
             body = path.read_bytes().decode("utf-8")
-        except OSError, UnicodeError:
+        except (OSError, UnicodeError):
             add(key, f"cannot read request file {path}", line)
             return None
         return PlanSpecDto(id=key, request=body, workflow=workflow, params=params, line=line)

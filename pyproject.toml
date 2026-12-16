@@ -5,7 +5,7 @@ description = "Plan and coordinate verifiable work across agent sessions"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.14,<4"
+requires-python = ">=3.12,<4"
 dependencies = [
     "aiosqlite>=0.21,<1",
     "click>=8.1,<9",
@@ -46,6 +46,7 @@ packages = ["src/orca_planner"]
 
 [tool.mypy]
 strict = true
+python_version = "3.12"
 packages = ["orca_planner"]
 mypy_path = "src"
 
@@ -56,6 +57,7 @@ ignore_missing_imports = true
 
 [tool.ruff]
 line-length = 100
+target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 

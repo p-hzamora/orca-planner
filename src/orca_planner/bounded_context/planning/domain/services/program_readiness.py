@@ -20,7 +20,7 @@ class TaskRef:
         return f"{self.plan}:{self.task}"
 
     @classmethod
-    def parse(cls, text: str) -> TaskRef:
+    def parse(cls, text: str) -> "TaskRef":
         plan, _, task = text.partition(":")
         if not plan or not task:
             raise ValueError(f"A task reference looks like 'plan:task', not {text!r}.")

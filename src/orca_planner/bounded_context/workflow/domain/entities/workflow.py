@@ -42,7 +42,7 @@ class Resolve:
     otherwise: str | None = None
 
     @classmethod
-    def parse(cls, text: str) -> Resolve | None:
+    def parse(cls, text: str) -> "Resolve | None":
         if match := _RULE.fullmatch(text):
             value = match.group("value")
             return cls(match["then"], match["param"], value, match["otherwise"])
@@ -119,7 +119,7 @@ class WorkflowNode:
         return str(self.uses)
 
 
-def candidate_variants(workflow: Workflow, node: WorkflowNode) -> tuple[str, ...] | str:
+def candidate_variants(workflow: "Workflow", node: WorkflowNode) -> tuple[str, ...] | str:
     """Every variant a role node may bind: its literal, or each value its param allows (else
     the param's default). A string result is the problem that prevents listing them."""
     if node.variant is None:
@@ -140,7 +140,7 @@ def candidate_variants(workflow: Workflow, node: WorkflowNode) -> tuple[str, ...
 
 
 def representative_step(
-    workflow: Workflow, node: WorkflowNode, roles: RoleLookup | None
+    workflow: "Workflow", node: WorkflowNode, roles: RoleLookup | None
 ) -> Step | None:
     """The first candidate variant that resolves; every variant has the same interface."""
     if roles is None or not isinstance(node.uses, RoleRef):
@@ -299,7 +299,7 @@ class Workflow:
     def problems(
         self,
         lookup: Callable[[StepRef], Step | None],
-        flows: Callable[[StepRef], Workflow | None] | None = None,
+        flows: Callable[[StepRef], "Workflow | None"] | None = None,
         *,
         check_inputs: bool = True,
         roles: RoleLookup | None = None,
@@ -366,7 +366,7 @@ class Workflow:
         return found
 
     def _workflow_node_problems(
-        self, node: WorkflowNode, flows: Callable[[StepRef], Workflow | None] | None
+        self, node: WorkflowNode, flows: Callable[[StepRef], "Workflow | None"] | None
     ) -> list[str]:
         uses = node.uses
         if isinstance(uses, RoleRef):
@@ -451,7 +451,7 @@ class Workflow:
         self,
         node: WorkflowNode,
         lookup: Callable[[StepRef], Step | None],
-        flows: Callable[[StepRef], Workflow | None] | None = None,
+        flows: Callable[[StepRef], "Workflow | None"] | None = None,
         roles: RoleLookup | None = None,
     ) -> list[str]:
         if node.kind == "workflow":
@@ -514,10 +514,10 @@ class Workflow:
                 found.append(f"resolve must compare str parameter {node.resolve.param!r} with ==")
         return found
 
-    def same_content(self, other: Workflow) -> bool:
+    def same_content(self, other: "Workflow") -> bool:
         return self == replace(other, version=self.version, status=self.status)
 
-    def with_version(self, version: int, status: WorkflowStatus) -> Workflow:
+    def with_version(self, version: int, status: WorkflowStatus) -> "Workflow":
         return replace(self, version=version, status=status)
 
     def unresolved_decisions(self) -> tuple[str, ...]:

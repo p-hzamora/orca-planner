@@ -36,7 +36,7 @@ class ProgramResponse(Response):
     plans: dict[str, ProgramPlanResponse]
 
     @classmethod
-    def from_dto(cls, dto: ProgramDto) -> ProgramResponse:
+    def from_dto(cls, dto: ProgramDto) -> "ProgramResponse":
         return cls(
             id=dto.id,
             outcome=dto.outcome,

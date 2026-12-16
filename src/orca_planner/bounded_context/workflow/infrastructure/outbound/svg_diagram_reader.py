@@ -54,7 +54,7 @@ class _Box:
             and self.top - margin <= y <= self.bottom + margin
         )
 
-    def contains(self, other: _Box) -> bool:
+    def contains(self, other: "_Box") -> bool:
         return (
             self.left <= other.left
             and self.top <= other.top

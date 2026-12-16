@@ -16,7 +16,7 @@ class WorkerPlacement(StrEnum):
     TOP_LEVEL = "top-level"
 
     @classmethod
-    def parse(cls, value: str) -> WorkerPlacement:
+    def parse(cls, value: str) -> "WorkerPlacement":
         """Read a placement from its text form.
 
         Args:
