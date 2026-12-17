@@ -19,6 +19,7 @@ Binding inputs: specification O1-O4 (coordinator resolutions), decomposition, te
 11. `domain/services/transitions.py` must change (`edited` event); owned by P3. `TaskEvent.kind` is `str`, no type change.
 12. Test design D1 must count rows of `docs/cli-changes.md` only: old-name rows already exist in `rename-map.md` for `plan_unfinished`, `plan_bound`, `unknown_plan`, `invalid_plan`, `task_in_plan`, `plan list`, `plan delete`, `--yes`, `--workflow`, `--param`, `plan_id`.
 13. `rename-map.md` says every old name fails with `renamed_name`: DOC1 rewords it and adds `plan list`, `plan delete` to "Same name, new meaning". Old rows `plan list -> task list`, `plan delete -> task delete` stay (`test_rename_map.COMMANDS` requires them).
+15. `tests/test_docs_vocabulary.py` `OLD_COMMAND` regex flags `plan list` and `plan delete` in every doc under `README.md`, `docs/`, `skill_guides/`, `skills/`, `examples/` (outside the map, adr, design). The new commands reuse those spellings, so TS6/DOC tasks must narrow the regex (drop `list|delete` from the `plan (...)` group, or exempt `docs/cli-changes.md` and the new command sections) in the same change. This contract file lives in `contracts/` (not `docs/`) so the test does not scan it.
 14. Tests that save a plan-less `Task` (`tests/test_plan_compact.py:150`, `tests/test_task_storage.py`) fail if read via `show`/`list`: `plan_id` has no fallback; implementers give such fixtures a plan.
 
 ## 1. Final write set per task (`+` added, `-` removed, `~` changed vs the decomposition)
