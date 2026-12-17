@@ -142,6 +142,7 @@ forbidden_modules = [
     "orca_planner.bounded_context.planning.domain.entities.plan",
     "orca_planner.bounded_context.planning.domain.entities.link",
     "orca_planner.bounded_context.planning.domain.services.plan_readiness",
+    "orca_planner.bounded_context.planning.domain.services.plan_deletion",
 ]
 
 [[tool.importlinter.contracts]]
@@ -152,6 +153,7 @@ forbidden_modules = [
     "orca_planner.bounded_context.planning.domain.entities.task",
     "orca_planner.bounded_context.planning.domain.entities.step",
     "orca_planner.bounded_context.planning.domain.services.plan_readiness",
+    "orca_planner.bounded_context.planning.domain.services.plan_deletion",
 ]
 
 [[tool.importlinter.contracts]]
