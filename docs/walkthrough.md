@@ -620,7 +620,7 @@ Every task knows its plan: `task show --json` and each entry of `task list --jso
 
 ```console
 $ orca-planner plan list
-issue-42  open  no hitl  1 task, 0 finished
+issue-42  open  no-hitl  1 task  0 finished
 ```
 
 Before work starts, `task edit` changes a task in place; once a step is claimed it refuses with

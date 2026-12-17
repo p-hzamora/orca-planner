@@ -27,7 +27,7 @@ accepts `--json`; the envelope is `{"ok": true, "result": ...}` or `{"ok": false
 | Name | Kind | Where and what |
 | --- | --- | --- |
 | `plan_id` | JSON key | The plan that owns the task. In `task show --json`, in every entry of `task list --json`, in `plan list --json`, in the `plan delete` result and in the `task edit` result. Text output prints `Plan:` in `task show` and `plan:` per line in `task list`. |
-| `open` | JSON key | `plan list`: `true` until the plan is compiled (sealed). |
+| `open` | JSON key | `plan list`: `true` until the plan is compiled (sealed). Text output prints `open` or `sealed`, and `hitl` or `no-hitl`. |
 | `hitl` | JSON key | `plan list`: whether the plan's tasks wait for a person at gates. |
 | `task_count` | JSON key | `plan list`: tasks in the plan. |
 | `finished_count` | JSON key | `plan list`: finished tasks in the plan. |
@@ -50,8 +50,8 @@ Refusals of `plan delete` fire in this order: `unknown_plan`, `plan_step_active`
 | `unknown_plan` | error code | A `plan delete` or `task edit` names a plan that does not exist (or a task that has no plan). |
 | `plan_step_active` | error code | A step of the plan is claimed or dispatched and not settled. Refused even with `--force`: settle it with `step complete` or `step fail`. |
 | `plan_unfinished` | error code | The plan has unfinished tasks. Repeat with `--force`. |
-| `plan_finished` | error code | Every task is finished and merged: it is history. Repeat with `--force`. |
-| `plan_bound` | error code | The plan is bound to a coordinator workspace. Repeat with `--force`; the receipt is removed. |
+| `plan_finished` | error code | Every task is finished: the plan is history. Repeat with `--force`. |
+| `plan_bound` | error code | The plan is bound to a coordinator workspace (`plan bind` raises it too for another workspace). Repeat with `--force` on `plan delete`; the receipt is removed. |
 | `confirmation_required` | error code | A `plan delete` without `--yes`, exit 2; `error.metadata` holds the counts. |
 | `task_in_plan` | error code | A `task delete` of a task in a plan. The message and next steps now name `plan delete PLAN_ID`. |
 | `task_started` | error code | A `task edit` after a claim, evidence or a resolved decision; the message gives the reason. |
