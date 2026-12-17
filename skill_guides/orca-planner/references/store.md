@@ -75,7 +75,7 @@ is never changed from any project: an edit writes the next version.
 | `plan_sealed`, `plan_bound` | `task create` on a compiled plan; `plan bind` on a plan already bound to another workspace. |
 | `renamed_name` | An old command name; `metadata.old` and `metadata.new` name the replacement (exit 2). |
 | `in_use` | A delete hit a version still used (`metadata.pinned_by`). `task delete` frees pins. |
-| `task_unfinished`, `task_in_plan` | `task delete` refused: add `--force` for unfinished work; a task in a plan cannot be deleted. |
+| `task_unfinished`, `task_in_plan` | `task delete` refused: add `--force` for unfinished work; a task in a plan cannot be deleted: use `plan delete PLAN_ID`. |
 | `promotion_refused` | No finished run passed verify. |
 | `bundle_conflict` | A version exists with different content; nothing imported. |
 | `orca_unavailable` | Orca failed or timed out; `orca reconcile` before retrying. |

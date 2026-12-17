@@ -154,7 +154,16 @@ To remove a task you no longer need, run `orca-planner task delete ID` to see wh
 2 and changes nothing), then `orca-planner task delete ID --yes`. It deletes the task, its log,
 its evidence, and the pins and run records that name it, so the workflow version it used can be
 deleted again. A task with unfinished work needs `--force`; a task that belongs to a plan cannot
-be deleted.
+be deleted (`task_in_plan`): delete the plan with `orca-planner plan delete PLAN_ID`.
+
+Every task belongs to one plan, and `task show --json` and `task list --json` carry its `plan_id`.
+`orca-planner plan list` lists the plans (`plan_id`, `open`, `hitl`, task and finished counts).
+`orca-planner plan delete PLAN_ID` is a dry run that exits 2 (`confirmation_required`); with `--yes`
+it removes the plan, its tasks, evidence, links, pins, run records and workspace receipt. Unfinished
+or finished work, and a plan bound to a workspace, need `--force`; a claimed step is always refused.
+`orca-planner task edit TASK_ID [--request FILE] [--workflow W[@V]] [--param NAME=VALUE] --yes`
+changes a task in place until its first claim, evidence or decision (`task_started` after that,
+`plan_sealed` for a plan compiled from a file). See [docs/cli-changes.md](docs/cli-changes.md).
 
 Without `--workflow` a task starts empty for manual decomposition with `step put` or
 `diagram compile`. Task transition logs and evidence are keyed by the task ID, which is unique across

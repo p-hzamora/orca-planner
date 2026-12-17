@@ -11,6 +11,8 @@ orca-planner plan create PLAN_ID REQUEST_FILE --hitl|--no-hitl --workflow W[@V] 
 orca-planner task create TASK_ID REQUEST_FILE --plan PLAN_ID [--workflow W[@V]] [--param NAME=VALUE ...] [--takes FROM_TASK:OUTPUT ...] --yes
 orca-planner plan bind PLAN_ID --workspace WORKTREE_ID_OR_ABSOLUTE_PATH --yes
 orca-planner plan show PLAN_ID [--mermaid]
+orca-planner plan list
+orca-planner plan delete PLAN_ID [--force] [--yes]
 orca-planner instructions PLAN_ID --json
 ```
 
@@ -117,3 +119,14 @@ Relations are written once, in `links:`; `plan show` generates the Mermaid diagr
   `TASK:STEP`. `task show` and `step brief` are task-local and do not see cross-task blockers;
   `step claim` enforces them (`workflow_gate`, `metadata.waiting_for`).
 - `unknown_plan`: check the ID and the store.
+
+## List and delete plans
+
+- `plan list` returns `plans`, ordered by `plan_id`: `plan_id`, `open`, `hitl`, `task_count`,
+  `finished_count`. An empty store is `{"plans": []}`.
+- `plan delete PLAN_ID` without `--yes` exits 2 with `confirmation_required` and the counts
+  (`tasks`, `links`, `evidence_files`, `pins`, `runs`, `receipt`). With `--yes` it removes the plan,
+  its tasks, event logs, evidence, links, pins, run records and receipt. Refusals, in order:
+  `unknown_plan`; `plan_step_active` (a claimed step, even with `--force`); `plan_unfinished` or
+  `plan_finished`; `plan_bound`. `--force` allows the last three. Repeating a delete that failed
+  half way finishes it.

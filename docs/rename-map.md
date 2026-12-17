@@ -2,8 +2,9 @@
 
 Source of truth for the rename. Read `CONTEXT.md` and `docs/adr/0001-plan-task-step-naming.md` first.
 One row per old name and its replacement. The old stores are test data: there is no migration command
-and no legacy fallback. Every old command name fails with `renamed_name` (exit 2) naming the
-replacement.
+and no legacy fallback. Every old command name that cannot be mistaken for a new one fails with `renamed_name` (exit 2)
+naming the replacement. The commands added afterwards (`plan_id`, `plan list`, `plan delete`,
+`task edit`) are listed in [cli-changes.md](cli-changes.md).
 
 **Read each row by its old name only.** The change is one simultaneous substitution: old `program`
 becomes `plan`, old `plan` becomes `task`, old `task` becomes `step`. The new `plan` is not the old
@@ -62,6 +63,8 @@ These spellings are valid in both vocabularies, so no error can tell them apart.
 | same name, new meaning | `plan show` | shows one plan (one requirement) | shows one plan (the objective): its tasks, links, `ready`, `blocked` and generated `mermaid` |
 | same name, new meaning | `plan create` | one plan from a request file and a workflow | no request file: an empty open plan. With a request file and `--workflow`: the one-task shortcut (plan ID = task ID) |
 | same name, new meaning | `instructions PLAN_ID` | instructions for one plan | instructions for a whole plan; the argument is a plan ID, not a task ID |
+| same name, new meaning | `plan list` | lists tasks (one requirement each) | lists plans: `plan_id`, `open`, `hitl`, `task_count`, `finished_count` |
+| same name, new meaning | `plan delete` | deletes one requirement | deletes a plan with its tasks, evidence, links, pins, run records and workspace receipt; `--force` and `--yes` |
 | same name, new meaning | `step brief` | brief of a step definition (one argument) | brief of a step of a task (`TASK_ID STEP_ID`) |
 | same name, new meaning | `decision resolve`, `decision brief`, `diagram compile` | first argument is a plan ID | first argument is a task ID |
 | same name, new meaning | `orca dispatch`, `orca reconcile` | first argument is a plan ID, then a task ID | first argument is a task ID, then a step ID |

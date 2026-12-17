@@ -11,6 +11,7 @@ orca-planner task show TASK_ID [--mermaid] [--expand PATH|all]...
 orca-planner task events TASK_ID
 orca-planner task seal TASK_ID --yes
 orca-planner task delete TASK_ID [--force] --yes
+orca-planner task edit TASK_ID [--request FILE] [--workflow ID[@V]] [--param NAME=VALUE]... --yes
 orca-planner decision resolve TASK_ID NODE BRANCH [--reason TEXT] --yes
 orca-planner decision brief TASK_ID NODE
 ```
@@ -34,7 +35,12 @@ orca-planner decision brief TASK_ID NODE
   `paths` and `mermaid` (empty for flat tasks): sub-workflows drawn collapsed with a count of completed steps;
   `--expand PATH` or `--expand all` draws them with each step's status. The brief title names
   the source: `build.specify (specify@1, in feature-tdd@1)`.
-- `task list` returns `tasks`, ordered by ID, each with `id`, `request`, `hitl`, `workflow`,
+- `task show --json` and each `task list` entry carry `plan_id`, the plan that owns the task.
+- `task edit` changes the request, workflow and `--param` values in place (ID, plan and links kept)
+  until a claim, evidence or a resolved decision exists: then `task_started` with the reason.
+  `plan_sealed` for a plan compiled from a file; `unchanged` for the same values; `invalid_plan`
+  (nothing changes) if the new workflow lacks an output a link names.
+- `task list` returns `tasks`, ordered by ID, each with `id`, `plan_id`, `request`, `hitl`, `workflow`,
   `next_step`, `sealed`, `statuses` (step count per status), `ready` and `waiting` (open gates
   whose prerequisites are done: approvals and decisions to resolve now). An empty store lists none.
 - `task events` is the append-only transition log, oldest first. Use it to explain what happened

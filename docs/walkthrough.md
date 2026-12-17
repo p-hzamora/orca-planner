@@ -614,3 +614,22 @@ error [invalid_plan_file]: 1 plan file error(s): 'diagram' is no longer a plan k
 
 `task show` and `step brief` stay task-local and can list a step that
 `claim` refuses, so drive a plan with `instructions PLAN_ID` and `plan show`.
+
+Every task knows its plan: `task show --json` and each entry of `task list --json` carry
+`plan_id`, and `plan list` lists the plans.
+
+```console
+$ orca-planner plan list
+issue-42  open  no hitl  1 task, 0 finished
+```
+
+Before work starts, `task edit` changes a task in place; once a step is claimed it refuses with
+`task_started`, and a plan compiled from a file with `plan_sealed`:
+
+```console
+$ orca-planner task edit issue-42 --param merge_request=true --yes
+```
+
+To throw a plan away, `plan delete PLAN_ID` is a dry run that exits 2 and lists what would go;
+`plan delete PLAN_ID --yes` removes it. Unfinished or finished work, and a bound plan, need
+`--force`; a claimed step is always refused (`plan_step_active`).

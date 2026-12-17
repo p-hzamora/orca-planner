@@ -37,6 +37,13 @@ load a reference only when its condition applies
 `orca-planner <command> --help` for anything the guide does not cover. If `skills get` is
 unknown, say orca-planner is too old and use `--help` for read-only discovery only.
 
+## Inspecting, editing and deleting plans and tasks
+
+Every task JSON carries its `plan_id`. `plan list` lists the plans, `plan delete PLAN_ID` (dry run
+first, then `--yes`; `--force` for unfinished, finished or bound plans) removes one, and
+`task edit TASK_ID` changes a task's request, workflow or parameters before any work starts. The
+guide's `plans` and `tasks` references have the details.
+
 ## Importing a workflow from an image
 
 `orca-planner import --path IMAGE` builds a draft workflow from a diagram image (the `workflows`
