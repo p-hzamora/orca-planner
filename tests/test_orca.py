@@ -405,8 +405,13 @@ def test_default_placement_starts_worker_as_child(
         ),
         pytest.param(
             None, None, ("--repo", "path:/repo"), "child",
+            {"worktree": "new-child", "repo": "path:/repo", "base": None},
+            id="child-passes-repo",
+        ),
+        pytest.param(
+            "child", None, (), "child",
             {"worktree": "new-child", "repo": None, "base": None},
-            id="child-ignores-repo",
+            id="child-without-repo-stays-in-coordinator-repo",
         ),
         pytest.param(
             None, None, ("--base", "main"), "child",

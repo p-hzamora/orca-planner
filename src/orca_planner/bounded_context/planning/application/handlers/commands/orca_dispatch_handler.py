@@ -75,7 +75,10 @@ class OrcaDispatchHandler:
         if isinstance(command, StartDispatch):
             # Parsed and checked before any read or claim, so a bad request writes nothing.
             placement = WorkerPlacement.parse(command.placement or self.defaults.placement.value)
-            repo = (command.repo or self.defaults.repo) if placement.needs_repo else None
+            # A child also takes the repo: Orca nests it under the coordinator across repos.
+            repo = (
+                (command.repo or self.defaults.repo) if placement.accepts_creation_flags else None
+            )
             if placement.needs_repo and repo is None:
                 raise MissingOrcaRepo(command.step_id)
             marker = f"orca-planner-{uuid4().hex}"

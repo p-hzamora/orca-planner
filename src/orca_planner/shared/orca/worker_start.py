@@ -41,7 +41,7 @@ def worker_start_args(spec: WorkerStartSpec) -> list[str]:
         "--worktree",
         placement_selector(spec.placement),
     ]
-    if spec.placement.needs_repo and spec.repo is not None:
+    if spec.placement.accepts_creation_flags and spec.repo is not None:
         args.extend(["--repo", spec.repo])
     if spec.placement.accepts_creation_flags:
         args.extend(["--name", spec.name or spec.title])

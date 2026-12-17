@@ -57,7 +57,8 @@ def dispatch(
         str | None,
         typer.Option(
             help="Orca repo selector for the new worktree, such as id:<repo-id>. "
-            "Needed only for top-level. "
+            "Needed for top-level. A child in another repo than the coordinator still nests "
+            "under the coordinator's workspace. "
             "Defaults to repo under the orca table in .orca-planner/config.toml."
         ),
     ] = None,

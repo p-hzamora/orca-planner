@@ -100,7 +100,8 @@ Rename `agent = "claude"` to `model = "claude-sonnet-5-5"`, and `coordinator_age
 `orca start` still load.
 
 `orca dispatch --placement` overrides `placement` for one step; only `top-level` needs
-`--repo`. Pass `--project PATH` (or `ORCA_PLANNER_PROJECT`) to use a project's config from
+`--repo`. A `child` takes `--repo` too when the step works in another repository than the
+coordinator: the worker still nests under the coordinator's workspace. Pass `--project PATH` (or `ORCA_PLANNER_PROJECT`) to use a project's config from
 another directory. [docs/design/plan-workspace/guide.md](docs/design/plan-workspace/guide.md)
 covers the errors, recovery, code layout and tests.
 

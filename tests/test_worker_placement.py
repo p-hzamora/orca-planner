@@ -31,7 +31,11 @@ def test_parse_refuses_anything_else_with_invalid_placement(value: str) -> None:
     ],
 )
 def test_placement_rules(value: str, needs_repo: bool, accepts_creation_flags: bool) -> None:
-    """Kind: new. AC1b. Only top-level needs a repo; only current takes no creation flags."""
+    """Kind: new. AC1b. Only top-level needs a repo; only current takes no creation flags.
+
+    A child takes a repo when one is given (it nests under the coordinator from another repo);
+    accepts_creation_flags is what lets it through.
+    """
     parsed = WorkerPlacement.parse(value)
     assert parsed.needs_repo is needs_repo
     assert parsed.accepts_creation_flags is accepts_creation_flags

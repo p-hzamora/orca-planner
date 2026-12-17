@@ -504,8 +504,10 @@ orca-planner step complete issue-42 tests tests-1 evidence-tests.json --yes
 By default each worker opens as a child worktree of the caller's workspace
 (`--placement child`, Orca's `--worktree new-child`), so a plan adds one entry to the Orca
 sidebar, not one per step. `--placement current` runs the worker in the caller's own
-worktree. `--placement top-level` opens a new root worktree, the old behaviour, and is the
-only placement that needs a repo:
+worktree. A child whose step works in another repository than the coordinator takes
+`--repo id:REPO_ID` (or `[orca] repo`) and still nests under the coordinator's workspace, so a
+plan that spans two repositories stays one entry in the sidebar. `--placement top-level` opens
+a new root worktree, the old behaviour, and is the only placement that needs a repo:
 
 ```sh
 orca-dev repo list --json                                                                 # gives REPO_ID
