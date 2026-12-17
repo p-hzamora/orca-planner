@@ -42,6 +42,7 @@ from orca_planner.bounded_context.planning.domain.services.transitions import tr
 from orca_planner.exceptions.planning_errors import (
     InvalidPlan,
     MissingRequirements,
+    UnknownPlan,
     UnknownTask,
     WorkflowGate,
 )
@@ -214,9 +215,12 @@ class WorkflowHandler:
             task = await repository.find_task(task_id)
             if task is None:
                 raise UnknownTask(f"Task {task_id!r} does not exist.")
+            plan_id = await repository.plan_of(task_id)
+            if plan_id is None:
+                raise UnknownPlan(f"Task {task_id!r} belongs to no plan.")
             before = deepcopy(task)
             if not command.apply(task):
-                return TaskDto.from_task(task, "unchanged")
+                return TaskDto.from_task(task, "unchanged", plan_id=plan_id)
             if isinstance(command, ClaimStep | ReserveDispatch):
                 await self._check_plan(repository, task.id, command.step_id, before)
                 if not command.allow_missing:
@@ -237,7 +241,7 @@ class WorkflowHandler:
                 async with self.uow.write() as repository:
                     events = [TaskEvent(kind="warning", detail={"message": w}) for w in warnings]
                     await repository.log(task.id, events)
-        return TaskDto.from_task(task, "saved", tuple(warnings))
+        return TaskDto.from_task(task, "saved", tuple(warnings), plan_id=plan_id)
 
     async def _probe(self, task_id: str, step_id: str) -> None:
         """Ask what is installed before the write lock is held; the answer is cached, so the

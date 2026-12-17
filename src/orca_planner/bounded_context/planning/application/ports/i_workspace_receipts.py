@@ -32,3 +32,14 @@ class IWorkspaceReceipts(Protocol):
             StoreError: If the receipt cannot be written.
         """
         ...
+
+    def remove(self, plan_id: str) -> bool:
+        """Delete the plan's receipt; the caller holds `exclusive`. Idempotent.
+
+        Returns:
+            True when a receipt existed and was removed, False when there was none.
+
+        Raises:
+            StoreError: If the receipt cannot be removed.
+        """
+        ...
