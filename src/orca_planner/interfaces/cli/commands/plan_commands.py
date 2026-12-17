@@ -17,15 +17,25 @@ from orca_planner.bounded_context.planning.application.handlers.commands.create_
 from orca_planner.bounded_context.planning.application.handlers.commands.create_plan_with_task_handler import (
     CreatePlanWithTask,
 )
+from orca_planner.bounded_context.planning.application.handlers.commands.delete_plan_handler import (
+    DeletePlan,
+)
+from orca_planner.bounded_context.planning.application.handlers.queries.list_plans_handler import (
+    ListPlans,
+)
 from orca_planner.bounded_context.planning.application.handlers.queries.show_plan_handler import (
     ShowPlan,
 )
 from orca_planner.interfaces.cli.bootstrap import CliState
 from orca_planner.interfaces.cli.documents import document, pairs
-from orca_planner.interfaces.cli.errors import InvalidUsage
-from orca_planner.interfaces.cli.options import JsonOption, YesOption
+from orca_planner.interfaces.cli.errors import ConfirmationRequired, InvalidUsage
+from orca_planner.interfaces.cli.options import JsonOption, PreviewYesOption, YesOption
 from orca_planner.interfaces.cli.output import emit
-from orca_planner.interfaces.cli.responses.plan_response import PlanResponse
+from orca_planner.interfaces.cli.responses.deleted_plan_response import DeletedPlanResponse
+from orca_planner.interfaces.cli.responses.plan_response import (
+    PlanListResponse,
+    PlanResponse,
+)
 from orca_planner.interfaces.cli.responses.workspace_response import (
     WorkspaceReceiptResponse,
     workspace_text,
@@ -200,3 +210,81 @@ def bind(
     )
     dto = asyncio.run(state.build().bind_plan.handle(command))
     emit(WorkspaceReceiptResponse.model_validate(dto), workspace_text)
+
+
+def _list_text(listing: PlanListResponse) -> str:
+    if not listing.plans:
+        return (
+            "No plans yet. Create one with 'orca-planner plan create PLAN_ID "
+            "--hitl|--no-hitl --yes'."
+        )
+    lines = []
+    for plan in listing.plans:
+        kind = "open" if plan.open else "sealed"
+        policy = "hitl" if plan.hitl else "no-hitl"
+        noun = "task" if plan.task_count == 1 else "tasks"
+        lines.append(
+            f"{plan.plan_id}  {kind}  {policy}  {plan.task_count} {noun}  "
+            f"{plan.finished_count} finished"
+        )
+    return "\n".join(lines)
+
+
+@plan_app.command(name="list")
+def list_plans(ctx: typer.Context, machine: JsonOption = False) -> None:
+    """List every plan with its kind, policy and how many of its tasks are finished."""
+    dto = asyncio.run(cast(CliState, ctx.obj).build().list_plans.handle(ListPlans()))
+    emit(PlanListResponse.model_validate(dto), _list_text)
+
+
+def _deleted_text(response: DeletedPlanResponse) -> str:
+    receipt = "workspace receipt removed" if response.receipt else "no workspace receipt"
+    return (
+        f"Deleted plan {response.plan_id}: {response.tasks} task(s), {response.links} link(s), "
+        f"{response.evidence_files} evidence file(s), {response.pins} pin(s), "
+        f"{response.runs} run record(s); {receipt}."
+    )
+
+
+@plan_app.command()
+def delete(
+    ctx: typer.Context,
+    plan_id: str,
+    force: Annotated[
+        bool,
+        typer.Option(
+            "--force",
+            help=(
+                "Delete a plan that has tasks (finished or not) or a coordinator workspace. "
+                "A claimed step is always refused."
+            ),
+        ),
+    ] = False,
+    yes: PreviewYesOption = False,
+    machine: JsonOption = False,
+) -> None:
+    """Delete a plan with all its tasks: their events, evidence, the pins and run records
+    that name them, and the plan's workspace receipt. Without --yes it lists what it would
+    remove and exits 2. Repeating an interrupted delete finishes it."""
+    dto = asyncio.run(
+        cast(CliState, ctx.obj)
+        .build()
+        .delete_plan.handle(DeletePlan(id=plan_id, force=force, apply=yes))
+    )
+    if dto.outcome == "planned":
+        raise ConfirmationRequired(
+            f"Dry run, nothing was removed: deleting plan {dto.plan_id} would remove "
+            f"{dto.tasks} task(s), {dto.links} link(s), {dto.evidence_files} evidence "
+            f"file(s), {dto.pins} pin(s) and {dto.runs} run record(s)"
+            f"{' and its workspace receipt' if dto.receipt else ''}.",
+            metadata={
+                "plan_id": dto.plan_id,
+                "tasks": dto.tasks,
+                "links": dto.links,
+                "evidence_files": dto.evidence_files,
+                "pins": dto.pins,
+                "runs": dto.runs,
+                "receipt": dto.receipt,
+            },
+        )
+    emit(DeletedPlanResponse.model_validate(dto), _deleted_text)

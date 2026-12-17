@@ -3,7 +3,8 @@
 The rename of plan, task and step moved every command to a new group. The old spellings do
 not work; `check_legacy` turns each one into a `RenamedName` error (exit 2) that names the
 replacement. Spellings that kept their name and changed meaning (`plan show`, `plan create`,
-`instructions PLAN_ID`, `step brief` with two arguments) cannot be told apart and are not here.
+`plan list`, `plan delete`, `instructions PLAN_ID`, `step brief` with two arguments) cannot
+be told apart and are not here.
 """
 
 from collections.abc import Mapping, Sequence
@@ -32,9 +33,7 @@ LEGACY_COMMANDS: Final[Mapping[tuple[str, str | None], str]] = {
     ("program", "bind"): "plan bind",
     ("program", "add"): "task create --plan PLAN_ID",
     ("program", None): "plan --help",
-    ("plan", "list"): "task list",
     ("plan", "events"): "task events",
-    ("plan", "delete"): "task delete",
     ("plan", "seal"): "task seal",
     ("task", "put"): "step put",
     ("task", "split"): "step split",
