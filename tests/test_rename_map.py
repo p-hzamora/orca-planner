@@ -52,7 +52,9 @@ ERROR_CODES = [
     ("plan_unfinished", "task_unfinished"), ("plan_in_program", "task_in_plan"),
     ("incomplete_step", "incomplete_step_definition"),
 ]  # fmt: skip
-SAME_NAME = ["plan show", "plan create", "instructions PLAN_ID", "step brief"]
+SAME_NAME = [
+    "plan show", "plan create", "plan list", "plan delete", "instructions PLAN_ID", "step brief",
+]  # fmt: skip
 
 
 def rows() -> list[list[str]]:

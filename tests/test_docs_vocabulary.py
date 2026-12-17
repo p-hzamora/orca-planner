@@ -12,7 +12,7 @@ from test_no_program_word import readme_old_name_section, tracked
 
 ROOT = Path(__file__).parents[1]
 OLD_COMMAND = re.compile(
-    r"\b(task (put|split|claim|complete|fail|retry|brief)|plan (list|events|delete|seal)"
+    r"\b(task (put|split|claim|complete|fail|retry|brief)|plan (events|seal)"
     r"|step (create|edit|delete|prune|latest|validate))\b"
 )
 ROOTS = ("README.md", "PLAN.md", "docs/", "skill_guides/", "skills/", "examples/")

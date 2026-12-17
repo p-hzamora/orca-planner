@@ -94,6 +94,7 @@ def isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ORCA_PLANNER_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.delenv("ORCA_PLANNER_STORE", raising=False)
+    CREATED.clear()
     Path("request.md").write_text("Build the thing.")
 
 
@@ -136,19 +137,39 @@ def detach_from_plan(plan_id: str) -> None:
         conn.execute("DELETE FROM plans WHERE id = ?", (plan_id,))
 
 
+CREATED: dict[str, list[str]] = {}
+
+
 def make_plan(
     capsys: pytest.CaptureFixture[str], plan_id: str, workflow: str | None = "quick"
 ) -> Any:
     args = ["plan", "create", plan_id, "request.md"]
     if workflow is not None:
         args += ["--workflow", workflow]
-    created = call(capsys, *args, "--no-hitl", "--yes")
+    args += ["--no-hitl", "--yes"]
+    created = call(capsys, *args)
+    CREATED[plan_id] = args
     detach_from_plan(plan_id)
     return created
 
 
 def finish_plan(capsys: pytest.CaptureFixture[str], plan_id: str) -> None:
-    """Claim and complete every task of a plan, archiving a real file for each output."""
+    """Claim and complete every task of a plan, archiving a real file for each output.
+
+    Step commands refuse a task with no plan, so a plan that `make_plan` detached is adopted
+    again by repeating its create, and detached once more when the work is done.
+    """
+    adopted = plan_id in CREATED
+    if adopted:
+        call(capsys, *CREATED[plan_id])
+    try:
+        finish_adopted(capsys, plan_id)
+    finally:
+        if adopted:
+            detach_from_plan(plan_id)
+
+
+def finish_adopted(capsys: pytest.CaptureFixture[str], plan_id: str) -> None:
     tasks = call(capsys, "task", "show", plan_id)["steps"]
     for key, task in tasks.items():
         definition = task["spec"]

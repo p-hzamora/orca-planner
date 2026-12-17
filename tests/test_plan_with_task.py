@@ -53,6 +53,9 @@ class MemoryStore:
     async def save_plan(self, plan: Plan) -> None:
         self.plans[plan.id] = plan
 
+    async def delete_plan(self, plan_id: str) -> None:
+        self.plans.pop(plan_id, None)
+
     async def plan_of(self, task_id: str) -> str | None:
         return next((plan.id for plan in self.plans.values() if task_id in plan.tasks), None)
 
