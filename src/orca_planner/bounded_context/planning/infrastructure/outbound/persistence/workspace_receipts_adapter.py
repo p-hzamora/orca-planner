@@ -117,6 +117,26 @@ class WorkspaceReceiptsAdapter:
         ]
         return [receipt for receipt in found if receipt is not None]
 
+    def remove(self, plan_id: str) -> bool:
+        """Delete the plan's receipt; the caller holds `exclusive`. Idempotent.
+
+        Returns:
+            True when a receipt existed and was removed, False when there was none.
+
+        Raises:
+            StoreError: If the receipt cannot be removed.
+        """
+        if not self._valid(plan_id):
+            return False
+        path = self._document(plan_id)
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            return False
+        except OSError as error:
+            raise StoreError(f"Cannot remove the workspace receipt {path}: {error}") from error
+        return True
+
     def save(self, receipt: WorkspaceReceiptDto) -> WorkspaceReceiptDto:
         """Store the receipt atomically, never replacing one that exists.
 

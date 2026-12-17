@@ -28,8 +28,14 @@ from orca_planner.bounded_context.planning.application.handlers.commands.create_
 from orca_planner.bounded_context.planning.application.handlers.commands.create_task_handler import (
     CreateTaskHandler,
 )
+from orca_planner.bounded_context.planning.application.handlers.commands.delete_plan_handler import (
+    DeletePlanHandler,
+)
 from orca_planner.bounded_context.planning.application.handlers.commands.delete_task_handler import (
     DeleteTaskHandler,
+)
+from orca_planner.bounded_context.planning.application.handlers.commands.edit_task_handler import (
+    EditTaskHandler,
 )
 from orca_planner.bounded_context.planning.application.handlers.commands.keep_conclusion import (
     MemoryKeeper,
@@ -45,6 +51,9 @@ from orca_planner.bounded_context.planning.application.handlers.commands.workflo
 )
 from orca_planner.bounded_context.planning.application.handlers.queries.decision_brief_handler import (
     DecisionBriefHandler,
+)
+from orca_planner.bounded_context.planning.application.handlers.queries.list_plans_handler import (
+    ListPlansHandler,
 )
 from orca_planner.bounded_context.planning.application.handlers.queries.list_tasks_handler import (
     ListTasksHandler,
@@ -196,6 +205,9 @@ class Handlers:
     create_plan: CreatePlanHandler
     create_task: CreateTaskHandler
     bind_plan: BindPlanHandler
+    list_plans: ListPlansHandler
+    delete_plan: DeletePlanHandler
+    edit_task: EditTaskHandler
 
 
 CONFIG = Path(".orca-planner/config.toml")
@@ -679,4 +691,7 @@ class CliState:
             CreatePlanHandler(adapter),
             CreateTaskHandler(adapter, catalog, PlanDiagramGenerator()),
             BindPlanHandler(adapter, receipts, lambda: datetime.now(UTC)),
+            ListPlansHandler(adapter),
+            DeletePlanHandler(adapter, catalog, archive, receipts),
+            EditTaskHandler(adapter, catalog),
         )

@@ -108,6 +108,7 @@ class GateResponse(Response):
 
 class TaskResponse(Response):
     id: str
+    plan_id: str | None
     request: str
     hitl: bool
     workflow: str | None
@@ -127,6 +128,7 @@ class TaskResponse(Response):
 
 class TaskSummaryResponse(Response):
     id: str
+    plan_id: str | None
     request: str
     hitl: bool
     workflow: str | None

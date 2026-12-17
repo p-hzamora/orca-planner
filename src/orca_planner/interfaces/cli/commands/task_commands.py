@@ -10,6 +10,9 @@ from orca_planner.bounded_context.planning.application.handlers.commands.create_
 from orca_planner.bounded_context.planning.application.handlers.commands.delete_task_handler import (
     DeleteTask,
 )
+from orca_planner.bounded_context.planning.application.handlers.commands.edit_task_handler import (
+    EditTask,
+)
 from orca_planner.bounded_context.planning.application.handlers.commands.workflow_handler import (
     SealTask,
     WorkflowCommand,
@@ -30,6 +33,7 @@ from orca_planner.interfaces.cli.errors import ConfirmationRequired, InvalidUsag
 from orca_planner.interfaces.cli.options import JsonOption, PreviewYesOption, YesOption
 from orca_planner.interfaces.cli.output import emit
 from orca_planner.interfaces.cli.responses.deleted_task_response import DeletedTaskResponse
+from orca_planner.interfaces.cli.responses.edited_task_response import EditedTaskResponse
 from orca_planner.interfaces.cli.responses.event_response import EventLogResponse
 from orca_planner.interfaces.cli.responses.plan_response import PlanResponse
 from orca_planner.interfaces.cli.responses.task_response import (
@@ -56,11 +60,18 @@ def check_expand(wanted: tuple[str, ...], paths: tuple[str, ...]) -> None:
             )
 
 
+def _plan_line(plan_id: str | None) -> str:
+    if plan_id is None:
+        return "Plan: none. The task has no plan; rerunning the create adopts it."
+    return f"Plan: {plan_id}"
+
+
 def describe(task: TaskResponse) -> str:
     policy = "human in the loop" if task.hitl else "no human in the loop"
     source = f"workflow {task.workflow}" if task.workflow else "manual decomposition"
     lines = [
         f"Task {task.id} ({task.outcome})",
+        _plan_line(task.plan_id),
         f"Built from {source}, {policy}",
         f"Next step: {task.next_step}",
         "",
@@ -192,7 +203,8 @@ def _list_text(listing: TaskListResponse) -> str:
         if task.waiting:
             notes.append("waiting: " + ", ".join(task.waiting))
         source = task.workflow or "manual"
-        lines.append(f"{task.id}  {source}  {task.next_step}  " + ", ".join(notes))
+        plan = f"plan: {task.plan_id}" if task.plan_id else "plan: none"
+        lines.append(f"{task.id}  {source}  {task.next_step}  " + ", ".join(notes) + f"  {plan}")
     return "\n".join(lines)
 
 
@@ -217,6 +229,53 @@ def events(ctx: typer.Context, task_id: str, machine: JsonOption = False) -> Non
     """Show the task's append-only transition log, oldest first."""
     dto = asyncio.run(cast(CliState, ctx.obj).build().task_events.handle(TaskEvents(task_id)))
     emit(EventLogResponse.model_validate(dto), _events_text)
+
+
+def _edited_text(response: EditedTaskResponse) -> str:
+    if response.outcome == "unchanged":
+        return f"Task {response.id} (plan {response.plan_id}) is unchanged; nothing was saved."
+    source = f"workflow {response.workflow}" if response.workflow else "manual decomposition"
+    return f"Edited task {response.id} (plan {response.plan_id}); built from {source}."
+
+
+@task_app.command()
+def edit(
+    ctx: typer.Context,
+    task_id: str,
+    request: Annotated[
+        Path | None, typer.Option("--request", help="A file with the new request.")
+    ] = None,
+    workflow: Annotated[
+        str | None,
+        typer.Option(
+            "--workflow",
+            help="Build the task from WORKFLOW or WORKFLOW@VERSION; --param values are then "
+            "taken from the command only.",
+        ),
+    ] = None,
+    param: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--param",
+            help="NAME=VALUE for a workflow parameter. Without --workflow it overrides the "
+            "task's current value.",
+        ),
+    ] = None,
+    yes: YesOption = False,
+    machine: JsonOption = False,
+) -> None:
+    """Change the request or workflow of a task in an open plan, before any step is claimed,
+    delivered or decided. Repeating an edit that changes nothing returns `unchanged`."""
+    if request is None and workflow is None and not param:
+        raise InvalidUsage("Give at least one of --request, --workflow or --param.")
+    command = EditTask(
+        id=task_id,
+        request=None if request is None else document(request),
+        workflow=workflow,
+        params=pairs(param, "--param"),
+    )
+    dto = asyncio.run(cast(CliState, ctx.obj).build().edit_task.handle(command))
+    emit(EditedTaskResponse.model_validate(dto), _edited_text)
 
 
 def _deleted_text(response: DeletedTaskResponse) -> str:

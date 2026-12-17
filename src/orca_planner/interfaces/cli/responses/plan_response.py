@@ -77,3 +77,15 @@ class PlanResponse(Response):
             },
             mermaid=dto.mermaid,
         )
+
+
+class PlanSummaryResponse(Response):
+    plan_id: str
+    open: bool
+    hitl: bool
+    task_count: int
+    finished_count: int
+
+
+class PlanListResponse(Response):
+    plans: tuple[PlanSummaryResponse, ...]

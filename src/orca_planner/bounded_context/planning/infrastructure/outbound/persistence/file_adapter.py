@@ -23,6 +23,7 @@ from orca_planner.bounded_context.planning.application.dtos.event_dto import Eve
 from orca_planner.bounded_context.planning.application.dtos.plan_dto import (
     ImportedInputsDto,
     PlanDto,
+    PlanSummaryDto,
 )
 from orca_planner.bounded_context.planning.application.dtos.task_dto import (
     TaskDto,
@@ -51,7 +52,8 @@ class FilePlanningRepositoryAdapter:
 
     Implements `IPlanningRepository`. Commit writes the task documents first and the plan
     documents last, so a crash leaves tasks without a plan entry, which a repeated create
-    adopts.
+    adopts. A deleted plan goes after its tasks, so a crash leaves a plan whose members are
+    gone, and repeating the delete finishes it.
     """
 
     def __init__(self, tasks: Path, plans: Path) -> None:
@@ -61,6 +63,7 @@ class FilePlanningRepositoryAdapter:
         self.pending_plans: dict[str, Plan] = {}
         self.events: dict[str, list[TaskEvent]] = {}
         self.deleted: set[str] = set()
+        self.deleted_plans: set[str] = set()
 
     def task_document(self, task_id: str) -> Path | None:
         # IDs that could not have been saved cannot be found, and never escape the root.
@@ -92,6 +95,8 @@ class FilePlanningRepositoryAdapter:
         self.deleted.add(task_id)
 
     async def find_plan(self, plan_id: str) -> Plan | None:
+        if plan_id in self.deleted_plans:
+            return None
         if plan_id in self.pending_plans:
             return self.pending_plans[plan_id]
         path = self.plan_document(plan_id)
@@ -104,6 +109,11 @@ class FilePlanningRepositoryAdapter:
 
     async def save_plan(self, plan: Plan) -> None:
         self.pending_plans[plan.id] = plan
+
+    async def delete_plan(self, plan_id: str) -> None:
+        # Nothing touches the disk until commit, so a raise before it changes nothing.
+        self.pending_plans.pop(plan_id, None)
+        self.deleted_plans.add(plan_id)
 
     async def plan_of(self, task_id: str) -> str | None:
         for pending in self.pending_plans.values():
@@ -134,6 +144,19 @@ class FilePlanningRepositoryAdapter:
                 file.flush()
                 os.fsync(file.fileno())
         self._remove_deleted()
+        self._remove_deleted_plans()
+
+    def _remove_deleted_plans(self) -> None:
+        # After the tasks: a crash in between leaves a plan, and a repeat finishes the job.
+        for plan_id in sorted(self.deleted_plans):
+            document = self.plan_document(plan_id)
+            if document is None:
+                continue
+            document.unlink(missing_ok=True)
+            try:
+                document.parent.rmdir()
+            except OSError:
+                pass
 
     def _remove_deleted(self) -> None:
         # task.json goes last: a crash in between leaves a task, and a repeat finishes the job.
@@ -276,7 +299,12 @@ class FilePlanningAdapter:
         return task
 
     async def show(self, task_id: str) -> TaskDto:
-        return TaskDto.from_task(await self._read(task_id), "current")
+        task = await self._read(task_id)
+        try:
+            plan_id = await self._reader().plan_of(task_id)
+        except OSError as error:
+            raise StoreError(f"Cannot read the plan store at {self.root}.") from error
+        return TaskDto.from_task(task, "current", plan_id=plan_id)
 
     async def summaries(self) -> tuple[TaskSummaryDto, ...]:
         self._check_root()
@@ -286,9 +314,52 @@ class FilePlanningAdapter:
         try:
             ids = sorted(p.parent.name for p in self.tasks.glob("*/task.json"))
             tasks = [await reader.find_task(task_id) for task_id in ids]
+            owners = await self._owners(reader)
         except OSError as error:
             raise StoreError(f"Cannot read the plan store at {self.root}.") from error
-        return tuple(TaskSummaryDto.from_task(task) for task in tasks if task is not None)
+        return tuple(
+            TaskSummaryDto.from_task(task, plan_id=owners.get(task.id))
+            for task in tasks
+            if task is not None
+        )
+
+    async def _owners(self, reader: FilePlanningRepositoryAdapter) -> dict[str, str]:
+        """Task ID -> plan ID from one scan of the plans; an orphan task has no entry."""
+        owners: dict[str, str] = {}
+        if not self.plans.is_dir():
+            return owners
+        for path in sorted(self.plans.glob("*/plan.json")):
+            plan = await reader.find_plan(path.parent.name)
+            if plan is not None:
+                for task_id in plan.tasks:
+                    owners.setdefault(task_id, plan.id)
+        return owners
+
+    async def plan_summaries(self) -> tuple[PlanSummaryDto, ...]:
+        self._check_root()
+        if not self.plans.is_dir():
+            return ()
+        reader = self._reader()
+        summaries: list[PlanSummaryDto] = []
+        try:
+            for path in sorted(self.plans.glob("*/plan.json")):
+                plan = await reader.find_plan(path.parent.name)
+                if plan is None:
+                    continue
+                members = [await reader.find_task(task_id) for task_id in plan.tasks]
+                found = [task for task in members if task is not None]
+                summaries.append(
+                    PlanSummaryDto(
+                        plan_id=plan.id,
+                        open=plan.open,
+                        hitl=plan.hitl,
+                        task_count=len(found),
+                        finished_count=sum(task.finished for task in found),
+                    )
+                )
+        except OSError as error:
+            raise StoreError(f"Cannot read the plan store at {self.root}.") from error
+        return tuple(summaries)
 
     async def brief(self, task_id: str, step_id: str) -> BriefDto:
         return BriefDto.from_task(await self._read(task_id), step_id)
@@ -329,7 +400,7 @@ class FilePlanningAdapter:
             for task_id in plan.tasks:
                 task = await reader.find_task(task_id)
                 if task is None:
-                    raise InvalidRecord(f"Plan {plan.id!r} lists the missing task {task_id!r}.")
+                    raise InvalidRecord.missing_member(plan.id, task_id)
                 tasks[task_id] = task
         except OSError as error:
             raise StoreError(f"Cannot read the plan store at {self.root}.") from error

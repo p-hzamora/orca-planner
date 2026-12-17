@@ -22,6 +22,7 @@ from orca_planner.exceptions.planning_errors import (
     DispatchConflict,
     InvalidIdentifier,
     MissingOrcaRepo,
+    TaskStarted,
     WorkflowGate,
 )
 from orca_planner.shared.paths import conflicts, within
@@ -70,6 +71,69 @@ class Task:
             raise InvalidIdentifier("Task ID", task_id)
         require_text(request, "Request")
         return cls(id=task_id, request=request, hitl=hitl, workflow=workflow)
+
+    def started_reason(self) -> str | None:
+        """Why the task can no longer be rebuilt, or None while nothing has been done on it.
+
+        Checked in order: evidence delivered, a claim (a failed attempt counts), a decision
+        a person or agent settled or a loop taken. Decisions a workflow rule settled and
+        approvals passed on evidence in a task without a human in the loop are not work.
+        """
+        for key, step in self.steps.items():
+            if any(attempt.evidence is not None for attempt in step.attempts):
+                return f"evidence on step {key!r}"
+        for key, step in self.steps.items():
+            if step.attempts:
+                return f"claim on step {key!r}"
+        for key, gate in self.gates.items():
+            settled = (
+                gate.resolution is not None
+                and gate.decider != "rule"
+                and (gate.kind == "decision" or self.hitl)
+            )
+            if settled or gate.rounds > 0:
+                return f"decision {key!r} resolved"
+        return None
+
+    def ensure_unstarted(self) -> None:
+        """Raise TaskStarted when anything was claimed, delivered or decided on the task."""
+        if (reason := self.started_reason()) is not None:
+            raise TaskStarted(self.id, reason)
+
+    def rebuild(self, replacement: "Task") -> bool:
+        """Replace the request, workflow and steps with those of a freshly built task.
+
+        Only an unstarted task is rebuilt. The replacement must carry the same ID and
+        human-in-the-loop setting, and its steps must be sealed (a compiled workflow).
+
+        Returns:
+            False, changing nothing, when request, workflow pin and imports already match.
+
+        Raises:
+            TaskStarted: If the task has started.
+            WorkflowGate: If the replacement is another task, or has unsealed steps.
+        """
+        self.ensure_unstarted()
+        if replacement.id != self.id:
+            raise WorkflowGate(f"Cannot rebuild task {self.id!r} from task {replacement.id!r}.")
+        if replacement.hitl != self.hitl:
+            raise WorkflowGate("A rebuilt task keeps its human-in-the-loop setting.")
+        if replacement.steps and not replacement.sealed:
+            raise WorkflowGate("The replacement step graph is not sealed.")
+        if (self.request, self.workflow, self.imports) == (
+            replacement.request,
+            replacement.workflow,
+            replacement.imports,
+        ):
+            return False
+        self.request = replacement.request
+        self.workflow = replacement.workflow
+        self.steps = replacement.steps
+        self.sealed = replacement.sealed
+        self.gates = replacement.gates
+        self.imports = replacement.imports
+        self.exports = replacement.exports
+        return True
 
     @property
     def next_step(self) -> str:

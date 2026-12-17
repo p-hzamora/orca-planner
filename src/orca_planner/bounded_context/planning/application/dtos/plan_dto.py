@@ -77,6 +77,20 @@ class ImportedInputsDto(FrozenObject):
         )
 
 
+class PlanSummaryDto(FrozenObject):
+    """One line of the plan list."""
+
+    plan_id: str
+    open: bool
+    hitl: bool
+    task_count: int
+    finished_count: int
+
+
+class PlanListDto(FrozenObject):
+    plans: tuple[PlanSummaryDto, ...]
+
+
 @dataclass(frozen=True)
 class PlanDto:
     id: str
@@ -106,7 +120,7 @@ class PlanDto:
         views: dict[str, TaskDto] = {}
         blocked: dict[str, tuple[str, ...]] = {}
         for task_id in plan.order():
-            view = TaskDto.from_task(tasks[task_id], "current")
+            view = TaskDto.from_task(tasks[task_id], "current", plan_id=plan.id)
             steps = {}
             for key, step in view.steps.items():
                 ref = f"{task_id}:{key}"

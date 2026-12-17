@@ -18,6 +18,7 @@ from orca_planner.bounded_context.planning.application.dtos.event_dto import Eve
 from orca_planner.bounded_context.planning.application.dtos.plan_dto import (
     ImportedInputsDto,
     PlanDto,
+    PlanSummaryDto,
 )
 from orca_planner.bounded_context.planning.application.dtos.task_dto import (
     TaskDto,
@@ -119,6 +120,12 @@ class SqlitePlanningRepositoryAdapter:
             [(task_id, plan.id) for task_id in plan.tasks],
         )
 
+    async def delete_plan(self, plan_id: str) -> None:
+        # Inside the open transaction of `write`. `delete_task` leaves plan_tasks rows, so
+        # the membership of this plan goes here.
+        await self.db.execute("DELETE FROM plan_tasks WHERE plan_id = ?", (plan_id,))
+        await self.db.execute("DELETE FROM plans WHERE id = ?", (plan_id,))
+
     async def _owner(self, task_id: str) -> str | None:
         try:
             async with self.db.execute(
@@ -137,7 +144,7 @@ class SqlitePlanningRepositoryAdapter:
         for task_id in plan.tasks:
             task = await self.find_task(task_id)
             if task is None:
-                raise InvalidRecord(f"Plan {plan.id!r} lists the missing task {task_id!r}.")
+                raise InvalidRecord.missing_member(plan.id, task_id)
             tasks[task_id] = task
         return tasks
 
@@ -199,7 +206,13 @@ class SQLitePlanningAdapter:
             return task
 
     async def show(self, task_id: str) -> TaskDto:
-        return TaskDto.from_task(await self._read(task_id), "current")
+        async with self._connect("ro") as db:
+            reader = SqlitePlanningRepositoryAdapter(db)
+            task = await reader.find_task(task_id)
+            if task is None:
+                raise UnknownTask(f"Task {task_id!r} does not exist.")
+            plan_id = await reader.plan_of(task_id)
+        return TaskDto.from_task(task, "current", plan_id=plan_id)
 
     async def brief(self, task_id: str, step_id: str) -> BriefDto:
         return BriefDto.from_task(await self._read(task_id), step_id)
@@ -218,7 +231,46 @@ class SQLitePlanningAdapter:
             ids = [row[0] for row in await cursor.fetchall()]
             reader = SqlitePlanningRepositoryAdapter(db)
             tasks = [await reader.find_task(task_id) for task_id in ids]
-        return tuple(TaskSummaryDto.from_task(task) for task in tasks if task is not None)
+            try:
+                cursor = await db.execute("SELECT task_id, plan_id FROM plan_tasks")
+                owners = {
+                    str(task_id): str(plan_id) for task_id, plan_id in await cursor.fetchall()
+                }
+            except sqlite3.OperationalError:
+                owners = {}  # no plan was ever written
+        return tuple(
+            TaskSummaryDto.from_task(task, plan_id=owners.get(task.id))
+            for task in tasks
+            if task is not None
+        )
+
+    async def plan_summaries(self) -> tuple[PlanSummaryDto, ...]:
+        if not self.path.exists():
+            return ()
+        summaries: list[PlanSummaryDto] = []
+        async with self._connect("ro") as db:
+            try:
+                cursor = await db.execute("SELECT id FROM plans ORDER BY id")
+            except sqlite3.OperationalError:
+                return ()  # no plan was ever written
+            ids = [row[0] for row in await cursor.fetchall()]
+            reader = SqlitePlanningRepositoryAdapter(db)
+            for plan_id in ids:
+                plan = await reader.find_plan(plan_id)
+                if plan is None:
+                    continue
+                members = [await reader.find_task(task_id) for task_id in plan.tasks]
+                found = [task for task in members if task is not None]
+                summaries.append(
+                    PlanSummaryDto(
+                        plan_id=plan.id,
+                        open=plan.open,
+                        hitl=plan.hitl,
+                        task_count=len(found),
+                        finished_count=sum(task.finished for task in found),
+                    )
+                )
+        return tuple(summaries)
 
     async def events(self, task_id: str) -> tuple[EventDto, ...]:
         await self._read(task_id)

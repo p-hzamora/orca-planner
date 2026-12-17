@@ -61,6 +61,14 @@ class InvalidRecord(InfrastructureException):
     __error_code__ = "invalid_record"
     next_steps = ("Recover the store from a known good backup.",)
 
+    @staticmethod
+    def missing_member(plan_id: str, task_id: str) -> "InvalidRecord":
+        """A plan lists a task that is gone; an interrupted plan delete leaves this state."""
+        return InvalidRecord(
+            f"Plan {plan_id!r} lists the missing task {task_id!r}: an interrupted "
+            f"'plan delete {plan_id} --force --yes' is finished by repeating it."
+        )
+
 
 class WorkflowGate(DomainException):
     __error_code__ = "workflow_gate"
@@ -132,10 +140,21 @@ class PlanExists(ApplicationException):
 
 class PlanSealed(ApplicationException):
     __error_code__ = "plan_sealed"
-    next_steps = (
+    next_steps: tuple[str, ...] = (
         "Tasks can only be added to a plan made with 'plan create'. Edit the plan "
         "file and compile a new plan, or create an open one.",
     )
+
+    def __init__(
+        self,
+        message: str,
+        metadata: Mapping[str, object] | None = None,
+        *,
+        next_steps: tuple[str, ...] | None = None,
+    ) -> None:
+        super().__init__(message, metadata)
+        if next_steps is not None:
+            self.next_steps = next_steps
 
 
 class PlanBound(ApplicationException):
@@ -177,12 +196,86 @@ class TaskUnfinished(DomainException):
 
 class TaskInPlan(ApplicationException):
     __error_code__ = "task_in_plan"
-    next_steps = ("No command removes a task from a plan yet, and --force does not apply.",)
+    next_steps: tuple[str, ...] = (
+        "No command removes a task from a plan; delete the whole plan with "
+        "'orca-planner plan delete PLAN_ID'.",
+    )
 
     def __init__(self, task_id: str, plan_id: str) -> None:
         super().__init__(
-            f"Task {task_id!r} belongs to plan {plan_id!r}; a task in a plan cannot be deleted.",
+            f"Task {task_id!r} belongs to plan {plan_id!r}; a task in a plan cannot be deleted. "
+            f"Delete the plan with 'orca-planner plan delete {plan_id}' instead.",
             {"task_id": task_id, "plan_id": plan_id},
+        )
+        self.next_steps = (
+            f"Delete the whole plan with 'orca-planner plan delete {plan_id}'; no command "
+            "removes one task from a plan, and --force does not apply here.",
+        )
+
+
+class PlanStepActive(DomainException):
+    __error_code__ = "plan_step_active"
+    next_steps = (
+        "Settle the step with 'orca-planner step complete' or 'orca-planner step fail', "
+        "then repeat the command. --force does not apply.",
+    )
+
+    def __init__(self, plan_id: str, task_id: str, step_id: str) -> None:
+        super().__init__(
+            f"Plan {plan_id!r} has a claimed step: step {step_id!r} of task {task_id!r} is "
+            "being worked on.",
+            {"plan_id": plan_id, "task_id": task_id, "step_id": step_id},
+        )
+
+
+class PlanUnfinished(DomainException):
+    __error_code__ = "plan_unfinished"
+    next_steps = ("Finish the tasks, or repeat with --force to delete the plan anyway.",)
+
+    def __init__(self, plan_id: str, tasks: Sequence[str]) -> None:
+        super().__init__(
+            f"Plan {plan_id!r} has unfinished tasks {list(tasks)}; deleting it would drop "
+            "work in progress.",
+            {"plan_id": plan_id, "tasks": list(tasks)},
+        )
+
+
+class PlanFinished(DomainException):
+    __error_code__ = "plan_finished"
+    next_steps = ("A finished plan is history; repeat with --force to delete it.",)
+
+    def __init__(self, plan_id: str) -> None:
+        super().__init__(
+            f"Plan {plan_id!r} is finished and kept as history.",
+            {"plan_id": plan_id},
+        )
+
+
+class PlanBoundToWorkspace(DomainException):
+    __error_code__ = "plan_bound"
+    next_steps = (
+        "The plan has a coordinator workspace; repeat with --force to delete the plan "
+        "and its workspace receipt.",
+    )
+
+    def __init__(self, plan_id: str, workspace: str) -> None:
+        super().__init__(
+            f"Plan {plan_id!r} is bound to the coordinator workspace {workspace!r}.",
+            {"plan_id": plan_id, "workspace": workspace},
+        )
+
+
+class TaskStarted(DomainException):
+    __error_code__ = "task_started"
+    next_steps = (
+        "A task can only be edited before any claim, evidence or decision. Delete the plan "
+        "with 'orca-planner plan delete PLAN_ID --force --yes' and create it again.",
+    )
+
+    def __init__(self, task_id: str, reason: str) -> None:
+        super().__init__(
+            f"Task {task_id!r} has started ({reason}) and can no longer be edited.",
+            {"task_id": task_id, "reason": reason},
         )
 
 

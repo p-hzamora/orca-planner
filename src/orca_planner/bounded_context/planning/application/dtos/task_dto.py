@@ -38,6 +38,9 @@ class GateDto:
 @dataclass(frozen=True)
 class TaskDto:
     id: str
+    # None only for an orphan task: a create or compile was interrupted before the plan was
+    # saved, and repeating it adopts the task.
+    plan_id: str | None
     request: str
     hitl: bool
     workflow: str | None
@@ -65,10 +68,13 @@ class TaskDto:
         task: Task,
         outcome: Literal["saved", "unchanged", "current"],
         warnings: tuple[str, ...] = (),
+        *,
+        plan_id: str | None,
     ) -> Self:
         instances = dict(task.workflow.instances) if task.workflow else {}
         return cls(
             task.id,
+            plan_id,
             task.request,
             task.hitl,
             task.workflow.ref if task.workflow else None,
@@ -119,6 +125,7 @@ class TaskSummaryDto:
     """One line of the task list: enough to pick a task and see what it waits for."""
 
     id: str
+    plan_id: str | None  # None only for an orphan task, as in `TaskDto`
     request: str
     hitl: bool
     workflow: str | None
@@ -129,9 +136,10 @@ class TaskSummaryDto:
     waiting: tuple[str, ...]
 
     @classmethod
-    def from_task(cls, task: Task) -> Self:
+    def from_task(cls, task: Task, *, plan_id: str | None) -> Self:
         return cls(
             task.id,
+            plan_id,
             task.request,
             task.hitl,
             task.workflow.ref if task.workflow else None,
