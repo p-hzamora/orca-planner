@@ -110,6 +110,16 @@
     "plan_id",
     "request_file"
   ],
+  "plan delete": [
+    "--force",
+    "--json",
+    "--yes",
+    "-y",
+    "plan_id"
+  ],
+  "plan list": [
+    "--json"
+  ],
   "plan show": [
     "--json",
     "--mermaid",
@@ -267,6 +277,15 @@
   "task delete": [
     "--force",
     "--json",
+    "--yes",
+    "-y",
+    "task_id"
+  ],
+  "task edit": [
+    "--json",
+    "--param",
+    "--request",
+    "--workflow",
     "--yes",
     "-y",
     "task_id"

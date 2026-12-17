@@ -5,6 +5,7 @@ coordinator receipt, the `task_in_plan` pointer and the commit-failure rerun. Dr
 the CLI with `--json` on both storage backends. Error data is read from `error["metadata"]`.
 """
 
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -374,6 +375,11 @@ def test_a_plan_left_half_deleted_says_how_to_finish(
     then fails with `invalid_record` and the message says repeating
     `plan delete PLAN_ID --force --yes` finishes the job (which it does)."""
     populated(capsys, "p")
+    # The handler removes pins, runs and evidence before the commit: a crash between the two
+    # leaves a plan whose member record is gone and whose external files are already released.
+    for leftover in owned_files("pb"):
+        Path(leftover).unlink()
+    shutil.rmtree(Path(".orca-planner/tasks/pb"), ignore_errors=True)
     drop_task(backend, "pb")
 
     error: dict[str, Any] = call(capsys, "plan", "show", "p", code=1)

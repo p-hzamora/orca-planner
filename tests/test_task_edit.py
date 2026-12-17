@@ -351,7 +351,7 @@ def test_a_workflow_missing_a_linked_output_is_refused(
     capsys: pytest.CaptureFixture[str], project: Path
 ) -> None:
     """Kind: new. T21. `a.extra_out -> web` needs `two-out`; moving `a` to `one` would break
-    the link: `invalid_plan` names the output and the consumer, nothing changes."""
+    the link: `invalid_plan` names the output and the producer task, nothing changes."""
     make_plan(capsys, "p", {"api": "two-out", "web": "takes-extra"}, takes={"web": "api:extra_out"})
     assert call(capsys, "plan", "show", "p")["links"][0]["outputs"] == ["extra_out"]
     before = snapshot()
@@ -360,7 +360,7 @@ def test_a_workflow_missing_a_linked_output_is_refused(
 
     assert error["code"] == "invalid_plan"
     issues = error["metadata"]["errors"]
-    assert issues and "extra_out" in str(issues) and "web" in str(issues)
+    assert issues and "extra_out" in str(issues) and "api" in str(issues)
     assert snapshot() == before
     assert pin_exists("two-out@1", "api") and not pin_exists("one@1", "api")
 

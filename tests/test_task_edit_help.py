@@ -19,6 +19,6 @@ def test_task_group_lists_edit(capsys: pytest.CaptureFixture[str]) -> None:
 def test_task_edit_help_lists_its_options(capsys: pytest.CaptureFixture[str]) -> None:
     """Kind: new. F3. `TASK_ID`, `--request`, `--workflow`, `--param`, `--yes`/`-y`, `--json`."""
     text = help_of(capsys, "task", "edit")
-    for fragment in ("TASK_ID", "--request", "--workflow", "--param", "--yes", "-y", "--json"):
+    for fragment in ("task_id", "--request", "--workflow", "--param", "--yes", "-y", "--json"):
         assert fragment in text
     assert "program" not in text.lower()

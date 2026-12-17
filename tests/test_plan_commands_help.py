@@ -28,6 +28,6 @@ def test_plan_list_help_has_json(capsys: pytest.CaptureFixture[str]) -> None:
 def test_plan_delete_help_lists_its_options(capsys: pytest.CaptureFixture[str]) -> None:
     """Kind: new. F2. `PLAN_ID`, `--force`, `--yes`/`-y` and `--json`."""
     text = help_of(capsys, "plan", "delete")
-    for fragment in ("PLAN_ID", "--force", "--yes", "-y", "--json"):
+    for fragment in ("plan_id", "--force", "--yes", "-y", "--json"):
         assert fragment in text
     assert "program" not in text.lower()

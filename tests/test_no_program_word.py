@@ -30,6 +30,8 @@ ALLOWED = {
     "tests/test_docs_vocabulary.py",
     "tests/test_orca_start.py",
     "tests/test_orca_start_plan.py",
+    "tests/test_plan_commands_help.py",
+    "tests/test_task_edit_help.py",
     "tests/test_plan_compile_links.py",
     "tests/test_plan_readiness.py",
     "tests/test_rename_map.py",

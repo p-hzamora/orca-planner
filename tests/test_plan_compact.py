@@ -280,6 +280,10 @@ def test_show_json_is_identical_for_full_and_compact_files(
     plan = load(full_store)
     plan_file(compact_store).parent.mkdir(parents=True)
     plan_file(compact_store).write_text(plan_file(full_store).read_text())
+    record = Path("plans") / PLAN_ID / "plan.json"
+    if (full_store / record).exists():
+        (compact_store / record).parent.mkdir(parents=True)
+        (compact_store / record).write_text((full_store / record).read_text())
     save(load(compact_store), compact_store)
     plan_file(full_store).write_text(full_dump(plan))
     run(["--store", str(full_store), "task", "show", PLAN_ID, "--json"])
