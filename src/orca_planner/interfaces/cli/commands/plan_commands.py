@@ -37,9 +37,11 @@ plan_app = typer.Typer(no_args_is_help=True)
 def describe(plan: PlanResponse) -> str:
     policy = "human in the loop" if plan.hitl else "no human in the loop"
     kind = "open" if plan.open else "compiled"
+    count = len(plan.order)
+    noun = "task" if count == 1 else "tasks"
     lines = [
         f"Plan {plan.id} ({plan.outcome})",
-        f"{len(plan.order)} tasks, {policy}, {kind}; done: {'yes' if plan.done else 'no'}",
+        f"{count} {noun}, {policy}, {kind}; done: {'yes' if plan.done else 'no'}",
     ]
     if not plan.order:
         return "\n".join(
