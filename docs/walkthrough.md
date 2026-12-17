@@ -63,7 +63,7 @@ error [confirmation_required]: This command writes saved data.
 
 $ orca-planner plan create issue-42 request.md --workflow feature-tdd --no-hitl --param merge_request=false --yes
 Plan issue-42 (saved)
-1 tasks, no human in the loop, open; done: no
+1 task, no human in the loop, open; done: no
 
 Order: issue-42
 
